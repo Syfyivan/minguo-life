@@ -132,6 +132,15 @@ const THOUGHT_POOLS = {
     '活到这把年纪，最贪心的不过是睡个安稳觉、少给照料自己的人添麻烦。',
     '把半生经历讲给年轻晚辈听，他们听得似懂非懂，倒也无妨，历史本来就是一代代这样流过去的。',
   ],
+  genderCareLoad: [
+    '白日里要顾着铺面和工钱，晚上回到屋里还有老亲汤药和灶台家务等着，两头拉扯着喘不过气。',
+    '街坊总觉得家务照料天经地义落在女眷肩头，可不把工时与分工说清，自己这副身板早晚要熬干。',
+    '一边攒着自己的安身钱，一边照顾家里老小，每多守住一分体面，背后都是少睡的半宿觉。',
+  ],
+  genderConscription: [
+    '街口贴出新一批壮丁抽签告示，家里老人整宿叹气，连出门跑单都要绕开保甲巡查的巷口。',
+    '年岁正赶上兵荒马乱的坎儿，谁也不知道下个月一纸征调令会不会落到自家门楣上。',
+  ],
 };
 
 export function composeInnerThought(state, context = {}) {
@@ -151,11 +160,14 @@ export function composeInnerThought(state, context = {}) {
   else if (state.lived?.health?.current?.status === 'active') poolKey = 'illness';
   else if ((h.debt || 0) >= 12) poolKey = 'debtCrisis';
   else if (state.year >= 1950 && state.year <= 1953 && state.post1949Choice && state.post1949Choice !== 'mainland') poolKey = 'post1949NewPlace';
-  else if (state.year >= 1937 && state.year <= 1945 && state.age >= 12) poolKey = 'wartime';
+  else if (state.year >= 1937 && state.year <= 1945 && state.age >= 12) {
+    poolKey = state.genderContext?.militaryExposure?.level === 'high' && state.year % 2 === 1 ? 'genderConscription' : 'wartime';
+  }
   else if (state.age <= 12) poolKey = 'childhood';
   else if (state.age <= 17) poolKey = 'youth';
   else if (state.age >= 65) poolKey = 'lateLife';
   else if (state.age >= 42) poolKey = 'midlife';
+  else if (state.genderContext?.careLoad?.level === 'heavy' && state.year % 3 === 0) poolKey = 'genderCareLoad';
   else if (tightMoney) poolKey = 'adultTight';
 
   const pool = THOUGHT_POOLS[poolKey] || THOUGHT_POOLS.adultSteady;

@@ -129,13 +129,20 @@ function baseRoleAnnualIncome(C, state) {
   const career = state.lived?.career;
   const postEmp = state.post1949?.employment;
   if (state.year >= 1950 && postEmp) {
+    const dest = state.post1949Choice || 'mainland';
     if (postEmp.status === 'retired') {
-      return state.post1949Choice === 'mainland' ? 2.6 : 1.4;
+      return dest === 'mainland' ? 2.4 : 1.5;
     }
     if (postEmp.status === 'not-started' || postEmp.status === 'seeking') return 0.9;
-    const trackPay = { manual: 3.4, skilled: 4.6, literate: 4.8, care: 4.5 }[postEmp.track] || 3.8;
-    const statusFactor = { casual: 0.6, trial: 0.78, employed: 1.0, 'reduced-hours': 0.58 }[postEmp.status] || 0.7;
-    return trackPay * statusFactor;
+    const trackPay = { manual: 3.1, skilled: 4.1, literate: 4.3, care: 4.0 }[postEmp.track] || 3.5;
+    const statusFactor = { casual: 0.62, trial: 0.80, employed: 1.0, 'reduced-hours': 0.58 }[postEmp.status] || 0.72;
+    // 1950–1978 大陆计划期低现金盈余高保障，1979+ 开放增收；港澳台/南洋/海外 1950s 初抵紧绷，1965+ 工业腾飞
+    const eraFactor = dest === 'mainland'
+      ? (state.year < 1979 ? 0.78 : 1.05)
+      : (['hong-kong', 'taiwan', 'macau', 'southeast-asia', 'overseas'].includes(dest)
+        ? (state.year < 1962 ? 0.92 : 1.24)
+        : 0.85);
+    return round1(trackPay * statusFactor * eraFactor);
   }
   if (!career || !career.role) return state.age >= 16 ? 1.8 : 0.8;
   const arr = state.workArrangement;
@@ -174,10 +181,10 @@ function settleEnterprises(C, state, ledger) {
     const tier = ent.scaleTier || (ent.employees >= 20 ? 'B4' : ent.employees >= 6 ? 'B3' : ent.employees >= 1 ? 'B2' : 'B1');
     ent.scaleTier = tier;
     const baseRev = TIER_BASE_REVENUE[tier] || 5.0;
-    const marketFactor = (state.year >= 1937 && state.year <= 1945) ? 0.78
-      : (state.year === 1948 || state.year === 1949) ? 0.68
-      : (state.year >= 1956 && state.year <= 1976 && state.post1949Choice === 'mainland') ? 0.65
-      : (state.year >= 1960 && ['hong-kong', 'taiwan', 'macau', 'southeast-asia'].includes(state.post1949Choice)) ? 1.12
+    const marketFactor = (state.year >= 1937 && state.year <= 1945) ? 0.70
+      : (state.year === 1948 || state.year === 1949) ? 0.55
+      : (state.year >= 1956 && state.year <= 1976 && state.post1949Choice === 'mainland') ? 0.62
+      : (state.year >= 1962 && ['hong-kong', 'taiwan', 'macau', 'southeast-asia'].includes(state.post1949Choice)) ? 1.18
       : 1.0;
 
     const skillBonus = 0.82 + 0.36 * clamp(((state.attrs.craft || 30) + (state.attrs.knowledge || 30) + (state.attrs.network || 30)) / 300, 0, 1);

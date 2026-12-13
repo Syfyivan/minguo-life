@@ -22,6 +22,7 @@ test('demo.html uses zero-build native ES Modules, clean responsive CSS, and zer
   const html = fs.readFileSync(new URL('../demo.html', import.meta.url), 'utf8');
   assert.match(html, /<script type="module" src="\.\/src\/ui\/app\.js"><\/script>/);
   assert.match(html, /<link rel="stylesheet" href="\.\/src\/ui\/theme\.css">/);
+  assert.match(html, /fileProtocolNotice/, 'demo.html should warn cleanly if double-clicked over file://');
   assert.doesNotMatch(html, /density-expansion-route-life|density-expansion-route-agency|demo-engine\.js/);
 
   const css = fs.readFileSync(new URL('../src/ui/theme.css', import.meta.url), 'utf8');

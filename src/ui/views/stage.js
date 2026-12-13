@@ -39,14 +39,18 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
   const projectsHtml = activeProjs.length
     ? activeProjs.map((p) => `
         <div class="project-mini">
-          <div style="display:flex;justify-content:space-between;gap:6px">
-            <strong>${esc(p.title)}</strong><span>${Math.round(p.progress)}%</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+            <strong>${esc(p.title)}</strong>
+            <span style="display:flex;align-items:center;gap:5px">
+              <span>${Math.round(p.progress)}%</span>
+              <button type="button" class="btn btn-sm btn-ghost" style="min-height:22px;padding:0 5px;font-size:11px" data-action="abandon-project" data-project-id="${esc(p.id)}" title="暂缓或放下此企划，腾出企划槽位">放下</button>
+            </span>
           </div>
           <div class="meta-line">${esc(p.stages[p.stageIndex] || '')}</div>
           <div class="project-mini-bar"><span style="width:${Math.round(p.progress)}%"></span></div>
         </div>
       `).join('')
-    : `<div class="meta-line">当前无在办长线企划，可在成年后于行动栏立项。</div>`;
+    : `<div class="meta-line">当前无在办长线企划，可在行动栏或右侧「履历企业」抽屉立项。</div>`;
 
   return `
     <div class="ledger-box">

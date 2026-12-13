@@ -61,6 +61,18 @@
     </div>
   </div>
 
+  <div id="fileProtocolNotice" style="display:none;max-width:720px;margin:28px auto;padding:18px 20px;background:#fbf5e8;border:2px solid #9d2f27;border-radius:8px;color:#2f241c;line-height:1.75">
+    <strong style="color:#9d2f27;font-size:17px">请通过本地 HTTP 服务或静态网页地址打开本页</strong>
+    <p style="margin:8px 0">本版本采用零构建浏览器原生 ES Modules，直接双击本地 <code>file://</code> 文件会被浏览器同源策略拦截。</p>
+    <p style="margin:6px 0">在仓库目录运行 <code>python -m http.server 8080</code>（或 <code>npx serve .</code>），再访问 <code>http://localhost:8080/demo.html</code> 即可畅玩。</p>
+  </div>
+  <script>
+    if (window.location && window.location.protocol === 'file:') {
+      var n = document.getElementById('fileProtocolNotice');
+      if (n) n.style.display = 'block';
+    }
+  </script>
+
   <noscript>
     <p style="padding:24px;text-align:center">请启用浏览器 JavaScript（支持原生 ES Modules），并通过本地或静态 HTTP 服务打开本页游玩。</p>
   </noscript>

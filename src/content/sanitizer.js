@@ -446,6 +446,7 @@ export function sanitizeContent(C) {
 
   // 清洗完再加固边界与元数据
   enforceTemporalBoundaries(C);
+  enforceChildhoodActionAges(C);
   patchFakeExits(C);
   calibratePost1949Gates(C);
   tagSyntheticMetadata(C);
@@ -453,6 +454,23 @@ export function sanitizeContent(C) {
   C.version = '1.0.0';
   C.designVersion = 'design-v3.0.0';
   return C;
+}
+
+// 修正幼童行动最低年龄，杜绝 0 岁新生儿做家务或陪母亲求医的逻辑穿帮
+function enforceChildhoodActionAges(C) {
+  const minAges = {
+    play: 3,
+    'listen-story': 4,
+    chores: 5,
+    'learn-characters': 5,
+    'care-mother': 7,
+    'help-father': 7,
+  };
+  (C.actions || []).forEach((act) => {
+    if (minAges[act.id] != null) {
+      act.minAge = Math.max(Number(act.minAge || 0), minAges[act.id]);
+    }
+  });
 }
 
 // 校准 1949 八大去向门槛：保证提前准备硬通货/人脉/消息的家庭可真实抵达港、台、澳、新加坡与海外

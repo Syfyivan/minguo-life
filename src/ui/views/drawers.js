@@ -105,8 +105,30 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
     const enterprises = state.economicLife?.enterprises || [];
     const gc = state.genderContext || {};
     const cls = Game.computeClassPosition(state);
+    const activeProjs = (state.projects || []).filter((p) => p.status === 'active');
+    const availProjs = state.age >= 16 ? Game.availableProjectTemplates(state) : [];
 
     bodyHtml = `
+      <div class="drawer-section">
+        <h4>可立项个人企划（已启 ${activeProjs.length} / 2）</h4>
+        ${availProjs.length ? `
+          <details ${activeProjs.length < 2 ? 'open' : ''}>
+            <summary style="cursor:pointer;font-size:12px;color:var(--muted)">查看全部 ${availProjs.length} 项当期可筹划企划</summary>
+            ${availProjs.map((tpl) => `
+              <div class="person-item" style="margin-top:6px">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+                  <b>${esc(tpl.title)}</b>
+                  <button type="button" class="btn btn-sm" style="min-height:26px;padding:2px 8px;font-size:11.5px"
+                    data-action="start-project-direct" data-project-id="${esc(tpl.id)}"
+                    ${activeProjs.length >= 2 || state.pendingDecision ? 'disabled' : ''}>立项</button>
+                </div>
+                <small>${esc(tpl.summary)}</small>
+              </div>
+            `).join('')}
+          </details>
+        ` : '<div class="meta-line">年满 16 岁起可按时代与地域条件立项长线企划。</div>'}
+      </div>
+
       <div class="drawer-section">
         <h4>跨领域履历（${domHist.length} 段）</h4>
         ${domHist.length ? domHist.slice().reverse().map((d) => `

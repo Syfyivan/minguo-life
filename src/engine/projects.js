@@ -14,7 +14,7 @@ export function activeProjects(state) {
 export function availableProjectTemplates(C, state) {
   const templates = C.projectTemplates || [];
   const existingIds = ensureProjects(state).map((p) => p.id);
-  return templates.filter((tpl) => {
+  const matched = templates.filter((tpl) => {
     if (existingIds.includes(tpl.id)) return false;
     if (tpl.minAge != null && state.age < tpl.minAge) return false;
     if (tpl.maxAge != null && state.age > tpl.maxAge) return false;
@@ -26,6 +26,19 @@ export function availableProjectTemplates(C, state) {
     if (tpl.minCash && (state.economyLedger?.holdings?.cash || 0) + (state.economyLedger?.holdings?.goldOrFx || 0) < tpl.minCash) return false;
     return true;
   });
+
+  // 按时间窗口紧迫度、地域专属度与债务紧迫度优先排序，确保如 1955–1962 澳门竞投不被通用模板埋没
+  const priorityOf = (tpl) => {
+    let score = 0;
+    if (tpl.kind === 'concession') score += 90;
+    if (tpl.post1949Choices && tpl.post1949Choices.includes(state.post1949Choice)) score += 50;
+    if (tpl.maxYear != null && tpl.minYear != null && (tpl.maxYear - tpl.minYear) <= 12) score += 35;
+    if (tpl.requiresDebt && (state.economyLedger?.holdings?.debt || 0) >= 6) score += 30;
+    if (tpl.families && tpl.families.includes(state.familyKey)) score += 20;
+    if (tpl.minYear != null && tpl.minYear >= 1978 && state.year >= 1978) score += 25;
+    return score;
+  };
+  return matched.sort((a, b) => priorityOf(b) - priorityOf(a));
 }
 
 export function startProject(C, state, projectId) {

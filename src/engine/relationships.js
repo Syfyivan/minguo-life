@@ -120,7 +120,7 @@ export function tickSpouseAndMarriage(C, state) {
     return text;
   }
 
-  // 每 4 年触发一次真实互动或温和协商（含分居后和解/各自安好）
+  // 每 4 年触发一次真实互动或三态自主协商（接入 computeSubjectResponse，拒绝配偶机械服从）
   if (state.year - (rel.lastInteractionYear || 0) >= 4) {
     const topic = SPOUSE_TOPICS[stableIndex(`${state.seed}:spouse-topic:${state.year}`, SPOUSE_TOPICS.length)];
     let text = '';
@@ -129,7 +129,24 @@ export function tickSpouseAndMarriage(C, state) {
     } else if (rel.status === 'separated') {
       text = `分居已有一段时日，${rel.spouse.name}托人核清了往日共同账目，彼此仍各自守着现在的日子。`;
     } else {
-      text = `今年与${rel.spouse.name}就「${topic}」认真谈过一回，各自让了一步，家账重新记明白。`;
+      const spousePerson = {
+        relation: state.res.relation || 45,
+        agency: 76,
+      };
+      const resp = computeSubjectResponse(state, spousePerson, {
+        alignment: (state.economyLedger?.holdings?.debt || 0) >= 12 ? -10 : 5,
+        personBurden: state.genderContext?.careLoad?.level === 'heavy',
+      });
+      if (resp.decision === 'accept') {
+        text = `今年与${rel.spouse.name}就「${topic}」摊开商议，两人意见合拍，顺当定下了家计与分工。`;
+        state.res.relation = clamp(round1((state.res.relation || 0) + 2), 0, 100);
+      } else if (resp.decision === 'conditional') {
+        text = `今年与${rel.spouse.name}就「${topic}」反复拉锯，对方坚持先守住各自工钱与照料底线，最终各退半步重记家账。`;
+      } else {
+        rel.conflictCount = (rel.conflictCount || 0) + 1;
+        text = `今年就「${topic}」与${rel.spouse.name}意见相左，对方直言不能由你单方面拍板，两人冷战数日后暂且搁置分歧。`;
+        state.res.relation = clamp(round1((state.res.relation || 0) - 2), 0, 100);
+      }
     }
     rel.lastInteraction = text;
     rel.lastInteractionYear = state.year;

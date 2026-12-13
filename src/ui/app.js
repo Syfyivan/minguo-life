@@ -293,6 +293,14 @@ export async function bootApp() {
     } else if (act === 'toggle-exact') {
       ui.showExactNumbers = !ui.showExactNumbers;
       render();
+    } else if (act === 'abandon-project' && ui.state) {
+      Game.pauseOrAbandonProject(ui.state, target.dataset.projectId, 'abandoned');
+      scheduleAutoSave(Game, ui.state);
+      render();
+    } else if (act === 'start-project-direct' && ui.state && !ui.state.pendingDecision) {
+      const res = Game.startProject(ui.state, target.dataset.projectId);
+      if (res.ok) scheduleAutoSave(Game, ui.state);
+      render();
     } else if (act === 'log-page') {
       ui.logPage = Math.max(0, Number(target.dataset.page) || 0);
       render();

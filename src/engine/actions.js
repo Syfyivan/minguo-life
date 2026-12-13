@@ -4,6 +4,7 @@ import { ensureEconomyLedger, convertHolding, applyEconomyDelta } from './econom
 import { ensureEmployment, effectiveWorkStatus, resolveEmployment, recordAnnualCareerWork, eligibleCareerTransitions, submitCareerApplication } from './career.js';
 import { ensurePublicLife, applyPublicEffect, publicConditionResult } from './public-life.js';
 import { activeProjects, advanceMatchingProjects, availableProjectTemplates, startProject } from './projects.js';
+import { computeSubjectResponse } from './relationships.js';
 
 export const ACTION_CATEGORY_LABELS = {
   urgent: '急务与交接',
@@ -105,6 +106,30 @@ export function buildDynamicTurnActions(C, state) {
   const dynamic = [];
   const ledger = ensureEconomyLedger(state);
   const h = ledger.holdings;
+
+  // 0. 婴幼儿期（0–4 岁）符合生理常识的成长动作，彻底替代 0 岁婴儿做家务
+  if (state.age <= 2) {
+    dynamic.push({
+      id: 'dyn-infant-grow',
+      name: '在父母怀抱与屋檐烟火中平安长大',
+      category: 'growth',
+      spirit: 2,
+      delta: { body: 2, health: 2, relation: 1 },
+      note: '尚在襁褓与牙牙学语之年，吃饱穿暖、少生一场热病便是家中头等大事。',
+      _handler: 'infant-grow',
+    });
+  }
+  if (state.age >= 2 && state.age <= 4) {
+    dynamic.push({
+      id: 'dyn-toddler-explore',
+      name: '在院落门廊学步认物、听长辈说话',
+      category: 'people',
+      spirit: 2,
+      delta: { body: 1, mind: 2, relation: 2 },
+      note: '跟着父母和街坊辨认柴米农具与邻里称呼，悄悄记下这个家的第一缕气息。',
+      _handler: 'toddler-explore',
+    });
+  }
 
   // 1. 急务：生病求医
   if (state.lived?.health?.current?.status === 'active') {
@@ -463,9 +488,26 @@ export function processActions(C, state, actionIds) {
       } else if (action._handler === 'apply-transition') {
         const res = submitCareerApplication(C, state, action.transitionId);
         if (res.ok) outcomes.push(`已递交「${res.application.title}」试做申请，静候来年答复。`);
+      } else if (action._handler === 'infant-grow') {
+        outcomes.push('屋檐下烟火安稳，你在父母照看中又长实了一岁。');
+      } else if (action._handler === 'toddler-explore') {
+        outcomes.push('在院里跌跌撞撞认全了家里器物和街坊面孔，嘴里开始冒出整句乡音。');
       } else if (action._handler === 'visit-contact') {
         const c = state.contacts[action._contactId];
-        if (c) outcomes.push(`与${c.label}叙旧话家常，听来不少近来街面行情与熟人消息。`);
+        if (c) {
+          const resp = computeSubjectResponse(state, c, { alignment: 12 });
+          c.lastInteractYear = state.year;
+          if (resp.decision === 'accept') {
+            c.relation = clamp(round1((c.relation || 20) + 4), 0, 100);
+            addChannels(state, ['conversation', 'correspondence']);
+            outcomes.push(`${c.label}热情留茶长谈，不仅分享了近来街面行情，还答应遇有合适门路一定先捎信告诉你。`);
+          } else if (resp.decision === 'conditional') {
+            c.relation = clamp(round1((c.relation || 20) + 2), 0, 100);
+            outcomes.push(`${c.label}忙于「${c.agenda || '自家生计'}」，客气聊了片刻近况，也坦率点明「${c.boundary || '公私分明'}」，礼数周全而不越界。`);
+          } else {
+            outcomes.push(`${c.label}眼下自顾不暇，婉拒了你的进一步托付，重申「${c.boundary || '不替旁人担未知风险'}」，你识趣告辞。`);
+          }
+        }
       }
 
       // 常规动作挂载子系统

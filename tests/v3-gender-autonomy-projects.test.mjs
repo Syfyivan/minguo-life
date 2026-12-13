@@ -76,6 +76,23 @@ test('autonomous NPC negotiation yields 3 distinct responses (accept / condition
   assert.equal(computeSubjectResponse(s, guarded, { violatesBoundary: true }).decision, 'refuse');
 });
 
+test('age 0 newborn only sees infant-appropriate actions (no chores) and Macau 1956 surfaces concession project first', () => {
+  const baby = Game.createGame({ familyKey: 'subeipoor', gender: '女', seed: 1 });
+  const age0Ids = Game.selectTurnActions(baby).map((a) => a.id);
+  assert.equal(age0Ids.includes('chores'), false, '0-year-old newborn must not see chores');
+  assert.equal(age0Ids.includes('care-mother'), false, '0-year-old newborn must not see care-mother');
+  assert.equal(age0Ids.includes('dyn-infant-grow'), true, '0-year-old should see infant growth action');
+
+  const mo = Game.createGame({ familyKey: 'guangdongcoastal', gender: '男', seed: 1414 });
+  mo.year = 1956;
+  mo.age = 46;
+  mo.post1949Choice = 'macau';
+  const templates = Game.availableProjectTemplates(mo);
+  assert.equal(templates[0].id, 'proj-macau-consortium-bid', 'Macau 1956 window must prioritize concession project at index 0');
+  const turnIds = Game.selectTurnActions(mo).map((a) => a.id);
+  assert.equal(turnIds.includes('dyn-proj-start:proj-macau-consortium-bid'), true, 'Macau 1956 turn actions must expose concession project');
+});
+
 test('public-life trust and exposure dynamically drive crisis aid and pressure events', () => {
   const s = Game.createGame({ familyKey: 'shanghaigongshang', gender: '男', seed: 66 });
   s.year = 1938;
