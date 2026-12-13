@@ -1,0 +1,511 @@
+// 家计账本、六类资产持仓、历史币制通胀（银元→法币→金圆券→1949后）与 B0–B6 企业年度经营循环
+import { clamp, round1, random, addFact, addLog, upsertEntity, syncMoneyFromLedger } from './utils.js';
+
+export const FAMILY_ECONOMY_PRESETS = {
+  subeipoor: { cash: 3, grain: 2, goldOrFx: 0, toolsAndStock: 1, property: 0, debt: 4, tier: 'rural-poor' },
+  shanghailabor: { cash: 3.5, grain: 1.5, goldOrFx: 0, toolsAndStock: 1, property: 0, debt: 3, tier: 'urban-poor' },
+  northchinadroughtfarm: { cash: 3, grain: 2.5, goldOrFx: 0, toolsAndStock: 1, property: 1, debt: 3.5, tier: 'rural-poor' },
+  hankouport: { cash: 4, grain: 1.5, goldOrFx: 0, toolsAndStock: 1.5, property: 0, debt: 2.5, tier: 'urban-poor' },
+
+  subeiartisans: { cash: 6, grain: 3.5, goldOrFx: 0.5, toolsAndStock: 3.5, property: 1, debt: 2, tier: 'artisan' },
+  jiangnansilkwater: { cash: 6.5, grain: 4, goldOrFx: 0.5, toolsAndStock: 3, property: 2, debt: 2.5, tier: 'artisan' },
+  tianjinclerks: { cash: 8, grain: 3, goldOrFx: 1, toolsAndStock: 2.5, property: 2, debt: 1.5, tier: 'clerk' },
+  northeastsettlers: { cash: 5.5, grain: 5, goldOrFx: 0.5, toolsAndStock: 3, property: 2, debt: 2, tier: 'rural-mid' },
+  northeastrailworkers: { cash: 8.5, grain: 3.5, goldOrFx: 1, toolsAndStock: 2, property: 1, debt: 1.5, tier: 'worker' },
+  southwestwarworkers: { cash: 7.5, grain: 3, goldOrFx: 1, toolsAndStock: 2, property: 1, debt: 1.5, tier: 'clerk' },
+  guanzhongirrigation: { cash: 5.5, grain: 4.5, goldOrFx: 0, toolsAndStock: 2.5, property: 2.5, debt: 2.5, tier: 'rural-mid' },
+  xianartisans: { cash: 8, grain: 3.5, goldOrFx: 1, toolsAndStock: 4, property: 2, debt: 2, tier: 'artisan' },
+
+  jiangnanshen: { cash: 11, grain: 5, goldOrFx: 2.5, toolsAndStock: 3, property: 8, debt: 2, tier: 'gentry' },
+  hankoucommerce: { cash: 12, grain: 4, goldOrFx: 3, toolsAndStock: 6, property: 5, debt: 3, tier: 'merchant' },
+  guangdongqiaoxiang: { cash: 11, grain: 4.5, goldOrFx: 4.5, toolsAndStock: 3.5, property: 6, debt: 2, tier: 'qiaoxiang' },
+  guangdongcoastal: { cash: 13, grain: 4, goldOrFx: 5, toolsAndStock: 6, property: 5, debt: 3, tier: 'merchant' },
+  sichuanmedicine: { cash: 11.5, grain: 5, goldOrFx: 2.5, toolsAndStock: 6.5, property: 5.5, debt: 2, tier: 'merchant' },
+
+  shanghaigongshang: { cash: 22, grain: 6, goldOrFx: 8, toolsAndStock: 14, property: 18, debt: 4, tier: 'capitalist' },
+};
+
+export const CURRENCY_REGIME_LABELS = {
+  silver: '银元铜元期',
+  fabi: '法币流通期',
+  'gold-yuan': '金圆券剧贬风潮',
+  'post49-regional': '1949 后地域币制',
+};
+
+export function createInitialEconomyLedger(familyKey, born) {
+  const preset = FAMILY_ECONOMY_PRESETS[familyKey] || { cash: 6, grain: 3, goldOrFx: 0.5, toolsAndStock: 2, property: 1, debt: 2 };
+  const ledger = {
+    currencyRegime: born >= 1935 ? 'fabi' : 'silver',
+    inflationIndex: 1.0,
+    holdings: {
+      cash: preset.cash,
+      grain: preset.grain,
+      goldOrFx: preset.goldOrFx,
+      toolsAndStock: preset.toolsAndStock,
+      property: preset.property,
+      debt: preset.debt,
+    },
+    annualIncome: 0,
+    annualFixedExpense: 2.2,
+    cashRunwayMonths: 6,
+    lastShockNote: null,
+    goldYuanHit: false,
+    history: [],
+  };
+  return ledger;
+}
+
+export function emptyEconomicLife() {
+  return {
+    positions: [],
+    employments: [],
+    assets: [],
+    enterprises: [],
+    shareholders: [],
+    debts: [],
+    licenses: [],
+    concessions: [],
+    history: [],
+  };
+}
+
+export function ensureEconomicLife(state) {
+  const empty = emptyEconomicLife();
+  state.economicLife = Object.assign(empty, state.economicLife || {});
+  Object.keys(empty).forEach((key) => {
+    if (!Array.isArray(state.economicLife[key])) state.economicLife[key] = [];
+  });
+  return state.economicLife;
+}
+
+export function ensureEconomyLedger(state) {
+  if (!state.economyLedger || !state.economyLedger.holdings) {
+    state.economyLedger = createInitialEconomyLedger(state.familyKey, state.identity?.born || 1910);
+    // 迁移旧存档：按现有 money 保守校准 cash，绝不伪造历史金银或房产
+    if (state.res && Number.isFinite(state.res.money)) {
+      state.economyLedger.holdings.cash = Math.max(1, round1(state.res.money / 2.6));
+    }
+  }
+  return state.economyLedger;
+}
+
+export function getCurrencyRegime(year, post1949Choice) {
+  if (year >= 1950 || post1949Choice) return 'post49-regional';
+  if (year >= 1948) return 'gold-yuan';
+  if (year >= 1935) return 'fabi';
+  return 'silver';
+}
+
+export function applyEconomyDelta(state, econDelta) {
+  if (!econDelta) return;
+  const h = ensureEconomyLedger(state).holdings;
+  ['cash', 'grain', 'goldOrFx', 'toolsAndStock', 'property', 'debt'].forEach((key) => {
+    if (econDelta[key] != null) {
+      h[key] = Math.max(0, round1((h[key] || 0) + Number(econDelta[key])));
+    }
+  });
+  syncMoneyFromLedger(state);
+}
+
+export function convertHolding(state, fromKey, toKey, amount) {
+  const h = ensureEconomyLedger(state).holdings;
+  const available = Number(h[fromKey] || 0);
+  const actual = Math.min(available, Math.max(0, Number(amount || 0)));
+  if (actual <= 0) return { ok: false, moved: 0 };
+  const friction = (fromKey === 'goldOrFx' || toKey === 'goldOrFx') ? 0.92 : 0.96;
+  h[fromKey] = round1(available - actual);
+  if (toKey === 'debt') {
+    const pay = Math.min(h.debt || 0, actual);
+    h.debt = Math.max(0, round1((h.debt || 0) - pay));
+  } else {
+    h[toKey] = round1((h[toKey] || 0) + actual * friction);
+  }
+  syncMoneyFromLedger(state);
+  return { ok: true, moved: round1(actual) };
+}
+
+function baseRoleAnnualIncome(C, state) {
+  if (state.age < 15) return 0;
+  const career = state.lived?.career;
+  const postEmp = state.post1949?.employment;
+  if (state.year >= 1950 && postEmp) {
+    if (postEmp.status === 'retired') {
+      return state.post1949Choice === 'mainland' ? 2.6 : 1.4;
+    }
+    if (postEmp.status === 'not-started' || postEmp.status === 'seeking') return 0.9;
+    const trackPay = { manual: 3.4, skilled: 4.6, literate: 4.8, care: 4.5 }[postEmp.track] || 3.8;
+    const statusFactor = { casual: 0.6, trial: 0.78, employed: 1.0, 'reduced-hours': 0.58 }[postEmp.status] || 0.7;
+    return trackPay * statusFactor;
+  }
+  if (!career || !career.role) return state.age >= 16 ? 1.8 : 0.8;
+  const arr = state.workArrangement;
+  if (arr && arr.routeKey === state.routeKey) {
+    const eff = (arr.effectiveYear && state.year >= arr.effectiveYear && arr.confirmedStatus) ? arr.confirmedStatus : arr.status;
+    if (eff === 'ended' || eff === 'on-leave' || eff === 'awaiting-shift') return 0;
+    if (eff === 'reduced-hours') return 2.2;
+  }
+  if (career.retiredYear && state.year >= career.retiredYear) return 1.5;
+  const domain = state.routeDomainKey || 'D01';
+  const highDomains = ['D16', 'D27', 'D32', 'D33', 'D35', 'D43', 'D44', 'D45', 'D46', 'D47', 'D48'];
+  const midDomains = ['D06', 'D09', 'D11', 'D12', 'D14', 'D15', 'D17', 'D20', 'D21', 'D22', 'D24', 'D25', 'D26', 'D28', 'D31', 'D34', 'D36'];
+  const base = highDomains.includes(domain) ? 5.8 : midDomains.includes(domain) ? 4.2 : 3.1;
+  // 历史性别薪酬差距来自工作机会与薪级结构，不改动人物六维能力
+  const genderPayFactor = state.identity.gender === '女' && state.year < 1950 && !['D20', 'D26', 'D44'].includes(domain) ? 0.88 : 1.0;
+  return base * genderPayFactor;
+}
+
+const TIER_BASE_REVENUE = { B0: 1.6, B1: 3.0, B2: 5.5, B3: 9.5, B4: 16.0, B5: 26.0, B6: 42.0 };
+
+function settleEnterprises(C, state, ledger) {
+  const econ = ensureEconomicLife(state);
+  let totalOwnerNet = 0;
+  const activeEnterprises = econ.enterprises.filter((e) => e.status === 'operating');
+
+  activeEnterprises.forEach((ent) => {
+    // 跨地域经营守卫：迁离原经营地后，不再继续现场日常经营
+    if (state.year >= 1950 && state.post1949Choice && state.post1949Choice !== 'mainland' && ent.openedYear < 1950 && ent.domainKey !== 'D48' && !ent.post1949Relocated) {
+      ent.status = 'ended-or-transferred';
+      ent.closedYear = 1949;
+      ent.closureReason = '离境迁居后交由留守合伙人清理或停业';
+      econ.history.push({ year: state.year, kind: 'enterprise-close', entityId: ent.id, text: `${ent.name}因迁居异地结束本人现场经营。` });
+      return;
+    }
+
+    const tier = ent.scaleTier || (ent.employees >= 20 ? 'B4' : ent.employees >= 6 ? 'B3' : ent.employees >= 1 ? 'B2' : 'B1');
+    ent.scaleTier = tier;
+    const baseRev = TIER_BASE_REVENUE[tier] || 5.0;
+    const marketFactor = (state.year >= 1937 && state.year <= 1945) ? 0.78
+      : (state.year === 1948 || state.year === 1949) ? 0.68
+      : (state.year >= 1956 && state.year <= 1976 && state.post1949Choice === 'mainland') ? 0.65
+      : (state.year >= 1960 && ['hong-kong', 'taiwan', 'macau', 'southeast-asia'].includes(state.post1949Choice)) ? 1.12
+      : 1.0;
+
+    const skillBonus = 0.82 + 0.36 * clamp(((state.attrs.craft || 30) + (state.attrs.knowledge || 30) + (state.attrs.network || 30)) / 300, 0, 1);
+    const swing = 0.84 + random(state) * 0.34;
+    const revenue = round1(baseRev * marketFactor * skillBonus * swing);
+    const payroll = round1(Math.max(0.6, (ent.employees || 1) * 0.85));
+    const overhead = round1(baseRev * 0.42 * (ledger.inflationIndex > 1.2 ? 1.15 : 1.0));
+    const debtCost = round1((ent.debt || 0) * 0.12);
+    const net = round1(revenue - payroll - overhead - debtCost);
+
+    ent.cash = round1((ent.cash ?? baseRev * 0.8) + net);
+    ent.lastAnnualSummary = `${state.year} 年营收 ${revenue}，工薪与成本 ${round1(payroll + overhead + debtCost)}，结余 ${net >= 0 ? '+' + net : net}`;
+    ent.yearsOperating = (ent.yearsOperating || 0) + 1;
+
+    if (net > 0) {
+      const shareRatio = ent.partnerCount ? 1 / (ent.partnerCount + 1) : 0.75;
+      const dividend = round1(net * shareRatio);
+      totalOwnerNet += dividend;
+      ent.cash = round1(ent.cash - dividend);
+    } else if (ent.cash < -baseRev * 0.7) {
+      // 真实经营危机：可能陷入严重亏损或被迫清算
+      ent.distressYears = (ent.distressYears || 0) + 1;
+      if (ent.distressYears >= 2) {
+        ent.status = 'liquidated';
+        ent.closedYear = state.year;
+        ent.closureReason = '连年现金流断裂，清点存货与欠薪后停业清算';
+        ledger.holdings.debt = round1(ledger.holdings.debt + Math.min(8, Math.abs(ent.cash) * 0.4));
+        addFact(state, {
+          id: `enterprise-liquidated:${ent.id}:${state.year}`,
+          kind: 'enterprise',
+          text: `${state.year} 年，${ent.name}因周转难以为继，结清雇员工钱并登记余债后正式停业清算。`,
+          source: 'economy-engine',
+          ending: true,
+        });
+        addLog(state, `【经营清算】${ent.name}周转断绝，结清账目后关门歇业，留下一笔待偿尾债。`, 'bad', 'enterprise');
+      } else {
+        addLog(state, `【经营吃紧】${ent.name}本年周转见紧（${ent.lastAnnualSummary}），发完雇员工钱后账面所剩无几。`, 'bad', 'enterprise');
+      }
+    }
+  });
+
+  return round1(totalOwnerNet);
+}
+
+export function settleAnnualEconomy(C, state) {
+  const ledger = ensureEconomyLedger(state);
+  const h = ledger.holdings;
+  const regime = getCurrencyRegime(state.year, state.post1949Choice);
+  ledger.currencyRegime = regime;
+  ledger.lastShockNote = null;
+
+  // 1. 历史币制与通胀冲击（仅侵蚀现钞 cash；存粮 grain 与金银外币 goldOrFx 具保值作用）
+  let cashErosion = 0;
+  if (regime === 'silver') {
+    ledger.inflationIndex = 1.02;
+    cashErosion = 0.01;
+  } else if (regime === 'fabi') {
+    if (state.year <= 1936) {
+      ledger.inflationIndex = 1.05;
+      cashErosion = 0.04;
+    } else if (state.year <= 1945) {
+      ledger.inflationIndex = 1.28;
+      cashErosion = 0.22;
+      ledger.lastShockNote = '战时物价飞涨，柜里压着的法币现钞一年间又薄去两成多，换了存粮与实物的人家稍能喘气。';
+    } else {
+      ledger.inflationIndex = 1.55;
+      cashErosion = 0.38;
+      ledger.lastShockNote = '战后法币贬值加剧，发薪日刚领到手就得赶去粮行买米，现钞搁不住几日。';
+    }
+  } else if (regime === 'gold-yuan') {
+    ledger.inflationIndex = 2.8;
+    if (!ledger.goldYuanHit && state.year === 1948) {
+      ledger.goldYuanHit = true;
+      const beforeCash = h.cash;
+      cashErosion = 0.72;
+      const lost = round1(beforeCash * cashErosion);
+      ledger.lastShockNote = beforeCash >= 5
+        ? `金圆券骤贬，手中未及时换物的现钞瞬间蒸发大半（约折损 ${lost} 购买力），唯有存粮、工具与少量硬通货还撑得住家计。`
+        : '金圆券风潮席卷街市，物价一日三跳，幸而手里本无多少纸钞，主要靠手艺和存粮硬撑。';
+      addFact(state, {
+        id: 'economy-gold-yuan-1948',
+        kind: 'era',
+        text: `1948 年金圆券剧贬冲击家计账本，${beforeCash >= 8 ? '大量现钞购买力缩水' : '勉强以实物和手艺稳住口粮'}。`,
+        source: 'economy-engine',
+        ending: beforeCash >= 8,
+      });
+    } else {
+      cashErosion = 0.52;
+      ledger.lastShockNote = '金圆券信用崩塌，街市交易多改用银元、米谷或港币计价。';
+    }
+  } else {
+    ledger.inflationIndex = 1.04;
+    cashErosion = 0.02;
+  }
+
+  if (cashErosion > 0 && h.cash > 0) {
+    h.cash = Math.max(0, round1(h.cash * (1 - cashErosion)));
+  }
+  // 存粮自然微耗（防无限囤粮）
+  if (h.grain > 10) {
+    h.grain = round1(h.grain * 0.96);
+  }
+
+  // 2. 年度收入与固定开支（0–14 岁由父母家计兜底，15 岁起个人担责）
+  const enterpriseNet = settleEnterprises(C, state, ledger);
+  const roleIncome = baseRoleAnnualIncome(C, state);
+  const skillFactor = 1 + Math.min(0.32, ((state.attrs.craft || 25) + (state.attrs.knowledge || 25)) / 420);
+  const totalIncome = state.age < 15 ? 0 : round1(roleIncome * skillFactor + enterpriseNet);
+
+  let fixedExpense = 0;
+  if (state.age >= 15) {
+    const urbanFamilies = ['shanghailabor', 'shanghaigongshang', 'tianjinclerks', 'hankouport', 'hankoucommerce', 'southwestwarworkers', 'xianartisans'];
+    const baseCost = (state.post1949Choice === 'hong-kong' || state.post1949Choice === 'overseas')
+      ? 3.4
+      : urbanFamilies.includes(state.familyKey) ? 2.8 : 2.1;
+    const parentsAlive = Object.values(state.lived?.parents || {}).filter((p) => !p.deathYear).length;
+    const spouseActive = state.lived?.relationship?.spouse && state.lived.relationship.status === 'married';
+    const youngChildren = (state.lived?.children || []).filter((c) => state.year - (c.born || state.year) < 16).length;
+    const householdFactor = 1.0 + (parentsAlive > 0 ? 0.16 * parentsAlive : 0) + (spouseActive ? 0.15 : 0) + youngChildren * 0.22;
+    const medicalCost = state.lived?.health?.current?.status === 'active' ? 1.4 : 0;
+    const debtInterest = h.debt > 0 ? Math.max(0.3, round1(h.debt * 0.10)) : 0;
+    fixedExpense = round1(baseCost * householdFactor + medicalCost + debtInterest);
+  }
+
+  ledger.annualIncome = totalIncome;
+  ledger.annualFixedExpense = fixedExpense;
+
+  const netCash = round1(totalIncome - fixedExpense);
+  if (netCash >= 0) {
+    h.cash = round1(h.cash + netCash);
+  } else {
+    let deficit = Math.abs(netCash);
+    if (h.cash >= deficit) {
+      h.cash = round1(h.cash - deficit);
+      deficit = 0;
+    } else {
+      deficit = round1(deficit - h.cash);
+      h.cash = 0;
+    }
+    if (deficit > 0 && h.grain > 0) {
+      const fromGrain = Math.min(h.grain, deficit);
+      h.grain = round1(h.grain - fromGrain);
+      deficit = round1(deficit - fromGrain);
+    }
+    if (deficit > 0) {
+      h.debt = round1(h.debt + deficit);
+      state.res.position = clamp(round1(state.res.position - 1.5), 0, 100);
+      if (h.debt >= 14) {
+        state.res.health = clamp(round1(state.res.health - 2), 0, 100);
+        addLog(state, `【家计吃紧】入不敷出，新添欠账后旧债已积至 ${h.debt}，日常口粮与体面同时受压。`, 'bad', 'economy');
+      }
+    }
+  }
+
+  // 更新多维阶层状态 classPosition
+  state.classPosition = computeClassPosition(state);
+
+  ledger.history.push({
+    year: state.year,
+    regime,
+    income: totalIncome,
+    expense: fixedExpense,
+    cash: h.cash,
+    grain: h.grain,
+    goldOrFx: h.goldOrFx,
+    debt: h.debt,
+  });
+  if (ledger.history.length > 90) ledger.history.shift();
+
+  syncMoneyFromLedger(state);
+  return { totalIncome, fixedExpense, netCash, shock: ledger.lastShockNote };
+}
+
+export function computeClassPosition(state) {
+  const h = ensureEconomyLedger(state).holdings;
+  const econ = ensureEconomicLife(state);
+  const operating = econ.enterprises.filter((e) => e.status === 'operating');
+  const totalAssets = (h.cash || 0) + (h.grain || 0) + (h.goldOrFx || 0) + (h.toolsAndStock || 0) + (h.property || 0);
+  const netWorth = totalAssets - (h.debt || 0);
+  const subsistenceSecurity = netWorth < 2 || h.debt >= 16 ? 'precarious'
+    : netWorth < 10 ? 'fragile'
+    : netWorth < 28 ? 'buffered' : 'secure';
+  const laborPosition = operating.some((e) => ['B4', 'B5', 'B6'].includes(e.scaleTier)) ? 'owner'
+    : operating.length ? 'partner'
+    : ['D20', 'D21', 'D24', 'D27', 'D28', 'D32', 'D33'].includes(state.routeDomainKey) ? 'professional'
+    : state.lived?.career?.role ? 'wage' : 'dependent';
+  const assetControl = h.property + h.toolsAndStock >= 20 ? 'controlling'
+    : h.property + h.toolsAndStock >= 8 ? 'shared'
+    : h.toolsAndStock >= 2 ? 'limited' : 'none';
+  const creditState = h.debt >= 18 ? 'distressed'
+    : (state.attrs.fame || 0) >= 45 && netWorth >= 12 ? 'established'
+    : (state.attrs.network || 0) >= 25 ? 'informal' : 'excluded';
+
+  return {
+    subsistenceSecurity,
+    laborPosition,
+    assetControl,
+    creditState,
+    enterpriseCount: operating.length,
+    highestTier: operating.reduce((best, e) => (e.scaleTier > best ? e.scaleTier : best), 'B0'),
+  };
+}
+
+export function startDecisionEnterprise(C, state, config, sourceId) {
+  if (!config || !config.name) return null;
+  const econ = ensureEconomicLife(state);
+  const domainKey = config.domainKey || state.routeDomainKey || 'D43';
+  const safeId = config.id || String(sourceId || config.name).replace(/[^\w\u4e00-\u9fa5-]+/g, '-');
+  const enterpriseId = `enterprise:decision:${safeId}:${state.year}`;
+  const scaleTier = config.scaleTier || (config.concession ? 'B6' : Number(config.employees || 0) >= 12 ? 'B4' : Number(config.employees || 0) >= 4 ? 'B3' : 'B2');
+
+  const enterprise = upsertEntity(econ.enterprises, enterpriseId, {
+    name: config.name,
+    domainKey,
+    kind: config.kind || 'small-enterprise',
+    scaleTier,
+    workplace: config.workplace || state.lived?.career?.workplace || state.identity.place,
+    supplier: config.supplier || null,
+    product: config.product || null,
+    employees: Number(config.employees || 1),
+    shareStatus: config.shareStatus || '出资、劳动与分红按书面约定分别入账',
+    partnerCount: (config.partners || []).length,
+    cash: config.initialCash ?? 5,
+    debt: config.debt ? 4 : 0,
+    openedYear: state.year,
+    closedYear: null,
+    post1949Relocated: state.year >= 1950,
+    status: 'operating',
+    source: sourceId,
+  });
+
+  upsertEntity(econ.shareholders, `shareholder:${enterpriseId}:${state.identity.id}`, {
+    enterpriseId,
+    personId: state.identity.id,
+    role: config.ownerRole || '主要经营与劳动责任人',
+    shareStatus: enterprise.shareStatus,
+    startedYear: state.year,
+    endedYear: null,
+    source: sourceId,
+  });
+
+  (config.partners || []).forEach((partner) => {
+    upsertEntity(econ.shareholders, `shareholder:${enterpriseId}:${partner.personId}`, {
+      enterpriseId,
+      personId: partner.personId,
+      role: partner.role || '合伙人',
+      shareStatus: partner.shareStatus || '按书面约定的股本与劳动分别入账',
+      startedYear: state.year,
+      endedYear: null,
+      source: sourceId,
+    });
+  });
+
+  if (config.asset) {
+    upsertEntity(econ.assets, `asset:${enterpriseId}:${config.asset.id || 'tools'}`, {
+      enterpriseId,
+      ownerPersonId: state.identity.id,
+      kind: config.asset.kind || 'tools-and-stock',
+      description: config.asset.description || '登记在册的营生工具与首批存货',
+      status: 'in-use',
+      acquiredYear: state.year,
+      source: sourceId,
+    });
+    applyEconomyDelta(state, { toolsAndStock: 3 });
+  }
+  if (config.debt) {
+    upsertEntity(econ.debts, `debt:${enterpriseId}:${config.debt.id || 'opening'}`, {
+      enterpriseId,
+      debtorPersonId: state.identity.id,
+      creditor: config.debt.creditor || '具名出借人',
+      purpose: config.debt.purpose || '开业工具与铺面押金',
+      status: 'outstanding',
+      startedYear: state.year,
+      source: sourceId,
+    });
+    applyEconomyDelta(state, { debt: 3.5 });
+  }
+  if (config.license) {
+    upsertEntity(econ.licenses, `license:${enterpriseId}:${config.license.id || 'operating'}`, {
+      enterpriseId,
+      holderPersonId: state.identity.id,
+      kind: config.license.kind || 'operating-license',
+      authority: config.license.authority || '地方商事登记机关',
+      scope: config.license.scope || '仅限执照所列业务范围',
+      status: config.license.status || 'active',
+      startedYear: state.year,
+      endedYear: null,
+      source: sourceId,
+    });
+  }
+  if (config.concession) {
+    upsertEntity(econ.concessions, `concession:${enterpriseId}:${config.concession.id || 'public-award'}`, {
+      enterpriseId,
+      holderPersonId: state.identity.id,
+      kind: config.concession.kind || 'public-concession',
+      authority: config.concession.authority || '澳门政府公开竞投委员会',
+      scope: config.concession.scope || '依公开合约在指定场所与期限内经营',
+      awardMethod: config.concession.awardMethod || '公开竞投程序',
+      status: config.concession.status || 'active',
+      startedYear: config.concession.startedYear || state.year,
+      endedYear: null,
+      source: sourceId,
+    });
+  }
+
+  econ.history.push({
+    year: state.year,
+    kind: 'enterprise-start',
+    entityId: enterpriseId,
+    source: sourceId,
+    text: config.historyText || `创办「${config.name}」（${scaleTier}），股本、工薪、设备与客户账册分别入账。`,
+  });
+
+  const career = state.lived?.career;
+  if (career) {
+    career.kind = 'business';
+    career.employer = config.name;
+    career.workplace = config.workplace || career.workplace;
+    career.business = {
+      name: config.name,
+      openedYear: state.year,
+      active: true,
+      employees: enterprise.employees,
+      ordersHandled: 0,
+      lastCustomer: null,
+      lastProblem: config.historyText || '字号新开，首批订单与原料账目已立册。',
+    };
+  }
+  state.classPosition = computeClassPosition(state);
+  return enterprise;
+}

@@ -1,0 +1,324 @@
+// 年度 11 步标准结算主循环、防堆叠抉择调度、choose 结算与带《数载纪略》的智能快进引擎
+import { clone, clamp, has, addUnique, applyDelta, applySubjectEffects, applyContactEffects, addChannels, addFact, addLog } from './utils.js';
+import { settleAnnualEconomy, applyEconomyDelta, startDecisionEnterprise } from './economy.js';
+import { buildGenderContext, tickHealthAndBody, shouldDieThisYear } from './health-gender.js';
+import { setRoute, beginWorkArrangement, processWorkArrangement, processCareerApplications, submitCareerApplication, resolveEmployment, resolveLaterLifeEmployment, recordAnnualCareerWork, routeCareerProfileFor } from './career.js';
+import { tickParentsLifecycle, tickSpouseAndMarriage, tickChildrenLifecycle, tickAutonomousPeople, applyRelationshipEntry, applyRelationshipResolution, resolvePost1949Relationship, applyFamilyFuture } from './relationships.js';
+import { applyPublicEffect, tickPublicLifeDynamics, publicConditionResult } from './public-life.js';
+import { startProject } from './projects.js';
+import { matchesScope, processOrdinaryLife, processEraEvents, resolveSceneText } from './events.js';
+import { gateResult, describeEffects, processActions, recommendedActions } from './actions.js';
+import { composeInnerThought } from './inner-voice.js';
+import { finalizeDeath } from './ending.js';
+import { chapterOf } from './state.js';
+
+const MAJOR_TURNING_YEARS = new Set([1937, 1945, 1948, 1949]);
+
+export function optionAvailability(C, state, option) {
+  if (option.families && !has(option.families, state.familyKey)) return { ok: false, hidden: true, reason: '属于其他家庭' };
+  if (option.routes && !has(option.routes, state.routeKey)) return { ok: false, hidden: true, reason: '属于其他路径' };
+  if (option.genders && !has(option.genders, state.identity.gender)) return { ok: false, hidden: true, reason: '不适用于当前性别处境' };
+  if (option.post1949Choices && !has(option.post1949Choices, state.post1949Choice)) return { ok: false, hidden: true, reason: '属于另一种 1949 后去向' };
+  if (option.requiresEchoes && !option.requiresEchoes.every((e) => has(state.echoes, e))) return { ok: false, hidden: true, reason: '缺少前置经历' };
+  if (option.excludesEchoes && option.excludesEchoes.some((e) => has(state.echoes, e))) return { ok: false, hidden: true, reason: '与既有选择冲突' };
+  if (option.requiresCredential && !has(state.credentials || [], option.requiresCredential)) {
+    return { ok: false, hidden: false, reason: '需先取得相应的凭据或试做证明。' };
+  }
+  const pubRes = publicConditionResult(C, state, option);
+  if (!pubRes.ok) return { ok: false, hidden: true, reason: pubRes.reason };
+
+  if (option.requiresSubjectStatus) {
+    for (const [key, expected] of Object.entries(option.requiresSubjectStatus)) {
+      const sub = state.subjects?.[key];
+      if (!sub || sub.status !== expected) return { ok: false, hidden: false, reason: `${sub?.label || key}当前状态不满足此选项。` };
+    }
+  }
+  const g = gateResult(C, state, option.gate);
+  if (!g.ok) return g;
+  if (option.requiredChannels && !option.requiredChannels.some((ch) => has(state.information.channels, ch))) {
+    return {
+      ok: false,
+      hidden: false,
+      reason: `需先具备「${option.requiredChannels.map((c) => C.channelLabels?.[c] || c).join('或')}」消息门路。`,
+    };
+  }
+  return { ok: true, hidden: false, reason: '' };
+}
+
+export function presentDecision(C, state, decision) {
+  const promptByGender = decision.promptByGender?.[state.identity.gender];
+  return {
+    id: decision.id,
+    title: decision.title,
+    prompt: resolveSceneText(C, state, { text: String(promptByGender || decision.prompt || '') }),
+    year: state.year,
+    urgency: decision.urgency || (decision.id === 'final-1949' || decision.year === 1937 || decision.year === 1949 ? 'critical' : 'normal'),
+    options: (decision.options || []).map((opt) => {
+      const av = optionAvailability(C, state, opt);
+      const copy = clone(opt);
+      if (opt.factByGender?.[state.identity.gender]) copy.fact = opt.factByGender[state.identity.gender];
+      if (opt.labelByGender?.[state.identity.gender]) copy.label = opt.labelByGender[state.identity.gender];
+      copy.label = resolveSceneText(C, state, { text: String(copy.label || '') });
+      copy.enabled = av.ok;
+      copy.disabledReason = av.reason || '';
+      copy.hidden = Boolean(av.hidden);
+      copy.effects = describeEffects(C, state, opt);
+      return copy;
+    }),
+  };
+}
+
+// 抉择收集与防堆叠节流：常规年最多 2 组，重大转折年最多 3 组，其余自动顺延至次年！
+export function collectDecisions(C, state) {
+  const deferredIds = state.deferredDecisions || (state.deferredDecisions = []);
+  const matched = (C.decisions || []).filter((dec) => {
+    if (has(state.firedDecisions, dec.id)) return false;
+    if (has(deferredIds, dec.id)) return true;
+    return matchesScope(C, state, dec);
+  });
+
+  // 按紧急度排序：1949 去向 / 家庭主线 / 战乱 / 顺延旧抉择优先
+  const priorityOf = (dec) => {
+    if (dec.id === 'final-1949' || dec.id === 'post49-arrival') return 100;
+    if (dec.urgency === 'critical' || dec.year === 1937 || dec.year === 1948) return 85;
+    if (has(deferredIds, dec.id)) return 75;
+    if (dec.families && dec.families.length) return 65;
+    return 50;
+  };
+  matched.sort((a, b) => priorityOf(b) - priorityOf(a));
+
+  const cap = MAJOR_TURNING_YEARS.has(state.year) ? 3 : 2;
+  const thisYear = matched.slice(0, cap);
+  const overflow = matched.slice(cap);
+
+  // 更新顺延队列
+  state.deferredDecisions = overflow.map((d) => d.id);
+  thisYear.forEach((d) => {
+    const idx = state.deferredDecisions.indexOf(d.id);
+    if (idx >= 0) state.deferredDecisions.splice(idx, 1);
+  });
+
+  state.pendingDecisionQueue = thisYear
+    .map((d) => presentDecision(C, state, d))
+    .filter((d) => d.options.some((o) => !o.hidden && o.enabled));
+  state.pendingDecision = state.pendingDecisionQueue.shift() || null;
+}
+
+function addCurvePoint(C, state) {
+  const total = C.attributes.reduce((sum, a) => sum + Number(state.attrs[a.key] || 0), 0);
+  state.curve.push({ year: state.year, value: Math.round(total) });
+}
+
+export function finishYear(C, state) {
+  addCurvePoint(C, state);
+  if (shouldDieThisYear(C, state)) {
+    finalizeDeath(C, state);
+    return;
+  }
+  state.year += 1;
+  state.age = state.year - state.identity.born;
+  state.chapter = chapterOf(state);
+  state.spirit = clamp(state.spirit + (C.yearlySpiritRecovery || 6), 0, state.spiritMax);
+}
+
+// 年度 11 步标准结算
+export function advanceYear(C, state, actionIds = []) {
+  if (state.over) throw new Error('此生已经结束');
+  if (state.pendingDecision) throw new Error('请先作出当前关键抉择再推进下一年');
+
+  state._turnHighlight = null;
+  state.currentEraUpdates = [];
+
+  // Step 1: 重算动态 8 维性别处境
+  buildGenderContext(C, state);
+
+  // Step 2–3: 执行本年安排的行动
+  processActions(C, state, actionIds);
+
+  // Step 4: 家计现金流、历史币制通胀与 B0–B6 企业年度经营
+  const econSummary = settleAnnualEconomy(C, state);
+  if (econSummary.shock) addLog(state, `【币制物价】${econSummary.shock}`, 'bad', 'economy');
+
+  // Step 5: 通用岗位安排答复与跨领域试做队列
+  processWorkArrangement(C, state);
+  processCareerApplications(C, state);
+
+  // Step 6: 防饥饿分层事件调度（当年唯一主生活叙事）
+  processOrdinaryLife(C, state);
+
+  // Step 7: 时代锚点按实际地域/年份/知情渠道触发
+  processEraEvents(C, state);
+
+  // Step 8: 推进父母、配偶、子女、持续人物自主生活、公共生活动态与身体/健康/衰老
+  const parentNote = tickParentsLifecycle(C, state);
+  const spouseNote = tickSpouseAndMarriage(C, state);
+  const childNote = tickChildrenLifecycle(state);
+  const socialNote = tickAutonomousPeople(C, state);
+  tickPublicLifeDynamics(C, state);
+  tickHealthAndBody(C, state);
+
+  // 若当年未执行职业行动且仍在职，记录一段不重复的常规年度工作现场
+  const hadWorkThisYear = state.lived.career?.lastWork?.year === state.year;
+  const workRecord = hadWorkThisYear ? state.lived.career.lastWork : recordAnnualCareerWork(C, state, 'routine');
+
+  // Step 9: 收集关键抉择（含防堆叠节流）
+  collectDecisions(C, state);
+
+  // Step 10: 生成情境化第一人称内心独白并归档年度具体生活记录
+  const thought = composeInnerThought(state, { highlight: state._turnHighlight });
+  const yearRecord = {
+    year: state.year,
+    location: state.post1949?.place || state.identity.place,
+    work: workRecord,
+    family: parentNote || childNote || null,
+    relationship: spouseNote || null,
+    health: state.lived.health?.current?.text || null,
+    social: socialNote || null,
+    thought,
+    decision: null,
+  };
+  state.lived.lastYear = yearRecord;
+  state.lived.yearHistory.push(yearRecord);
+
+  // Step 11: 若无待决抉择则进入下一年或结算死亡
+  if (!state.pendingDecision) finishYear(C, state);
+  return state;
+}
+
+export function choose(C, state, optionId) {
+  if (!state.pendingDecision) throw new Error('当前没有待处理的关键抉择');
+  const decision = state.pendingDecision;
+  const option = decision.options.find((item) => item.id === optionId);
+  if (!option) throw new Error(`Unknown option ${optionId} for decision ${decision.id}`);
+  if (!option.enabled) throw new Error(`Option ${optionId} is unavailable: ${option.disabledReason}`);
+
+  applyDelta(C, state, option.delta);
+  applyEconomyDelta(state, option.economyDelta);
+  applySubjectEffects(state, option.subjectEffects);
+  applyContactEffects(state, option.contactEffects);
+  addChannels(state, option.channels);
+  applyPublicEffect(C, state, option.publicEffect, `decision:${decision.id}:${option.id}`);
+
+  if (option.echo) addUnique(state.echoes, option.echo);
+  if (option.credentialGrant) {
+    if (!Array.isArray(state.credentials)) state.credentials = [];
+    addUnique(state.credentials, option.credentialGrant);
+  }
+  if (option.route) setRoute(C, state, option.route, `${decision.id}:${option.id}`);
+  if (option.workArrangementAction) {
+    const arrFact = beginWorkArrangement(C, state, option.workArrangementAction, option.workArrangementOpts || {});
+    option.fact = option.fact || arrFact;
+  }
+  if (option.careerApplication) {
+    submitCareerApplication(C, state, option.careerApplication.transitionId || option.careerApplication);
+  }
+  if (option.projectStart) {
+    startProject(C, state, option.projectStart);
+  }
+
+  const familyKeys = C.familyDecisionKeys?.[state.familyKey] || {};
+  if (decision.id === familyKeys.path) state.livelihoodKey = option.route || state.routeKey;
+  if (decision.id === familyKeys.war) state.warTurnKey = option.warTurn || option.id;
+  if (decision.id === 'postwar-settlement') state.postwarSettlementKey = option.id;
+
+  if (option.post1949Choice) {
+    state.post1949Choice = option.post1949Choice;
+    state.finalChoice = option.post1949Choice;
+    state.post1949.choice = option.post1949Choice;
+    state.post1949.region = C.post1949Paths?.[option.post1949Choice]?.name || option.post1949Choice;
+    state.post1949.place = C.post1949Paths?.[option.post1949Choice]?.place || state.identity.place;
+    state.milestones.push({ year: state.year, id: 'milestone-1949', text: '民国阶段落幕，人生在新的天地里继续。' });
+  }
+  if (option.postProfile) {
+    Object.keys(option.postProfile).forEach((k) => { state.post1949[k] = option.postProfile[k]; });
+  }
+  if (decision.id === 'post49-arrival') resolvePost1949Relationship(state, option);
+  if (option.employmentEntry) resolveEmployment(C, state, `${decision.id}:${option.id}`, option.employmentEntry);
+  if (decision.id === 'later-life-livelihood') resolveLaterLifeEmployment(C, state, option.id);
+  if (option.relationshipEntry) applyRelationshipEntry(C, state, option.relationshipEntry);
+  if (option.relationshipResolution) applyRelationshipResolution(state, option.relationshipResolution);
+  if (decision.id === 'family-future') applyFamilyFuture(C, state, option.id);
+  if (option.enterpriseStart) startDecisionEnterprise(C, state, option.enterpriseStart, `decision:${decision.id}:${option.id}`);
+  if (option.spouseStatus && state.subjects?.spouse) state.subjects.spouse.status = option.spouseStatus;
+
+  if (option.fact) {
+    addFact(state, {
+      id: decision.id === 'final-1949' ? 'final-1949' : `${decision.id}:${option.id}`,
+      kind: decision.id === 'final-1949' ? 'milestone' : 'decision',
+      text: option.fact,
+      source: decision.id,
+      ending: decision.id === 'final-1949' ? false : Boolean(option.endingFact),
+    });
+  }
+
+  addLog(state, `【抉择·${decision.title}】${option.label}。`, 'choice', 'choice');
+  state.decisionHistory.push({ year: state.year, decisionId: decision.id, optionId: option.id });
+  if (state.lived?.lastYear) state.lived.lastYear.decision = `${decision.title}：${option.label}`;
+  addUnique(state.firedDecisions, decision.id);
+
+  state.pendingDecision = state.pendingDecisionQueue.shift() || null;
+  if (!state.pendingDecision) finishYear(C, state);
+  return state;
+}
+
+// 智能快进引擎（最多连跳 5 年，遇重要转折立即停下并生成《数载纪略》摘要卡！）
+export function fastForwardToNextEvent(C, state, strategy = 'steady', maxYears = 5) {
+  if (state.over || state.pendingDecision) return { state, yearsSkipped: 0, summary: null };
+
+  const startYear = state.year;
+  const highlights = [];
+  let skipped = 0;
+  let stopReason = '已连续推进数载，停下请你亲自把关';
+
+  while (!state.over && !state.pendingDecision && skipped < maxYears) {
+    const prevYear = state.year;
+    const plan = recommendedActions(C, state, strategy);
+    advanceYear(C, state, plan);
+    skipped += 1;
+
+    if (state.currentEraUpdates?.length) {
+      highlights.push(`${prevYear} 年：${state.currentEraUpdates[0].title}`);
+    }
+    if (state.lastOrdinaryEvent?.kind === 'scene' && highlights.length < 4) {
+      highlights.push(`${prevYear} 年：${state.lastOrdinaryEvent.title}`);
+    }
+
+    // 检查强制停机中断条件
+    if (state.over) { stopReason = '此生已至终点'; break; }
+    if (state.pendingDecision) { stopReason = `触发关键抉择「${state.pendingDecision.title}」`; break; }
+    if (state._turnHighlight) {
+      const map = {
+        'parent-death': '家中至亲辞世',
+        'spouse-death': '伴侣辞世',
+        'project-complete': `企划「${state._turnHighlight.title}」落成`,
+        'project-milestone': `企划「${state._turnHighlight.title}」迈入新阶段`,
+        'career-trial': `收到「${state._turnHighlight.title}」试做通知`,
+        'career-retained': `获正式留用转入「${state._turnHighlight.title}」`,
+      };
+      stopReason = map[state._turnHighlight.type] || '迎来重要人生转折';
+      break;
+    }
+    if (state.lived?.health?.current?.status === 'active' && state.res.health <= 38) {
+      stopReason = `突发「${state.lived.health.current.condition}」，亟需决定是否求医休养`;
+      break;
+    }
+    if (state.year === 1948 || state.year === 1949) {
+      stopReason = `行至 ${state.year} 年历史紧要关口`;
+      break;
+    }
+  }
+
+  const endYear = state.over ? state.endYear : state.year;
+  const summary = skipped > 1
+    ? {
+        fromYear: startYear,
+        toYear: endYear,
+        yearsSkipped: skipped,
+        strategy,
+        stopReason,
+        highlights: highlights.slice(0, 4),
+      }
+    : null;
+  state.lastFastForwardSummary = summary;
+  return { state, yearsSkipped: skipped, summary };
+}

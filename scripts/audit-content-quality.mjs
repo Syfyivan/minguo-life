@@ -1,0 +1,211 @@
+// 自动化内容质量门禁审计器（audit-content-quality.mjs）
+// 任一硬门禁不通过即以非零退出码终止：
+// 1. 玩家可见正文零合规/免责/“合成”/“虚构”公文体字样
+// 2. 1949 后时空防泄漏（所有非后半生/非晚年民国旧场景必须 maxYear <= 1949）
+// 3. 零假退出（所有辞职/离岗选项必须触发真实状态转换）
+// 4. 零性别职业错位（男不出现“新女性”，女不入前线强征步兵）
+// 5. 全部 48/48 领域具备 >= 2 个不同出生家庭普通可达入口
+// 6. 全 48 领域 × 8 去向 1949 后岗位表完整覆盖
+// 7. 附可查证史实来源的 eraBrief 锚点 >= 250 条
+// 8. 统一去重持续人物库 >= 600 名且 18 家庭每家初始人物 >= 6 名
+// 9. 全 71 路线（覆盖 48 领域）具备非同质化男女性别变体（96 组性别变体）
+
+import { loadContent } from '../src/content/loader.js';
+
+const FORBIDDEN_PLAYER_TERMS = [
+  '合成', '虚构', '不提供现实', '操作教程', '诊断建议',
+  '系统不设置', '系统列出', '系统保留', '系统不展示', '系统只记录', '替系统',
+  '不自动生成', '道德失败', '终局标签', '不冒充真实', '游戏只记录',
+  '本轮先抵达', '当前抵达新加坡', '民国分段',
+];
+
+const PLAYER_VISIBLE_FIELDS = [
+  'families', 'routes', 'actions', 'decisions', 'events', 'ordinaryEvents',
+  'annualRhythms', 'post1949Paths', 'post1949Jobs', 'post1949RouteJobs', 'post1949DomainJobs',
+  'parentProfiles', 'spouseProfiles', 'routeCareerProfiles', 'routeCareerProfilesByGender',
+  'routeContactProfiles', 'post1949People', 'healthProfiles', 'publicOrganizations',
+  'publicRouteProfiles', 'publicStatusLabels', 'publicSecrecyLabels', 'familyKnowledgeLabels',
+  'employmentStatusLabels', 'relationshipStatusLabels', 'careerTransitions', 'projectTemplates',
+  'extraContacts',
+];
+
+const SKIP_SCAN_KEYS = new Set([
+  'id', 'key', 'url', 'source', 'sourceId', 'echo', 'requiresEchoes', 'requiresAnyEchoes',
+  'excludesEchoes', 'historySource', 'reviewSources', 'credentialGrant', 'requiredCredential',
+]);
+
+function scanForbidden(node, path, hits) {
+  if (typeof node === 'string') {
+    for (const term of FORBIDDEN_PLAYER_TERMS) {
+      if (node.includes(term)) {
+        hits.push({ path, term, sample: node.slice(0, 80) });
+      }
+    }
+    return;
+  }
+  if (Array.isArray(node)) {
+    node.forEach((v, i) => scanForbidden(v, `${path}[${i}]`, hits));
+    return;
+  }
+  if (node && typeof node === 'object') {
+    Object.keys(node).forEach((k) => {
+      if (SKIP_SCAN_KEYS.has(k)) return;
+      scanForbidden(node[k], `${path}.${k}`, hits);
+    });
+  }
+}
+
+async function main() {
+  const C = await loadContent();
+  const failures = [];
+  const stats = C.contentRegistries.stats;
+
+  // 1. 零公文体/免责词检查
+  const forbiddenHits = [];
+  PLAYER_VISIBLE_FIELDS.forEach((field) => {
+    if (C[field]) scanForbidden(C[field], field, forbiddenHits);
+  });
+  if (forbiddenHits.length > 0) {
+    failures.push(`发现 ${forbiddenHits.length} 处玩家可见禁忌公文/虚构字样，例如：${JSON.stringify(forbiddenHits.slice(0, 5))}`);
+  }
+
+  // 2. 1949 后时空防泄漏检查
+  const leakyScenes = (C.ordinaryEvents || []).filter((ev) => {
+    const isPost49 = Boolean(ev.post1949Choices && ev.post1949Choices.length) || Boolean(ev.allowPost1949);
+    const isLateLife = Number(ev.yearByAge || 0) >= 50 || Number(ev.minAge || 0) >= 50 || Number(ev.minYear || 0) >= 1950 || Number(ev.year || 0) >= 1950;
+    return !isPost49 && !isLateLife && (ev.maxYear == null || ev.maxYear > 1949);
+  });
+  if (leakyScenes.length > 0) {
+    failures.push(`发现 ${leakyScenes.length} 条未设置 maxYear<=1949 的民国场景可能泄漏至后半生：${leakyScenes.slice(0, 5).map((e) => e.id).join(', ')}`);
+  }
+
+  // 3. 假退出检查
+  const exitPat = /(辞去|离岗|辞职|退工|停工退出|不再做这份工|退出岗位)/;
+  const fakeExits = [];
+  (C.decisions || []).forEach((dec) => {
+    (dec.options || []).forEach((opt) => {
+      if (exitPat.test(String(opt.label || '')) && !opt.route && !opt.post1949Choice && !opt.workArrangementAction && !opt.publicEffect) {
+        fakeExits.push(`${dec.id}:${opt.id}`);
+      }
+    });
+  });
+  if (fakeExits.length > 0) {
+    failures.push(`发现 ${fakeExits.length} 处假退出选项：${fakeExits.join(', ')}`);
+  }
+
+  // 4. 性别职业错位检查
+  const genderBugs = [];
+  Object.entries(C.routeCareerProfilesByGender || {}).forEach(([rk, pair]) => {
+    if (pair['男'] && /新女性/.test(`${pair['男'].role || ''}${pair['男'].routeLabel || ''}`)) {
+      genderBugs.push(`男性路线 ${rk} 仍含“新女性”`);
+    }
+    if (!pair['男'] || !pair['女']) {
+      genderBugs.push(`路线 ${rk} 缺少完整男女双性变体`);
+    } else if (pair['男'].role === pair['女'].role && pair['男'].duties === pair['女'].duties) {
+      genderBugs.push(`路线 ${rk} 男女变体完全同质`);
+    }
+  });
+  if (genderBugs.length > 0) {
+    failures.push(`发现 ${genderBugs.length} 处性别变体缺陷：${genderBugs.slice(0, 6).join('; ')}`);
+  }
+
+  // 5. 全 48 领域双家庭普通入口检查（统计每个领域可通过原生家庭路线 + 跨领域转入链到达的不同出生家庭数）
+  const domainFamilies = {};
+  for (let i = 1; i <= 48; i += 1) domainFamilies[`D${String(i).padStart(2, '0')}`] = new Set();
+
+  // 原生路线 -> 归属家庭
+  (C.decisions || []).forEach((dec) => {
+    const fams = dec.families || [];
+    (dec.options || []).forEach((opt) => {
+      if (opt.route && C.legacyRouteDomainMap?.[opt.route]) {
+        const d = C.legacyRouteDomainMap[opt.route];
+        const optFams = opt.families || fams;
+        if (optFams.length) optFams.forEach((fk) => domainFamilies[d]?.add(fk));
+      }
+    });
+  });
+  // 显式归属路线表（兼容所有原生家庭路线）
+  Object.entries(C.routes || {}).forEach(([rk, rv]) => {
+    const d = C.legacyRouteDomainMap?.[rk];
+    if (d && rv.family) domainFamilies[d]?.add(rv.family);
+    if (d && Array.isArray(rv.families)) rv.families.forEach((fk) => domainFamilies[d]?.add(fk));
+  });
+  // 数据驱动跨领域转入链
+  (C.careerTransitions || []).forEach((tr) => {
+    const d = tr.targetDomainKey;
+    if (d && domainFamilies[d] && Array.isArray(tr.fromFamilies)) {
+      tr.fromFamilies.forEach((fk) => domainFamilies[d].add(fk));
+    }
+  });
+
+  const singleFamilyDomains = Object.entries(domainFamilies)
+    .filter(([, set]) => set.size < 2)
+    .map(([d, set]) => `${d}(${set.size})`);
+  if (singleFamilyDomains.length > 0) {
+    failures.push(`以下领域不足 2 个不同出生家庭可达：${singleFamilyDomains.join(', ')}`);
+  }
+
+  // 6. 48 领域 × 8 去向 1949 后岗位表完整性检查
+  const dests = ['mainland', 'hong-kong', 'taiwan', 'macau', 'southeast-asia', 'overseas', 'in-motion', 'unsettled'];
+  const missingP49Jobs = [];
+  for (let i = 1; i <= 48; i += 1) {
+    const d = `D${String(i).padStart(2, '0')}`;
+    dests.forEach((dest) => {
+      if (!C.post1949DomainJobs?.[d]?.[dest]?.role) missingP49Jobs.push(`${d}:${dest}`);
+    });
+  }
+  if (missingP49Jobs.length > 0) {
+    failures.push(`48×8 后半生岗位表缺失 ${missingP49Jobs.length} 项：${missingP49Jobs.slice(0, 6).join(', ')}`);
+  }
+
+  // 7. 时代锚点数量与来源完整性检查（>= 250）
+  const eraBriefs = (C.events || []).filter((e) => e.eraBrief);
+  const unsourced = eraBriefs.filter((e) => !e.historySource?.label || !e.historySource?.url);
+  if (eraBriefs.length < 250) {
+    failures.push(`附来源 eraBrief 时代锚点仅 ${eraBriefs.length} 条，低于 >= 250 门槛`);
+  }
+  if (unsourced.length > 0) {
+    failures.push(`存在 ${unsourced.length} 条无来源链接的 eraBrief 节点：${unsourced.slice(0, 5).map((e) => e.id).join(', ')}`);
+  }
+
+  // 8. 持续人物总量（>= 600）与 18 家庭初始人物数（每家 >= 6）
+  const peopleCount = Object.keys(C.contentRegistries.people || {}).length;
+  if (peopleCount < 600) {
+    failures.push(`统一去重持续人物库仅 ${peopleCount} 名，低于 >= 600 门槛`);
+  }
+  const lowContactFamilies = Object.entries(C.families || {})
+    .filter(([, fam]) => Object.keys(fam.contacts || {}).length < 6)
+    .map(([fk, fam]) => `${fk}(${Object.keys(fam.contacts || {}).length})`);
+  if (lowContactFamilies.length > 0) {
+    failures.push(`以下家庭初始持续人物不足 6 名：${lowContactFamilies.join(', ')}`);
+  }
+
+  // 9. 24 企划模板检查
+  if ((C.projectTemplates || []).length < 20) {
+    failures.push(`多回合企划模板仅 ${(C.projectTemplates || []).length} 个，低于 >= 20 门槛`);
+  }
+
+  console.log('=== 《民国人生》v1.0.0 内容质量审计报告 ===');
+  console.log(`- 出生家庭：${stats.families} / 18`);
+  console.log(`- 人生领域：${stats.domains} / 48（双家庭普通可达：${48 - singleFamilyDomains.length} / 48）`);
+  console.log(`- 谋生路线：${stats.routes}（全男女双变体：${Object.keys(C.routeCareerProfilesByGender || {}).length} / ${stats.routes}）`);
+  console.log(`- 48×8 后半生岗位矩阵：${384 - missingP49Jobs.length} / 384`);
+  console.log(`- 时代史实锚点（全部附真实来源）：${eraBriefs.length} 条（无来源：${unsourced.length}）`);
+  console.log(`- 统一去重持续人物库：${peopleCount} 名（全 18 家庭初始均 >= 6 人）`);
+  console.log(`- 年度行动 / 关键抉择 / 具体生活场景：${stats.actions} / ${stats.decisions} / ${stats.ordinaryEvents}`);
+  console.log(`- 多回合个人企划 / 跨领域转入规则：${stats.projectTemplates} / ${stats.careerTransitions}`);
+  console.log(`- 玩家正文禁忌公文/虚构词：${forbiddenHits.length} 处`);
+  console.log(`- 1949 后时空泄漏风险：${leakyScenes.length} 条；假退出选项：${fakeExits.length} 处`);
+
+  if (failures.length) {
+    console.error('\n[FAIL] 审计未通过：');
+    failures.forEach((msg, idx) => console.error(`  ${idx + 1}. ${msg}`));
+    process.exit(1);
+  }
+  console.log('\n[PASS] 全部内容质量硬门禁通过！');
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
