@@ -299,6 +299,75 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .outcome-strip p { margin: 4px 0; }
 
+/* 中栏「眼下盼头与阶段目标」导航卡 */
+.goal-compass-card {
+  padding: 13px 16px;
+  background: linear-gradient(180deg, #fffdf7 0%, #f9f0dc 100%);
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--amber);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.goal-compass-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.goal-compass-head h4 {
+  margin: 0; font-size: 14.5px; color: var(--ink);
+  display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap;
+}
+.goal-done-count { font-size: 11.5px; font-weight: 400; color: var(--muted); }
+.goal-compass-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.goal-compass-actions .btn-sm { min-height: 30px; padding: 2px 9px; font-size: 12px; }
+.goal-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px;
+}
+.goal-item {
+  padding: 9px 11px; border-radius: 7px;
+  background: var(--paper-card); border: 1px solid var(--rule-soft);
+  font-size: 12.5px;
+}
+.goal-item.project { border-left: 3px solid var(--indigo); }
+.goal-item-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.goal-stage-pill {
+  font-size: 11px; padding: 1px 6px; border-radius: 10px;
+  background: var(--amber-soft); color: var(--amber); font-weight: 700; white-space: nowrap;
+}
+.goal-stage-pill.proj { background: var(--indigo-soft); color: var(--indigo); }
+.goal-desc { margin-top: 4px; font-size: 12px; color: var(--ink-soft); line-height: 1.45; }
+.goal-meta { margin-top: 5px; font-size: 11.5px; color: var(--muted); }
+.goal-arc-strip {
+  margin-top: 8px; padding: 6px 10px; border-radius: 5px;
+  background: rgba(125, 54, 72, 0.08); color: #6d2e46; font-size: 12px;
+}
+.goal-era-tip {
+  margin-top: 8px; padding-top: 7px; border-top: 1px dashed var(--rule-soft);
+  font-size: 12px; color: var(--ink-soft); line-height: 1.5;
+}
+
+/* 账单流水与年度总账表 */
+.bills-summary-grid {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; font-size: 12px;
+}
+.bill-row {
+  padding: 7px 8px; margin-bottom: 6px; border-radius: 6px;
+  background: var(--paper); border: 1px solid var(--rule-soft); font-size: 12px;
+}
+.bill-row-top {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 6px; flex-wrap: wrap;
+}
+.bill-after { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.bill-note { display: block; margin-top: 4px; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+.bill-table-wrap { overflow-x: auto; }
+.bill-table {
+  width: 100%; border-collapse: collapse; font-size: 11.5px; font-variant-numeric: tabular-nums;
+}
+.bill-table th, .bill-table td {
+  padding: 5px 4px; text-align: right; border-bottom: 1px dashed var(--rule-soft);
+}
+.bill-table th:first-child, .bill-table td:first-child { text-align: left; }
+.bill-table th { color: var(--muted); font-weight: 700; background: var(--paper-alt); }
+
 /* 焦点关键抉择卡 */
 .decision-card {
   padding: 18px 20px; background: var(--paper-card);
@@ -394,7 +463,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
 }
 .drawer-tabs {
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   border-bottom: 1px solid var(--rule); background: var(--paper-alt);
 }
 .drawer-tab {

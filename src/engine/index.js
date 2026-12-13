@@ -9,7 +9,7 @@ import { attemptRemarriage } from './relationships.js';
 import { buildLifeChapters, buildLifePortrait, buildEndingFacts, buildEndingNarrative, buildAtlasRecord } from './ending.js';
 import { startProject, pauseOrAbandonProject, availableProjectTemplates } from './projects.js';
 import { beginWorkArrangement, submitCareerApplication, eligibleCareerTransitions, routeCareerProfileFor, routeLabelFor, effectiveWorkStatus } from './career.js';
-import { CURRENCY_REGIME_LABELS, SEASON_NAMES, computeSeasonalPrices, computeClassPosition } from './economy.js';
+import { CURRENCY_REGIME_LABELS, SEASON_NAMES, computeSeasonalPrices, computeClassPosition, getExpenseBreakdown } from './economy.js';
 import { TOWN_DISTRICTS, PRE1949_RELOCATE_CITIES, computePropertyPrice, getTownProfile, executeFreeTownOp, performDistrictVisit, remainingSeasonSlots, seasonSlotCap } from './town.js';
 import { checkAndTriggerCrisis } from './crisis.js';
 import { exposureSummaryText } from './public-life.js';
@@ -64,6 +64,7 @@ export function createEngine(C) {
     getTownProfile: (state) => getTownProfile(C, state),
     computeSeasonalPrices,
     computePropertyPrice,
+    getExpenseBreakdown: (state) => getExpenseBreakdown(C, state),
     executeFreeTownOp: (state, op) => executeFreeTownOp(C, state, op),
     performDistrictVisit: (state, districtId, opts) => performDistrictVisit(C, state, districtId, opts),
 

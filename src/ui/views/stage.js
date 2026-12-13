@@ -85,8 +85,19 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers, attrsOpen =
     </div>
 
     <div class="ledger-box">
-      <h3>家计账本 <span style="font-weight:400;font-size:11.5px;color:var(--muted)">${esc(regimeLabel)}</span></h3>
+      <h3>
+        <span>家计账本 <span style="font-weight:400;font-size:11px;color:var(--muted)">${esc(regimeLabel)}</span></span>
+        <button type="button" class="btn btn-sm btn-ghost" style="min-height:24px;padding:1px 7px;font-size:11px" data-action="open-bills">历年账单</button>
+      </h3>
       ${holdingsHtml}
+      ${(() => {
+        const bd = Game.getExpenseBreakdown ? Game.getExpenseBreakdown(state) : null;
+        if (!bd) return '';
+        if (!bd.isAdultExpense) {
+          return `<div class="meta-line">当前未满 15 岁，日常口粮暂由家中长辈照应（不计个人固定生活费）。</div>`;
+        }
+        return `<div class="meta-line">预计年入 <b>${bd.estTotalIncome}</b>${bd.estSpouseIncome > 0 ? `（含伴侣 ${bd.estSpouseIncome}）` : ''} · 预计年固定开销 <b>${bd.totalFixed}</b>${bd.debtInterest > 0 ? `（含债息 ${bd.debtInterest}）` : ''}</div>`;
+      })()}
       ${(() => {
         const workingParents = Object.values(state.lived?.parents || {}).filter((p) => p && !p.deathYear && (state.year - (p.born || 1878)) <= 62);
         const rel = state.lived?.relationship;
@@ -166,6 +177,69 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers, attrsOpen =
       </div>
       <div id="saveNotice" class="meta-line" style="color:var(--pine)"></div>
     </div>
+  `;
+}
+
+function eraCompassHintOf(state) {
+  if (state.age < 6) return '婴幼启蒙期：先顾好身子骨与长辈人情，满 6 岁后可出门逛集市、满 13 岁正式步入四季谋生。';
+  if (state.age < 13) return `少年打底期：趁学龄攒足学识、体魄与街坊人缘，还有 ${13 - state.age} 年便将迎来人生头一回谋生抉择并开启弹性四季。`;
+  if (state.year <= 1930) return '1931 年江淮大水将近：趁平和年景立稳行当、减轻旧债并备些存粮与人脉，乱年才稳得住脚。';
+  if (state.year <= 1936) return '1937 年烽火将至：把本行手艺练硬、立项个人企划并适当备些存粮或硬通货，提防战乱与通胀。';
+  if (state.year <= 1945) return '抗战烽火岁月：保命守粮为先，法币连年贬值，切莫把全部家底长期压在纸钞里。';
+  if (state.year <= 1949) return '1948 金圆券剧贬与 1949 大转折关口：尽快以粮、金汇或实在门路护住家底，筹备去留抉择。';
+  if (state.age < 60) return '1949 后新天地：稳住现居地营生、推进长线企划、护好伴侣与子辈，把半生羁绊走至圆满。';
+  return '晚年回望岁月：放慢脚步调养筋骨、多陪亲故晚辈，静待一生七章传记缓缓收官。';
+}
+
+function renderGoalCompass({ Game, state }) {
+  const activeMs = Game.getActiveMilestones ? Game.getActiveMilestones(state, 2) : [];
+  const doneCount = (state.achievedMilestones || []).length;
+  const activeProjs = (state.projects || []).filter((p) => p.status === 'active');
+  const ongoingArcs = Object.values(state.storyArcs?.progress || {}).filter((a) => !a.completed);
+  const canStartProj = state.age >= 16 && activeProjs.length < 2 && (Game.availableProjectTemplates?.(state)?.length || 0) > 0;
+  const eraHint = eraCompassHintOf(state);
+
+  const msCards = activeMs.map((m) => `
+    <div class="goal-item">
+      <div class="goal-item-top">
+        <strong>${esc(m.title)}</strong>
+        <span class="goal-stage-pill">${esc(m.stage)}</span>
+      </div>
+      <div class="goal-desc">${esc(m.desc || '')}</div>
+      <div class="goal-meta">进度：<b>${esc(m.progress)}</b> · <span style="color:var(--pine)">奖：${esc(m.rewardText)}</span></div>
+    </div>
+  `).join('');
+
+  const projCards = activeProjs.map((p) => `
+    <div class="goal-item project">
+      <div class="goal-item-top">
+        <strong>企划 · ${esc(p.title)}</strong>
+        <span class="goal-stage-pill proj">${Math.round(p.progress)}%</span>
+      </div>
+      <div class="goal-desc">当前阶段：${esc(p.stages?.[p.stageIndex] || '筹备推进中')}</div>
+      <div class="project-mini-bar"><span style="width:${Math.round(p.progress)}%"></span></div>
+    </div>
+  `).join('');
+
+  const arcLine = ongoingArcs.length
+    ? `<div class="goal-arc-strip">连载剧目进行中：${ongoingArcs.map((a) => `<b>《${esc(a.title)}》</b>（待续第 ${Math.min(4, (a.actIndex || 0) + 1)}/4 幕）`).join(' · ')}</div>`
+    : '';
+
+  return `
+    <section class="goal-compass-card" id="goalCompassCard" aria-label="眼下目标与时代风向">
+      <div class="goal-compass-head">
+        <div>
+          <h4>眼下盼头与阶段目标 <span class="goal-done-count">已成 ${doneCount} 项志向 · 可选无惩罚</span></h4>
+        </div>
+        <div class="goal-compass-actions">
+          ${canStartProj ? `<button type="button" class="btn btn-sm btn-ghost" data-action="goto-town-projects">立项新企划</button>` : ''}
+          <button type="button" class="btn btn-sm" data-action="open-bills">查收支账单</button>
+        </div>
+      </div>
+      ${(msCards || projCards) ? `<div class="goal-grid">${msCards}${projCards}</div>` : '<div class="meta-line">当前阶段主要志向均已达成，可继续专攻才艺、企划或跨行天地。</div>'}
+      ${arcLine}
+      <div class="goal-era-tip"><b>时代风向：</b>${esc(eraHint)}</div>
+    </section>
   `;
 }
 
@@ -274,6 +348,8 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, ce
     ? `<blockquote class="voice-card" style="margin:0">“${esc(thought)}”</blockquote>`
     : '';
 
+  const goalCompassHtml = renderGoalCompass({ Game, state });
+
   // 5. 若存在待决关键抉择，直接呈现朱红抉择卡；否则提供「本季要务 / 城埠漫步」双工作区切换！
   if (state.pendingDecision) {
     const decisionHtml = renderActionOrDecisionPanel({ Game, state, plan, ffStrategy });
@@ -299,5 +375,5 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, ce
     ? renderTownView({ Game, state, activeDistrict, selectedContactId, relocateCityKey })
     : renderActionOrDecisionPanel({ Game, state, plan, ffStrategy, morePassionsOpen });
 
-  return `${ffHtml}${encounterOutcomeHtml}${storyHtml}${eraHtml}${outcomesHtml}${voiceHtml}${workspaceTabsHtml}${interactiveHtml}`;
+  return `${ffHtml}${encounterOutcomeHtml}${storyHtml}${eraHtml}${outcomesHtml}${voiceHtml}${goalCompassHtml}${workspaceTabsHtml}${interactiveHtml}`;
 }

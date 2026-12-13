@@ -168,9 +168,10 @@ export async function bootAppWithLoader(loadContentFn) {
             <strong>${esc(s.identity.name)}</strong> · <span style="color:var(--seal);font-weight:700">${s.year}年${seasonTag}(${s.age}岁)</span>
             <div style="font-size:11.5px;color:var(--muted)">健 ${Math.round(s.res.health)} · 神 ${s.spirit}/${s.spiritMax} · 钞 ${s.economyLedger?.holdings?.cash ?? 0}</div>
           </div>
-          <div style="display:flex;gap:6px;flex-shrink:0">
+          <div style="display:flex;gap:5px;flex-shrink:0">
             <button type="button" class="btn btn-sm mobile-left-btn ${ui.leftDrawerOpen ? 'btn-pine' : ''}" data-action="toggle-left">账本</button>
-            <button type="button" class="btn btn-sm ${ui.rightDrawerOpen ? 'btn-pine' : ''}" data-action="toggle-right">档案</button>
+            <button type="button" class="btn btn-sm ${ui.rightDrawerOpen && ui.drawerTab === 'bills' ? 'btn-pine' : ''}" data-action="open-bills">账单</button>
+            <button type="button" class="btn btn-sm ${ui.rightDrawerOpen && ui.drawerTab !== 'bills' ? 'btn-pine' : ''}" data-action="toggle-right">档案</button>
           </div>
         `;
       }
@@ -454,6 +455,18 @@ export async function bootAppWithLoader(loadContentFn) {
     } else if (act === 'toggle-right') {
       ui.rightDrawerOpen = !ui.rightDrawerOpen;
       ui.leftDrawerOpen = false;
+      render();
+    } else if (act === 'open-bills') {
+      ui.drawerTab = 'bills';
+      ui.rightDrawerOpen = true;
+      ui.leftDrawerOpen = false;
+      render();
+      if (els.rightSidebar && typeof window !== 'undefined' && window.innerWidth > 1060) {
+        els.rightSidebar.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
+      }
+    } else if (act === 'goto-town-projects' && ui.state) {
+      ui.centerTab = 'town';
+      ui.activeDistrict = 'home';
       render();
     } else if (act === 'close-drawers') {
       ui.leftDrawerOpen = false;

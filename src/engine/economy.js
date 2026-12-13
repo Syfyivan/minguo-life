@@ -85,6 +85,7 @@ export function createInitialEconomyLedger(familyKey, born) {
     lastShockNote: null,
     goldYuanHit: false,
     history: [],
+    transactions: [],
   };
   return ledger;
 }
@@ -120,7 +121,36 @@ export function ensureEconomyLedger(state) {
       state.economyLedger.holdings.cash = Math.max(1, round1(state.res.money / 2.6));
     }
   }
+  if (!Array.isArray(state.economyLedger.history)) state.economyLedger.history = [];
+  if (!Array.isArray(state.economyLedger.transactions)) state.economyLedger.transactions = [];
   return state.economyLedger;
+}
+
+export function recordLedgerTransaction(state, tx = {}) {
+  if (!state) return;
+  const ledger = ensureEconomyLedger(state);
+  const h = ledger.holdings;
+  const clean = {
+    year: state.year,
+    season: state.timeMode === 'seasonal' ? clamp(Number(state.season || 0), 0, 3) : null,
+    seasonName: state.timeMode === 'seasonal' ? (SEASON_NAMES[clamp(Number(state.season || 0), 0, 3)] || '春') : '',
+    kind: tx.kind || 'misc',
+    title: String(tx.title || '家计往来'),
+    cash: tx.cash ? round1(tx.cash) : 0,
+    grain: tx.grain ? round1(tx.grain) : 0,
+    goldOrFx: tx.goldOrFx ? round1(tx.goldOrFx) : 0,
+    toolsAndStock: tx.toolsAndStock ? round1(tx.toolsAndStock) : 0,
+    property: tx.property ? round1(tx.property) : 0,
+    debt: tx.debt ? round1(tx.debt) : 0,
+    cashAfter: h.cash ?? 0,
+    debtAfter: h.debt ?? 0,
+    note: tx.note ? String(tx.note) : '',
+  };
+  if (!clean.cash && !clean.grain && !clean.goldOrFx && !clean.toolsAndStock && !clean.property && !clean.debt) return;
+  ledger.transactions.push(clean);
+  if (ledger.transactions.length > 140) {
+    ledger.transactions.splice(0, ledger.transactions.length - 140);
+  }
 }
 
 export function getCurrencyRegime(year, post1949Choice) {
@@ -130,14 +160,23 @@ export function getCurrencyRegime(year, post1949Choice) {
   return 'silver';
 }
 
-export function applyEconomyDelta(state, econDelta) {
+export function applyEconomyDelta(state, econDelta, txMeta = null) {
   if (!econDelta) return;
   const h = ensureEconomyLedger(state).holdings;
+  const actual = {};
   ['cash', 'grain', 'goldOrFx', 'toolsAndStock', 'property', 'debt'].forEach((key) => {
     if (econDelta[key] != null) {
-      h[key] = Math.max(0, round1((h[key] || 0) + Number(econDelta[key])));
+      const before = Number(h[key] || 0);
+      const after = Math.max(0, round1(before + Number(econDelta[key])));
+      h[key] = after;
+      const diff = round1(after - before);
+      if (diff) actual[key] = diff;
     }
   });
+  if (txMeta && Object.keys(actual).length) {
+    const meta = typeof txMeta === 'string' ? { title: txMeta } : txMeta;
+    recordLedgerTransaction(state, Object.assign({ kind: 'action' }, meta, actual));
+  }
   syncMoneyFromLedger(state);
 }
 
@@ -263,6 +302,58 @@ function settleEnterprises(C, state, ledger) {
   return round1(totalOwnerNet);
 }
 
+export function getExpenseBreakdown(C, state) {
+  const ledger = ensureEconomyLedger(state);
+  const h = ledger.holdings;
+  const urbanFamilies = ['shanghailabor', 'shanghaigongshang', 'tianjinclerks', 'hankouport', 'hankoucommerce', 'southwestwarworkers', 'xianartisans'];
+  const baseCost = (state.post1949Choice === 'hong-kong' || state.post1949Choice === 'overseas')
+    ? 3.4
+    : urbanFamilies.includes(state.familyKey) ? 2.8 : 2.3;
+  const parentsAlive = Object.values(state.lived?.parents || {}).filter((p) => p && !p.deathYear).length;
+  const workingParents = Object.values(state.lived?.parents || {}).filter((p) => p && !p.deathYear && (state.year - (p.born || 1878)) <= 62).length;
+  const rel = state.lived?.relationship;
+  const spouseActive = Boolean(rel?.spouse && rel.spouse.status !== 'dead' && rel.status === 'married');
+  const spouseWorking = spouseActive && (state.year - (rel.spouse.born || state.identity.born)) >= 16 && (state.year - (rel.spouse.born || state.identity.born)) <= 62;
+  const youngChildren = (state.lived?.children || []).filter((c) => state.year - (c.born || state.year) < 16).length;
+  const medicalCost = state.lived?.health?.current?.status === 'active' ? 1.4 : 0;
+  const debtInterest = h.debt > 0 ? Math.min(3.0, Math.max(0.3, round1(h.debt * 0.08))) : 0;
+  const lifestyleUpkeep = (h.cash || 0) > 22 ? round1(((h.cash || 0) - 22) * 0.035) : 0;
+
+  const isAdultExpense = state.age >= 15;
+  const livingBase = isAdultExpense ? round1(baseCost) : 0;
+  const dependentsCost = isAdultExpense ? round1(baseCost * ((parentsAlive > 0 ? 0.16 * parentsAlive : 0) + (spouseActive ? 0.15 : 0) + youngChildren * 0.22)) : 0;
+  const totalFixed = isAdultExpense ? round1(livingBase + dependentsCost + medicalCost + debtInterest + lifestyleUpkeep) : 0;
+
+  const roleIncome = baseRoleAnnualIncome(C, state);
+  const skillFactor = 1 + Math.min(0.32, ((state.attrs.craft || 25) + (state.attrs.knowledge || 25)) / 420);
+  const estAnnualWage = state.age < 15 ? 0 : round1(roleIncome * skillFactor);
+  const tier = FAMILY_ECONOMY_PRESETS[state.familyKey]?.tier || 'artisan';
+  const estSpouseIncome = spouseWorking
+    ? ((tier === 'capitalist' || tier === 'merchant' || tier === 'gentry' || tier === 'qiaoxiang') ? 1.5 : (tier === 'clerk' || tier === 'artisan' || tier === 'worker' ? 1.15 : 0.85))
+    : 0;
+  const estPropertyYield = computePropertyAnnualYield(state, h);
+  const estTotalIncome = round1(estAnnualWage + estSpouseIncome + estPropertyYield);
+
+  return {
+    isAdultExpense,
+    estAnnualWage,
+    estSpouseIncome,
+    estPropertyYield,
+    estTotalIncome,
+    livingBase,
+    dependentsCost,
+    medicalCost: isAdultExpense ? medicalCost : 0,
+    debtInterest: isAdultExpense ? debtInterest : 0,
+    lifestyleUpkeep: isAdultExpense ? lifestyleUpkeep : 0,
+    totalFixed,
+    parentsAlive,
+    workingParents,
+    spouseWorking,
+    spouseName: rel?.spouse?.name || null,
+    youngChildren,
+  };
+}
+
 function computeFixedAnnualExpense(state, h) {
   if (state.age < 15) return 0;
   const urbanFamilies = ['shanghailabor', 'shanghaigongshang', 'tianjinclerks', 'hankouport', 'hankoucommerce', 'southwestwarworkers', 'xianartisans'];
@@ -344,6 +435,14 @@ function settleFamilySharedSupport(state, h, opts = {}) {
 
   if (notes.length) {
     addLog(state, `【家计共担】${notes.join('；')}。`, 'good', 'economy');
+    if (sharedDebtPaid > 0) {
+      recordLedgerTransaction(state, {
+        kind: 'shared',
+        title: '家人共担清偿旧债',
+        debt: -sharedDebtPaid,
+        note: notes.join('；'),
+      });
+    }
   }
   return { spouseIncome, annualSpouseIncome, sharedDebtPaid, note: notes.join('；') || null };
 }
@@ -381,6 +480,9 @@ export function settleSeasonalEconomy(C, state) {
   }
 
   const netCash = round1(quarterIncome - quarterExpense);
+  const beforeCash = h.cash || 0;
+  const beforeGrain = h.grain || 0;
+  const beforeDebt = h.debt || 0;
   if (netCash >= 0) {
     h.cash = round1((h.cash || 0) + netCash);
   } else {
@@ -400,6 +502,17 @@ export function settleSeasonalEconomy(C, state) {
     if (deficit > 0) {
       h.debt = round1((h.debt || 0) + deficit);
     }
+  }
+
+  if (quarterIncome > 0 || quarterExpense > 0 || (h.grain - beforeGrain) !== 0) {
+    recordLedgerTransaction(state, {
+      kind: 'settlement',
+      title: `${seasonName}季薪资与固定家用结算`,
+      cash: round1((h.cash || 0) - beforeCash),
+      grain: round1((h.grain || 0) - beforeGrain),
+      debt: round1((h.debt || 0) - beforeDebt),
+      note: `季入 ${quarterIncome}${spouseQuarterIncome > 0 ? `（含伴侣 +${spouseQuarterIncome}）` : ''} · 固定开销 ${quarterExpense}${seasonalNote ? ` · ${seasonalNote}` : ''}`,
+    });
   }
 
   ledger.annualIncome = round1(quarterIncome * 4);
@@ -467,8 +580,19 @@ export function settleAnnualEconomy(C, state, opts = {}) {
     }
   }
 
+  let erosionLost = 0;
   if (cashErosion > 0 && h.cash > 0) {
+    const beforeErosion = h.cash;
     h.cash = Math.max(0, round1(h.cash * (1 - cashErosion)));
+    erosionLost = round1(beforeErosion - h.cash);
+    if (erosionLost >= 0.3) {
+      recordLedgerTransaction(state, {
+        kind: 'shock',
+        title: `${CURRENCY_REGIME_LABELS[regime] || '币制'}物价折损`,
+        cash: -erosionLost,
+        note: `物价指数 ×${ledger.inflationIndex}，留存纸钞购买力缩水`,
+      });
+    }
   }
   // 存粮自然微耗（防无限囤粮）
   if (h.grain > 10) {
@@ -495,6 +619,9 @@ export function settleAnnualEconomy(C, state, opts = {}) {
   ledger.annualFixedExpense = fullFixedExpense;
 
   const netCash = round1(totalIncome - fixedExpense);
+  const preCash = h.cash || 0;
+  const preGrain = h.grain || 0;
+  const preDebt = h.debt || 0;
   if (netCash >= 0) {
     h.cash = round1(h.cash + netCash);
   } else {
@@ -531,18 +658,40 @@ export function settleAnnualEconomy(C, state, opts = {}) {
     }
   }
 
+  if (totalIncome > 0 || fixedExpense > 0) {
+    const parts = [];
+    if (settledWage > 0) parts.push(`薪资 +${settledWage}`);
+    if (shared.spouseIncome > 0) parts.push(`伴侣 +${shared.spouseIncome}`);
+    if (enterpriseNet !== 0) parts.push(`字号 ${enterpriseNet > 0 ? '+' : ''}${enterpriseNet}`);
+    if (propertyYield > 0) parts.push(`租息 +${propertyYield}`);
+    if (winterBonus > 0) parts.push(`花红 +${winterBonus}`);
+    if (fixedExpense > 0) parts.push(`家用与债息 -${fixedExpense}`);
+    recordLedgerTransaction(state, {
+      kind: 'settlement',
+      title: opts.quarterOnlyForWage ? '冬末薪资与年终总账' : `${state.year} 年薪资与固定家用`,
+      cash: round1((h.cash || 0) - preCash),
+      grain: round1((h.grain || 0) - preGrain),
+      debt: round1((h.debt || 0) - preDebt),
+      note: parts.join(' · '),
+    });
+  }
+
   // 更新多维阶层状态 classPosition
   state.classPosition = computeClassPosition(state);
 
   ledger.history.push({
     year: state.year,
     regime,
-    income: totalIncome,
-    expense: fixedExpense,
+    income: ledger.annualIncome,
+    expense: ledger.annualFixedExpense,
+    settledIncome: totalIncome,
+    settledExpense: fixedExpense,
     cash: h.cash,
     grain: h.grain,
     goldOrFx: h.goldOrFx,
     debt: h.debt,
+    erosionLost,
+    sharedDebtPaid: shared.sharedDebtPaid || 0,
   });
   if (ledger.history.length > 90) ledger.history.shift();
 

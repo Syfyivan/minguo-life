@@ -30,10 +30,11 @@ function renderLifeCurveSvg(curve) {
 
 export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
   const tabs = [
-    { key: 'people', label: '家口往来' },
-    { key: 'career', label: '履历企业' },
-    { key: 'public', label: '公共史料' },
-    { key: 'log', label: '生平轨迹' },
+    { key: 'people', label: '家口' },
+    { key: 'bills', label: '账单' },
+    { key: 'career', label: '履历' },
+    { key: 'public', label: '史料' },
+    { key: 'log', label: '轨迹' },
   ];
 
   let bodyHtml = '';
@@ -114,6 +115,96 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
           </details>
         ` : ''}
         ${deceasedContacts.length ? `<div class="meta-line" style="margin-top:6px">已故故交：${deceasedContacts.map((c) => esc(c.label)).join('、')}</div>` : ''}
+      </div>
+    `;
+  } else if (activeTab === 'bills') {
+    const ledger = state.economyLedger || { holdings: {}, history: [], transactions: [] };
+    const h = ledger.holdings || {};
+    const totalAssets = Math.round(((h.cash || 0) + (h.grain || 0) + (h.goldOrFx || 0) + (h.toolsAndStock || 0) + (h.property || 0)) * 10) / 10;
+    const netWorth = Math.round((totalAssets - (h.debt || 0)) * 10) / 10;
+    const bd = Game.getExpenseBreakdown ? Game.getExpenseBreakdown(state) : null;
+    const txs = (ledger.transactions || []).slice().reverse();
+    const annualRows = (ledger.history || []).slice().reverse();
+    const regimeNames = Game.CURRENCY_REGIME_LABELS || { silver: '银元', fabi: '法币', 'gold-yuan': '金圆券', 'post49-regional': '1949后' };
+
+    const renderTxChips = (tx) => {
+      const specs = [
+        ['cash', '现钞'],
+        ['grain', '存粮'],
+        ['goldOrFx', '金汇'],
+        ['toolsAndStock', '工具'],
+        ['property', '田宅'],
+        ['debt', '旧债'],
+      ];
+      return specs
+        .filter(([k]) => Number(tx[k] || 0) !== 0)
+        .map(([k, label]) => {
+          const v = Number(tx[k]);
+          const good = k === 'debt' ? v < 0 : v > 0;
+          return `<span class="chip ${good ? '' : 'risk'}">${label} ${v > 0 ? '+' : ''}${v}</span>`;
+        })
+        .join('');
+    };
+
+    bodyHtml = `
+      <div class="drawer-section">
+        <h4>当前家底与收支结构</h4>
+        <div class="bills-summary-grid">
+          <div class="holding-cell"><span>总资产</span><b>${totalAssets}</b></div>
+          <div class="holding-cell ${(h.debt || 0) > 0 ? 'warn' : ''}"><span>在身旧债</span><b>${h.debt ?? 0}</b></div>
+          <div class="holding-cell"><span>家底净值</span><b>${netWorth}</b></div>
+          <div class="holding-cell"><span>物价指数</span><b>×${ledger.inflationIndex || 1}</b></div>
+        </div>
+        ${bd ? `
+          <div class="person-item" style="margin-top:8px">
+            <b>预计年度收支参考</b>
+            ${bd.isAdultExpense ? `
+              <small>收入项：本职年薪 <b>+${bd.estAnnualWage}</b>${bd.estSpouseIncome > 0 ? ` · 伴侣贴补 <b>+${bd.estSpouseIncome}</b>` : ''}${bd.estPropertyYield > 0 ? ` · 田宅租息 <b>+${bd.estPropertyYield}</b>` : ''}</small>
+              <small>固定支：基本口粮 <b>-${bd.livingBase}</b>${bd.dependentsCost > 0 ? ` · 家口奉养照料 <b>-${bd.dependentsCost}</b>` : ''}${bd.debtInterest > 0 ? ` · 旧债利钱 <b>-${bd.debtInterest}</b>` : ''}${bd.medicalCost > 0 ? ` · 病痛医药 <b>-${bd.medicalCost}</b>` : ''}${bd.lifestyleUpkeep > 0 ? ` · 人情体面开销 <b>-${bd.lifestyleUpkeep}</b>` : ''}</small>
+            ` : `<small>未满 15 岁暂不计个人固定生活费，日常由家中长辈照应。</small>`}
+            ${bd.workingParents > 0 ? `<small style="color:var(--pine)">在世劳作父母 ${bd.workingParents} 人：每年年终会一同替家里分担清偿旧债。</small>` : ''}
+            ${bd.spouseWorking ? `<small style="color:var(--pine)">伴侣${esc(bd.spouseName)}在职：工钱同入家用，有债时年终一同清偿。</small>` : ''}
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="drawer-section">
+        <h4>逐笔收支流水（最近 ${Math.min(25, txs.length)} / ${txs.length} 笔）</h4>
+        ${txs.length ? txs.slice(0, 25).map((tx) => `
+          <div class="bill-row">
+            <div class="bill-row-top">
+              <span><span class="log-year-badge">${tx.year}${tx.seasonName || ''}</span> <strong>${esc(tx.title)}</strong></span>
+              <span class="bill-after">余钞 ${tx.cashAfter}${tx.debtAfter > 0 ? ` · 债 ${tx.debtAfter}` : ''}</span>
+            </div>
+            <div class="chips" style="margin-top:4px">${renderTxChips(tx)}</div>
+            ${tx.note ? `<small class="bill-note">${esc(tx.note)}</small>` : ''}
+          </div>
+        `).join('') : '<div class="meta-line">本局尚无新的逐笔流水（推进回合或在城埠买卖、还债、领稿费后将逐笔入账；老存档历年年账见下方）。</div>'}
+      </div>
+
+      <div class="drawer-section">
+        <h4>历年年度总账（共 ${annualRows.length} 年）</h4>
+        ${annualRows.length ? `
+          <div class="bill-table-wrap">
+            <table class="bill-table">
+              <thead>
+                <tr><th>年份</th><th>年入</th><th>年支</th><th>现钞</th><th>粮/金</th><th>旧债</th></tr>
+              </thead>
+              <tbody>
+                ${annualRows.slice(0, 40).map((row) => `
+                  <tr>
+                    <td><b>${row.year}</b><div style="font-size:10px;color:var(--muted)">${esc((regimeNames[row.regime] || '').replace(/流通期|期|剧贬风潮|地域币制/g, ''))}</div></td>
+                    <td style="color:var(--pine)">+${row.income ?? 0}</td>
+                    <td style="color:var(--seal)">-${row.expense ?? 0}</td>
+                    <td><b>${row.cash ?? 0}</b></td>
+                    <td>${row.grain ?? 0}/${row.goldOrFx ?? 0}</td>
+                    <td style="${(row.debt || 0) > 0 ? 'color:var(--seal);font-weight:700' : ''}">${row.debt ?? 0}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : '<div class="meta-line">走完第一年后将自动生成历年年度总账表。</div>'}
       </div>
     `;
   } else if (activeTab === 'career') {

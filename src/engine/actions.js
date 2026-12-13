@@ -826,7 +826,7 @@ export function processActions(C, state, actionIds) {
           const val = Number(action.economyDelta[k] || 0);
           scaledEcon[k] = val > 0 ? round1(val * econScale) : val;
         });
-        applyEconomyDelta(state, scaledEcon);
+        applyEconomyDelta(state, scaledEcon, { kind: 'action', title: action.name });
       }
       applySubjectEffects(state, action.subjectDelta);
       applyContactEffects(state, action.contactEffects);
@@ -883,7 +883,7 @@ export function processActions(C, state, actionIds) {
         if ((state.economyLedger?.holdings?.cash || 0) >= 2.5) {
           const curDebt = state.economyLedger?.holdings?.debt || 0;
           const debtCut = curDebt > 0 ? Math.min(curDebt, 0.8) : 0;
-          applyEconomyDelta(state, debtCut > 0 ? { cash: -1.0, debt: -debtCut } : { cash: -1.0 });
+          applyEconomyDelta(state, debtCut > 0 ? { cash: -1.0, debt: -debtCut } : { cash: -1.0 }, { kind: 'family', title: '寄工钱回老家' });
           outcomes.push(debtCut > 0
             ? `你省下 1.0 现钞连同平安家书托同乡捎回老家，父母凑上手边余钱顺势消掉 ${debtCut} 旧债，一家人心里踏实不少。`
             : '你省下 1.0 现钞连同平安家书托顺路同乡捎回老家，父母收到后心里踏实了不少。');
@@ -901,21 +901,21 @@ export function processActions(C, state, actionIds) {
         if (pk === 'write') {
           if ((state.attrs?.knowledge || 0) >= 60) {
             const fee = isSeasonal ? 1.2 : 2.0;
-            applyEconomyDelta(state, { cash: fee });
+            applyEconomyDelta(state, { cash: fee }, { kind: 'passion', title: '报刊副刊投稿稿费' });
             outcomes.push(`灯下写就的一篇世态杂文与小诗竟被报馆副刊选用见报！拿到实在稿费现钞 +${fee}，还有读者来信夸你笔锋真切。`);
           } else {
             outcomes.push('灯下写了半本诗文随笔寄去报馆副刊，虽暂未见报，胸中块垒却舒展不少，文笔也日渐凝练。');
           }
         } else if (pk === 'paint') {
           if ((state.attrs?.craft || 0) >= 45 || (state.attrs?.knowledge || 0) >= 55) {
-            applyEconomyDelta(state, { cash: 1.0 });
+            applyEconomyDelta(state, { cash: 1.0 }, { kind: 'passion', title: '书画木刻润笔酬金' });
             outcomes.push('你画就的几柄水墨折扇与木刻小品极受街坊喜爱，有人出钱润笔请去挂在厅堂（现钞 +1.0），艺名渐开。');
           } else {
             outcomes.push('铺纸研墨静静临完一幅山水小品与木刻草图，浮躁心气随之沉定下来。');
           }
         } else if (pk === 'opera') {
           if ((state.passionCounts.opera || 0) >= 2 && (state.attrs?.network || 0) >= 40) {
-            applyEconomyDelta(state, { cash: 0.8 });
+            applyEconomyDelta(state, { cash: 0.8 }, { kind: 'passion', title: '戏园票友客串赏银' });
             outcomes.push('在戏园票友雅集上登台唱了一折拿手选段，满堂叫好声里收了茶坊客串赏银（现钞 +0.8），结识了不少梨园同好。');
           } else {
             outcomes.push('清晨吊嗓、傍晚跟着茶楼老票友学了一段地道唱腔身段，唱完一身舒畅，连街坊都夸你嗓子亮。');

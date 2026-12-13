@@ -1,6 +1,6 @@
 // 城埠八坊自由沙盒引擎：不耗精神即时打理（粮金买卖/还债/急借/自主告假离岗/随时跨行申请）与纯精力实地走动（含任意健在联系人三态登门面谈）
 import { clamp, round1, addUnique, applyDelta, addChannels, addLog, addFact, syncMoneyFromLedger, isContactMet } from './utils.js';
-import { ensureEconomyLedger, computeSeasonalPrices, applyEconomyDelta, computeClassPosition, SEASON_NAMES } from './economy.js';
+import { ensureEconomyLedger, computeSeasonalPrices, applyEconomyDelta, computeClassPosition, SEASON_NAMES, recordLedgerTransaction } from './economy.js';
 import { beginWorkArrangement, submitCareerApplication, eligibleCareerTransitions, effectiveWorkStatus } from './career.js';
 import { startProject, pauseOrAbandonProject, advanceMatchingProjects } from './projects.js';
 import { computeSubjectResponse, attemptRemarriage } from './relationships.js';
@@ -196,6 +196,7 @@ export function executeFreeTownOp(C, state, op = {}) {
     if ((h.cash || 0) < cost) return { ok: false, message: `手头现钞不足（买 ${amt} 份存粮需现钞 ${cost}，当前 ${h.cash}）。` };
     h.cash = round1(h.cash - cost);
     h.grain = round1((h.grain || 0) + amt);
+    recordLedgerTransaction(state, { kind: 'town', title: `粮行籴粮 ${amt} 份`, cash: -cost, grain: amt, note: `时价 ${prices.grainBuy}/份` });
     ts.freeOpsThisSeason += 1;
     ts.currentDistrict = 'market';
     message = `在粮行按本季行市（${prices.grainBuy}/份）花 ${cost} 现钞买回 ${amt} 份糙米干粮入仓。`;
@@ -204,6 +205,7 @@ export function executeFreeTownOp(C, state, op = {}) {
     const gain = round1(amt * prices.grainSell);
     h.grain = round1(h.grain - amt);
     h.cash = round1((h.cash || 0) + gain);
+    recordLedgerTransaction(state, { kind: 'town', title: `粮行卖粮 ${amt} 份`, cash: gain, grain: -amt, note: `收购价 ${prices.grainSell}/份` });
     ts.freeOpsThisSeason += 1;
     ts.currentDistrict = 'market';
     message = `将 ${amt} 份存粮按本季收购价（${prices.grainSell}/份）折卖给粮行，回笼现钞 ${gain}。`;
@@ -212,6 +214,7 @@ export function executeFreeTownOp(C, state, op = {}) {
     if ((h.cash || 0) < cost) return { ok: false, message: `手头现钞不足（兑 ${amt} 份硬通货需现钞 ${cost}，当前 ${h.cash}）。` };
     h.cash = round1(h.cash - cost);
     h.goldOrFx = round1((h.goldOrFx || 0) + amt);
+    recordLedgerTransaction(state, { kind: 'town', title: `钱庄兑金银外币 ${amt} 份`, cash: -cost, goldOrFx: amt, note: `兑价 ${prices.goldBuy}/份` });
     ts.freeOpsThisSeason += 1;
     ts.currentDistrict = 'bank';
     message = `赴钱庄按时价（${prices.goldBuy}/份）花 ${cost} 现钞兑下 ${amt} 份金银外币压箱底。`;
@@ -220,6 +223,7 @@ export function executeFreeTownOp(C, state, op = {}) {
     const gain = round1(amt * prices.goldSell);
     h.goldOrFx = round1(h.goldOrFx - amt);
     h.cash = round1((h.cash || 0) + gain);
+    recordLedgerTransaction(state, { kind: 'town', title: `钱庄变现硬通货 ${amt} 份`, cash: gain, goldOrFx: -amt, note: `变现价 ${prices.goldSell}/份` });
     ts.freeOpsThisSeason += 1;
     ts.currentDistrict = 'bank';
     message = `在钱庄按时价（${prices.goldSell}/份）兑出 ${amt} 份硬通货，换回现钞 ${gain} 周转。`;
@@ -229,6 +233,7 @@ export function executeFreeTownOp(C, state, op = {}) {
     if ((h.cash || 0) < pp.buy) return { ok: false, message: `置办田产房产需现钞 ${pp.buy}（当前仅 ${h.cash || 0}）。` };
     h.cash = round1(h.cash - pp.buy);
     h.property = round1((h.property || 0) + pp.unitAmount);
+    recordLedgerTransaction(state, { kind: 'town', title: `房牙购置田产房产`, cash: -pp.buy, property: pp.unitAmount, note: '年底可收租息' });
     state.res.position = clamp(round1((state.res.position || 20) + 2), 0, 100);
     ts.freeOpsThisSeason += 1;
     ts.currentDistrict = 'bank';
@@ -239,6 +244,7 @@ export function executeFreeTownOp(C, state, op = {}) {
     if ((h.property || 0) < pp.unitAmount) return { ok: false, message: `名下可出手的田产房产不足 ${pp.unitAmount} 份（当前 ${h.property || 0}）。` };
     h.property = round1(h.property - pp.unitAmount);
     h.cash = round1((h.cash || 0) + pp.sell);
+    recordLedgerTransaction(state, { kind: 'town', title: `房牙变卖田产房产`, cash: pp.sell, property: -pp.unitAmount, note: '折价变现周转' });
     ts.freeOpsThisSeason += 1;
     ts.currentDistrict = 'bank';
     message = `在房牙折价出脱 ${pp.unitAmount} 份田产房产，回笼现钞 ${pp.sell} 应急周转。`;
@@ -249,11 +255,13 @@ export function executeFreeTownOp(C, state, op = {}) {
     if (useCash) {
       h.cash = round1(h.cash - payAmt);
       h.debt = Math.max(0, round1(h.debt - payAmt));
+      recordLedgerTransaction(state, { kind: 'town', title: '赴钱庄账房偿还旧债', cash: -payAmt, debt: -payAmt });
       message = `持现钞 ${payAmt} 赴账房还清一笔旧债，眼下余债尚有 ${h.debt}。`;
     } else if ((h.goldOrFx || 0) * prices.goldSell >= payAmt) {
       const goldNeeded = round1(payAmt / prices.goldSell);
       h.goldOrFx = Math.max(0, round1(h.goldOrFx - goldNeeded));
       h.debt = Math.max(0, round1(h.debt - payAmt));
+      recordLedgerTransaction(state, { kind: 'town', title: '以硬通货折抵偿还旧债', goldOrFx: -goldNeeded, debt: -payAmt });
       message = `拿 ${goldNeeded} 份硬通货折抵清偿了 ${payAmt} 旧债，余债降至 ${h.debt}。`;
     } else {
       return { ok: false, message: '手头现钞与硬通货均不足以偿付此笔旧债。' };
@@ -265,6 +273,7 @@ export function executeFreeTownOp(C, state, op = {}) {
     if ((h.debt || 0) >= 24) return { ok: false, message: '旧债已压顶，当铺掌柜摇头不再放新账。' };
     h.cash = round1((h.cash || 0) + 3);
     h.debt = round1((h.debt || 0) + 3.8);
+    recordLedgerTransaction(state, { kind: 'town', title: '当铺急难典当借款', cash: 3, debt: 3.8, note: '本息合计记债 3.8' });
     state.res.position = clamp(round1((state.res.position || 20) - 1), 0, 100);
     ts.freeOpsThisSeason += 1;
     ts.emergencyBorrowedThisSeason = true;
@@ -361,7 +370,7 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
     outcomeText = `在${distMeta.name}收拾屋舍、清点柴米账簿，同家人围坐喝了碗热汤，紧绷的神经缓了下来。`;
   } else if (districtId === 'workplace') {
     applyDelta(C, state, { craft: 1, fame: 1 });
-    applyEconomyDelta(state, { cash: 0.7 });
+    applyEconomyDelta(state, { cash: 0.7 }, { kind: 'town', title: `${distMeta.name}加班零用` });
     const projOuts = advanceMatchingProjects(C, state, { careerAction: true });
     outcomeText = `在${distMeta.name}加了半晌班、把积压的活计与账单理顺，多挣回 0.7 零花钱，同业与管事都看在眼里。${projOuts.length ? ' ' + projOuts.join(' ') : ''}`;
   } else if (districtId === 'market') {
@@ -391,7 +400,7 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
     if ((ledger.holdings.cash || 0) < 1.2) {
       return { ok: false, message: '看诊抓药至少需现钞 1.2，手头现钞不足。' };
     }
-    applyEconomyDelta(state, { cash: -1.2 });
+    applyEconomyDelta(state, { cash: -1.2 }, { kind: 'town', title: `${distMeta.name}看诊抓药` });
     applyDelta(C, state, { health: 6, mind: 1 });
     if (state.lived?.health?.current?.status === 'active') {
       const cur = state.lived.health.current;

@@ -250,4 +250,16 @@ test('working parents and married spouse genuinely share household debt repaymen
   r.economyLedger.holdings.debt = 2.0;
   Game.advanceSeason(r, ['dyn-remit-home']);
   assert.equal(r.economyLedger.holdings.debt, 1.2, '离乡寄工钱回老家应同时帮父母消掉 0.8 旧债');
+
+  // 验证中栏常驻目标指南与右栏独立「账单」流水/历年总账视图
+  if (r.storyArcs?.active) Game.resolveStoryArcStep(r, r.storyArcs.active.options[0].id);
+  if (r.activeEncounter) Game.resolveEncounter(r, r.activeEncounter.options[0].id);
+  const buyRes = Game.executeFreeTownOp(r, { type: 'buy-grain', amount: 1 });
+  assert.equal(buyRes.ok, true);
+  assert.ok((r.economyLedger.transactions || []).some((t) => t.title.includes('籴粮')), '城埠买粮应记入逐笔收支流水');
+  assert.ok((r.economyLedger.transactions || []).some((t) => t.title.includes('寄工钱')), '寄工钱回家应记入逐笔收支流水');
+  const stageGoalHtml = renderCenterStage({ Game, state: r, plan: [], ffStrategy: 'steady', freshTurn: false });
+  assert.ok(stageGoalHtml.includes('眼下盼头与阶段目标') && stageGoalHtml.includes('时代风向'), '中栏应清晰展示当前目标、进度与时代风向');
+  const billsHtml = renderRightDrawer({ Game, C, state: r, activeTab: 'bills', logPage: 0 });
+  assert.ok(billsHtml.includes('逐笔收支流水') && billsHtml.includes('历年年度总账') && billsHtml.includes('粮行籴粮'), '账单页签应完整展示当前收支结构、逐笔流水与历年年度总账');
 });

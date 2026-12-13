@@ -425,7 +425,7 @@ export function evaluateMilestones(C, state) {
       if (!def.check(state)) continue;
 
       if (def.delta) applyDelta(C, state, def.delta);
-      if (def.economyDelta) applyEconomyDelta(state, def.economyDelta);
+      if (def.economyDelta) applyEconomyDelta(state, def.economyDelta, { kind: 'milestone', title: `达成阶段志向《${def.title}》奖励` });
       if (def.credentialGrant) {
         if (!Array.isArray(state.credentials)) state.credentials = [];
         addUnique(state.credentials, def.credentialGrant);
