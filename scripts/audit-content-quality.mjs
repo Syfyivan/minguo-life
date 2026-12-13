@@ -30,7 +30,7 @@ const PLAYER_VISIBLE_FIELDS = [
   'routeContactProfiles', 'post1949People', 'healthProfiles', 'publicOrganizations',
   'publicRouteProfiles', 'publicStatusLabels', 'publicSecrecyLabels', 'familyKnowledgeLabels',
   'employmentStatusLabels', 'relationshipStatusLabels', 'careerTransitions', 'projectTemplates',
-  'extraContacts', 'townPack', 'crisisScenarios',
+  'extraContacts', 'townPack', 'crisisScenarios', 'encountersPack',
 ];
 
 const SKIP_SCAN_KEYS = new Set([
@@ -202,7 +202,16 @@ async function main() {
     }
   });
 
-  console.log('=== 《民国人生》v2.0.0 内容质量审计报告 ===');
+  const encounterList = C.encountersPack || [];
+  if (encounterList.length < 24) {
+    failures.push(`突发/叩门/奇迹动态遭遇包仅 ${encounterList.length} 桩，低于 >= 24 门槛`);
+  }
+  const miracleDefs = encounterList.filter((e) => e.tier === 'miracle').length;
+  if (miracleDefs < 6) {
+    failures.push(`罕见写实奇迹剧本仅 ${miracleDefs} 桩，低于 >= 6 门槛`);
+  }
+
+  console.log('=== 《民国人生》v2.1.0 内容质量审计报告 ===');
   console.log(`- 出生家庭：${stats.families} / 18`);
   console.log(`- 人生领域：${stats.domains} / 48（双家庭普通可达：${48 - singleFamilyDomains.length} / 48）`);
   console.log(`- 谋生路线：${stats.routes}（全男女双变体：${Object.keys(C.routeCareerProfilesByGender || {}).length} / ${stats.routes}）`);
@@ -212,6 +221,7 @@ async function main() {
   console.log(`- 年度行动 / 关键抉择 / 具体生活场景：${stats.actions} / ${stats.decisions} / ${stats.ordinaryEvents}`);
   console.log(`- 多回合个人企划 / 跨领域转入规则：${stats.projectTemplates} / ${stats.careerTransitions}`);
   console.log(`- 城埠地域风貌包 / 4 步危机微距剧本：${townRegionCount} 套 / ${crisisList.length} 场（共 ${crisisList.reduce((n, s) => n + s.steps.length, 0)} 幕）`);
+  console.log(`- 突发波澜 / 熟人叩门 / 罕见写实奇迹：${encounterList.filter((e) => e.tier === 'twist').length} / ${encounterList.filter((e) => e.tier === 'knock').length} / ${miracleDefs}（共 ${encounterList.length} 桩）`);
   console.log(`- 玩家正文禁忌公文/虚构词：${forbiddenHits.length} 处`);
   console.log(`- 1949 后时空泄漏风险：${leakyScenes.length} 条；假退出选项：${fakeExits.length} 处`);
 

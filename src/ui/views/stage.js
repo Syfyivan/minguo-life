@@ -3,6 +3,7 @@ import { esc, CHAPTER_LABELS, WORK_STATUS_LABELS, SCALE_TIER_LABELS } from './sh
 import { renderActionOrDecisionPanel } from './actions-panel.js';
 import { renderTownView } from './town-view.js';
 import { renderCrisisView } from './crisis-view.js';
+import { renderEncounterView, renderEncounterOutcomeBanner } from './encounter-view.js';
 
 export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
   const ledger = state.economyLedger || { holdings: {}, currencyRegime: 'silver' };
@@ -122,7 +123,12 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, ce
     return renderCrisisView({ state });
   }
 
-  // 1. 数载纪略摘要卡（智能快进跳过多季/多年时置顶显示）
+  // 0.5 若存在激活中的「突发波澜 / 熟人叩门 / 罕见奇迹」，专题遭遇卡接管主舞台！
+  if (state.activeEncounter) {
+    return renderEncounterView({ state });
+  }
+
+  // 1. 数载纪略摘要卡 & 刚结案的突发/奇迹/旧日因果回响横幅
   const ff = state.lastFastForwardSummary;
   const ffHtml = ff
     ? `<section class="fast-summary-card" aria-live="polite">
@@ -131,6 +137,7 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, ce
         ${ff.highlights?.length ? `<ul>${ff.highlights.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
       </section>`
     : '';
+  const encounterOutcomeHtml = renderEncounterOutcomeBanner({ state });
 
   // 2. 本季/本年主生活故事卡（第一视觉焦点！）
   const lastEv = state.lastOrdinaryEvent;
@@ -204,7 +211,7 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, ce
   // 5. 若存在待决关键抉择，直接呈现朱红抉择卡；否则提供「本季要务 / 城埠漫步」双工作区切换！
   if (state.pendingDecision) {
     const decisionHtml = renderActionOrDecisionPanel({ Game, state, plan, ffStrategy });
-    return `${ffHtml}${storyHtml}${eraHtml}${outcomesHtml}${voiceHtml}${decisionHtml}`;
+    return `${ffHtml}${encounterOutcomeHtml}${storyHtml}${eraHtml}${outcomesHtml}${voiceHtml}${decisionHtml}`;
   }
 
   // 5 岁及以下婴幼儿不展示“城埠漫步”页签，避免幼童独自满城乱跑穿帮
@@ -226,5 +233,5 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, ce
     ? renderTownView({ Game, state, activeDistrict, selectedContactId })
     : renderActionOrDecisionPanel({ Game, state, plan, ffStrategy });
 
-  return `${ffHtml}${storyHtml}${eraHtml}${outcomesHtml}${voiceHtml}${workspaceTabsHtml}${interactiveHtml}`;
+  return `${ffHtml}${encounterOutcomeHtml}${storyHtml}${eraHtml}${outcomesHtml}${voiceHtml}${workspaceTabsHtml}${interactiveHtml}`;
 }

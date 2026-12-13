@@ -15,10 +15,13 @@ test('schema 8 export/import round-trip preserves checksum and state integrity',
   const s = Game.createGame({ familyKey: 'guangdongcoastal', gender: '女', seed: 1414 });
   for (let i = 0; i < 8 && !s.over; i += 1) {
     Game.advanceYear(s, Game.recommendedActions(s, 'steady'));
-    while (s.activeCrisis || s.pendingDecision) {
+    while (s.activeCrisis || s.activeEncounter || s.pendingDecision) {
       if (s.activeCrisis) {
         const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
         Game.resolveCrisisStep(s, opt.id);
+      } else if (s.activeEncounter) {
+        const opt = s.activeEncounter.options.find((o) => o.enabled);
+        Game.resolveEncounter(s, opt.id);
       } else {
         const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
         Game.choose(s, opt.id);

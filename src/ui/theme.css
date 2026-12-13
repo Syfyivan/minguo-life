@@ -601,6 +601,57 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .crisis-prompt { margin: 0 0 12px; font-size: 14.5px; line-height: 1.7; color: var(--ink); }
 .crisis-opt-hint { font-size: 12px; color: var(--muted); margin-top: 3px; font-weight: 400; }
 
+/* 突发波澜 / 熟人叩门 / 罕见写实奇迹专场卡与回响横幅 */
+.encounter-card {
+  padding: 18px 20px; border-radius: var(--radius); box-shadow: var(--shadow);
+  background: var(--paper-card); border: 2px solid var(--indigo); border-top: 6px solid var(--indigo);
+}
+.encounter-card.knock {
+  border-color: var(--pine); border-top-color: var(--pine);
+}
+.encounter-card.miracle {
+  background: linear-gradient(180deg, #fffaf0 0%, #fbf0d5 100%);
+  border: 2px solid #b8860b; border-top: 6px solid #b8860b;
+  box-shadow: 0 6px 22px rgba(184, 134, 11, 0.22);
+}
+.encounter-head {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.encounter-badge {
+  display: inline-block; padding: 3px 10px; border-radius: 4px;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.05em; color: #fff;
+  background: var(--indigo);
+}
+.encounter-badge.knock { background: var(--pine); }
+.encounter-badge.miracle { background: linear-gradient(135deg, #b8860b, #9d2f27); }
+.encounter-badge.payoff { background: #8c5a12; }
+.encounter-title { margin: 2px 0 8px; font-size: 20px; color: var(--ink); }
+.encounter-card.miracle .encounter-title { color: var(--seal-dark); }
+.encounter-contact-pill {
+  display: inline-block; margin-bottom: 10px; padding: 4px 10px;
+  background: var(--pine-soft); border: 1px solid var(--pine); border-radius: 5px;
+  font-size: 13px; color: var(--pine);
+}
+.encounter-prompt { margin: 0 0 14px; font-size: 14.5px; line-height: 1.75; color: var(--ink); }
+.encounter-choice-btn.miracle:hover:not(:disabled) { border-color: #b8860b; background: #fffbf0; }
+
+.encounter-outcome-banner {
+  padding: 12px 15px; border-radius: 7px;
+  background: var(--indigo-soft); border: 1px solid var(--indigo); border-left: 5px solid var(--indigo);
+  font-size: 13.5px; color: var(--ink);
+}
+.encounter-outcome-banner.knock {
+  background: var(--pine-soft); border-color: var(--pine);
+}
+.encounter-outcome-banner.miracle, .encounter-outcome-banner.payoff {
+  background: linear-gradient(90deg, rgba(184, 134, 11, 0.14), rgba(251, 245, 232, 0.85));
+  border-color: #b8860b;
+}
+.encounter-outcome-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.encounter-outcome-choice { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.encounter-outcome-banner p { margin: 0; line-height: 1.65; }
+
 /* ======================== 响应式适配（Tablet <= 1024px & Mobile <= 760px / 390×844） ======================== */
 @media (max-width: 1060px) {
   .play-grid { grid-template-columns: 245px minmax(0, 1fr); }

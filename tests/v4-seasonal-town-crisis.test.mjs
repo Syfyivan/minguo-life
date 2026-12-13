@@ -35,23 +35,37 @@ test('adaptive seasonal clock runs annual for 0-12, 4 seasons for 13-64, annual 
   assert.equal(s.timeMode, 'seasonal');
 
   const y15 = s.year;
+  const drainSmall = (st) => {
+    while (st.activeCrisis || st.activeEncounter || st.pendingDecision) {
+      if (st.activeCrisis) {
+        const opt = st.activeCrisis.currentStep.options.find((o) => o.enabled);
+        Game.resolveCrisisStep(st, opt.id);
+      } else if (st.activeEncounter) {
+        const opt = st.activeEncounter.options.find((o) => o.enabled);
+        Game.resolveEncounter(st, opt.id);
+      } else {
+        const opt = st.pendingDecision.options.find((o) => o.enabled && !o.hidden);
+        Game.choose(st, opt.id);
+      }
+    }
+  };
   Game.advanceSeason(s, []);
+  drainSmall(s);
   assert.equal(s.year, y15);
   assert.equal(s.season, 1, 'Spring -> Summer');
 
   Game.advanceSeason(s, []);
+  drainSmall(s);
   assert.equal(s.year, y15);
   assert.equal(s.season, 2, 'Summer -> Autumn');
 
   Game.advanceSeason(s, []);
+  drainSmall(s);
   assert.equal(s.year, y15);
   assert.equal(s.season, 3, 'Autumn -> Winter');
 
   Game.advanceSeason(s, []);
-  while (s.pendingDecision) {
-    const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
-    Game.choose(s, opt.id);
-  }
+  drainSmall(s);
   assert.equal(s.year, y15 + 1, 'Winter completion rolls over to next year');
   assert.equal(s.season, 0, 'Next year restarts in Spring');
 
@@ -293,11 +307,20 @@ test('repeatable actions support multi-click (x2/x3) with diminishing returns, m
   // 4. Mid-year seasonal story engine varies across consecutive seasons & years
   const ss = Game.createGame({ familyKey: 'shanghaigongshang', gender: '女', seed: 4404 });
   ss.year = 1928; ss.age = 20; ss.timeMode = 'seasonal'; ss.season = 0;
+  const clearEnc = (st) => {
+    while (st.activeEncounter) {
+      const opt = st.activeEncounter.options.find((o) => o.enabled);
+      Game.resolveEncounter(st, opt.id);
+    }
+  };
   Game.advanceSeason(ss, []);
+  clearEnc(ss);
   const summer28 = ss.seasonSnapshot?.text;
   Game.advanceSeason(ss, []);
+  clearEnc(ss);
   const autumn28 = ss.seasonSnapshot?.text;
   Game.advanceSeason(ss, []);
+  clearEnc(ss);
   const winter28 = ss.seasonSnapshot?.text;
   assert.ok(summer28 && autumn28 && winter28);
   assert.notEqual(summer28, autumn28, 'Summer and Autumn stories must differ');
@@ -313,8 +336,93 @@ test('repeatable actions support multi-click (x2/x3) with diminishing returns, m
   s49.information.channels = [];
   s49.credentials.push('passage-ticket-1949');
   s49.completedCrises.push('crisis-zoom-1949-eve');
-  Game.advanceYear(s49, []);
+  let g49 = 0;
+  while (!s49.pendingDecision && s49.year === 1949 && g49 < 6) {
+    Game.advanceYear(s49, []);
+    clearEnc(s49);
+    g49 += 1;
+  }
   assert.equal(s49.pendingDecision?.id, 'final-1949');
   const hkOpt = s49.pendingDecision.options.find((o) => o.id === 'move-hong-kong');
   assert.equal(hkOpt?.enabled, true, 'passage-ticket-1949 must unlock Hong Kong sea passage');
+});
+
+test('v2.1.0 encounters trigger twist, dynamic living-contact knock, rare miracle (hard cap <= 3), and multi-year delayedPayoffs', () => {
+  const s = Game.createGame({ familyKey: 'jiangnanshen', gender: '女', seed: 4501 });
+  s.year = 1930;
+  s.age = 22;
+  s.timeMode = 'seasonal';
+  s.season = 0;
+
+  // 1. Sudden Twist with delayed payoff
+  const tw = Game.checkAndTriggerEncounter(s, { force: true, forceId: 'tw-midnight-fire' });
+  assert.ok(tw && tw.tier === 'twist');
+  const twRes = Game.resolveEncounter(s, 'help-put-out');
+  assert.ok(twRes.outcome.length > 10);
+  assert.equal(s.activeEncounter, null);
+  assert.equal(s.lastEncounterOutcome?.tier, 'twist');
+  assert.equal(s.delayedPayoffs.length, 1);
+  assert.equal(s.delayedPayoffs[0].dueYear, 1933);
+
+  // 2. Dynamic Knock bound to real living contact & updates contact.relation
+  const kn = Game.checkAndTriggerEncounter(s, { force: true, forceId: 'kn-shelter-crate' });
+  assert.ok(kn && kn.tier === 'knock');
+  assert.ok(kn.contactId && s.contacts[kn.contactId], 'knock must bind to a real living contact');
+  const relBefore = s.contacts[kn.contactId].relation;
+  Game.resolveEncounter(s, 'shelter-it');
+  assert.ok(s.contacts[kn.contactId].relation > relBefore, 'supporting knocking contact must raise relation');
+  assert.equal(s.delayedPayoffs.length, 2);
+
+  // 3. Rare Miracle increments miraclesCount, writes ending=true fact, and respects hard cap <= 3
+  const mir = Game.checkAndTriggerEncounter(s, { force: true, forceId: 'mir-rare-book-box' });
+  assert.ok(mir && mir.tier === 'miracle');
+  assert.equal(s.miraclesCount, 1);
+  const mirHtml = renderCenterStage({ Game, state: s, plan: [], ffStrategy: 'steady', freshTurn: true });
+  assert.match(mirHtml, /id="encounterFocus"/);
+  assert.match(mirHtml, /encounter-card miracle/);
+  assert.match(mirHtml, /data-action="encounter-choose"/);
+  assert.doesNotMatch(mirHtml, /合成|虚构|不提供现实|correspondence|market|on-leave|D\d{2}/);
+
+  Game.resolveEncounter(s, 'return-to-descendant');
+  assert.ok(s.facts.some((f) => f.source === 'mir-rare-book-box' && f.ending === true), 'miracle must write ending-level fact');
+  const outHtml = renderCenterStage({ Game, state: s, plan: [], ffStrategy: 'steady', freshTurn: false });
+  assert.match(outHtml, /encounter-outcome-banner/);
+  assert.match(outHtml, /废匣遗珍/);
+
+  // Verify hard cap < 3 prevents 4th random miracle
+  s.miraclesCount = 3;
+  const blockedMir = Game.checkAndTriggerEncounter(s, { force: true, forceTier: 'miracle' });
+  assert.equal(blockedMir, null, 'miraclesCount >= 3 must strictly block further miracles');
+
+  // 4. Advance year to dueYear and verify delayedPayoff fires automatically with reward & banner
+  const goldBefore = s.economyLedger.holdings.goldOrFx;
+  s.year = 1932;
+  const firedPayoff = Game.processDelayedPayoffs(s);
+  assert.ok(firedPayoff && firedPayoff.title.includes('木匣'));
+  assert.ok(s.economyLedger.holdings.goldOrFx > goldBefore);
+  assert.equal(s.lastEncounterOutcome?.tier, 'payoff');
+  const payoffHtml = renderCenterStage({ Game, state: s, plan: [], ffStrategy: 'steady', freshTurn: false });
+  assert.match(payoffHtml, /旧日因果 · 多年回响/);
+});
+
+test('fastForward pauses immediately when a sudden encounter or miracle triggers', () => {
+  const s = Game.createGame({ familyKey: 'shanghaigongshang', gender: '男', seed: 4602 });
+  s.year = 1926;
+  s.age = 18;
+  s.timeMode = 'seasonal';
+  s.season = 0;
+  let stoppedOnEncounter = false;
+  for (let attempt = 0; attempt < 6 && !s.over; attempt += 1) {
+    const res = Game.fastForward(s, 'steady', 3);
+    if (s.activeEncounter) {
+      stoppedOnEncounter = true;
+      assert.match(res.summary?.stopReason || s.activeEncounter.badge, /突发|叩门|奇遇/);
+      break;
+    }
+    while (s.activeCrisis || s.pendingDecision) {
+      if (s.activeCrisis) Game.resolveCrisisStep(s, s.activeCrisis.currentStep.options.find((o) => o.enabled).id);
+      else Game.choose(s, s.pendingDecision.options.find((o) => o.enabled && !o.hidden).id);
+    }
+  }
+  assert.equal(stoppedOnEncounter, true, 'fastForward should encounter and pause on a dynamic twist/knock/miracle within adult years');
 });

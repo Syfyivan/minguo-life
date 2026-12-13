@@ -139,6 +139,7 @@ export function remainingSeasonSlots(C, state) {
 export function executeFreeTownOp(C, state, op = {}) {
   if (state.over) return { ok: false, message: '此生已经落幕，不能再行买卖或变动。' };
   if (state.activeCrisis) return { ok: false, message: '眼下正处危机紧要关头，请先定夺号外危局。' };
+  if (state.activeEncounter) return { ok: false, message: '眼下正遇突发奇遇，请先定夺眼前这一幕。' };
   if (state.pendingDecision) return { ok: false, message: '请先定夺眼前这桩关键抉择。' };
   if (state.age < 13 && !['start-project', 'abandon-project'].includes(op.type)) {
     return { ok: false, message: '尚在年幼之时，家计钱粮暂由父母长辈当家做主。' };
@@ -260,6 +261,7 @@ export function executeFreeTownOp(C, state, op = {}) {
 export function performDistrictVisit(C, state, districtId, opts = {}) {
   if (state.over) return { ok: false, message: '此生已经落幕。' };
   if (state.activeCrisis) return { ok: false, message: '眼下正处危机紧要关头，请先定夺号外危局。' };
+  if (state.activeEncounter) return { ok: false, message: '眼下正遇突发奇遇，请先定夺眼前这一幕。' };
   if (state.pendingDecision) return { ok: false, message: '请先定夺眼前这桩关键抉择。' };
   if (state.age < 6) {
     return { ok: false, message: '尚在幼龄，还不宜独自出门在城埠里走动。' };

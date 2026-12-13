@@ -1,4 +1,4 @@
-// 《民国人生》v2.0.0 全量固定种子回归脚本（144 固定种子弹性四季 + 六大危机微距 + 8 大后半生去向 + 96 性别变体）
+// 《民国人生》v2.1.0 全量固定种子回归脚本（144 固定种子弹性四季 + 六大危机微距 + 突发波澜/叩门/奇迹 + 8 大后半生去向 + 96 性别变体）
 import assert from 'node:assert/strict';
 import { loadContent } from './src/content/loader.js';
 import { createEngine } from './src/engine/index.js';
@@ -23,6 +23,8 @@ async function main() {
 
   // 1. 18 家庭 × 8 去向 = 144 固定种子完整人生回归（交替男女，全部走到真实死亡）
   let completed = 0;
+  let totalEncounters = 0;
+  let totalMiracles = 0;
   const reachedDests = new Set();
   const visitedDomains = new Set();
 
@@ -35,12 +37,17 @@ async function main() {
       const state = Game.createGame({ familyKey: fk, gender, seed });
 
       let turns = 0;
-      while (!state.over && turns < 140) {
-        while (state.activeCrisis || state.pendingDecision) {
+      while (!state.over && turns < 180) {
+        while (state.activeCrisis || state.activeEncounter || state.pendingDecision) {
           if (state.activeCrisis) {
             const eligible = state.activeCrisis.currentStep.options.filter((o) => o.enabled);
             assert.ok(eligible.length > 0, `Crisis ${state.activeCrisis.id} step had 0 eligible options`);
             Game.resolveCrisisStep(state, eligible[(fi + di + state.activeCrisis.stepIndex) % eligible.length].id);
+          } else if (state.activeEncounter) {
+            const eligible = state.activeEncounter.options.filter((o) => o.enabled);
+            assert.ok(eligible.length > 0, `Encounter ${state.activeEncounter.id} had 0 eligible options`);
+            Game.resolveEncounter(state, eligible[(fi + di + state.year) % eligible.length].id);
+            totalEncounters += 1;
           } else {
             const eligible = state.pendingDecision.options.filter((o) => o.enabled && !o.hidden);
             assert.ok(eligible.length > 0, `Decision ${state.pendingDecision.id} had 0 eligible options`);
@@ -59,6 +66,8 @@ async function main() {
 
       assert.equal(state.over, true, `${fk}/${gender}/seed=${seed} did not reach death`);
       assert.ok(state.life.deathOccurredYear >= state.identity.born + 16);
+      assert.ok((state.miraclesCount || 0) <= 3, `Miracle hard cap <= 3 violated (${state.miraclesCount})`);
+      totalMiracles += state.miraclesCount || 0;
       assert.equal(Game.buildLifeChapters(state).length, 7);
       assert.equal(Object.keys(Game.buildLifePortrait(state)).length, 8);
 
@@ -88,7 +97,7 @@ async function main() {
   });
 
   const elapsed = ((Date.now() - t0) / 1000).toFixed(2);
-  console.log(`[PASS] demo-regression.mjs (v2.0.0 / schema 8) 完成：144 固定种子（18 家庭 × 8 去向）弹性四季 + 危机微距 100% 死亡终局，覆盖 ${reachedDests.size}/8 后半生去向，校验 ${checkedVariants} 组路线性别变体，耗时 ${elapsed}s`);
+  console.log(`[PASS] demo-regression.mjs (v2.1.0 / schema 8) 完成：144 固定种子（18 家庭 × 8 去向）弹性四季 + 危机微距 + 突发奇遇 100% 死亡终局，覆盖 ${reachedDests.size}/8 后半生去向，共触发 ${totalEncounters} 桩突发/叩门/奇迹（其中奇迹 ${totalMiracles} 次），校验 ${checkedVariants} 组路线性别变体，耗时 ${elapsed}s`);
 }
 
 main().catch((err) => {

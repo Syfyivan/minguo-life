@@ -120,7 +120,7 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
                   <b>${esc(tpl.title)}</b>
                   <button type="button" class="btn btn-sm" style="min-height:26px;padding:2px 8px;font-size:11.5px"
                     data-action="start-project-direct" data-project-id="${esc(tpl.id)}"
-                    ${activeProjs.length >= 2 || state.pendingDecision || state.activeCrisis ? 'disabled' : ''}>立项</button>
+                    ${activeProjs.length >= 2 || state.pendingDecision || state.activeCrisis || state.activeEncounter ? 'disabled' : ''}>立项</button>
                 </div>
                 <small>${esc(tpl.summary)}</small>
               </div>

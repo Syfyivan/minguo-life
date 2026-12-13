@@ -33,12 +33,22 @@ test('universal work arrangement supports on-leave, awaiting-shift, and real exi
     }
 
     // Finish current year (1945 -> 1946), then during 1946 advanceYear supervisor settles unpaid wages & updates arrangement
-    for (let step = 0; step < 2; step += 1) {
+    let yGuard = 0;
+    while (s.year < 1947 && yGuard < 8) {
       Game.advanceYear(s, []);
-      while (s.pendingDecision) {
-        const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
-        Game.choose(s, opt.id);
+      while (s.activeCrisis || s.activeEncounter || s.pendingDecision) {
+        if (s.activeCrisis) {
+          const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
+          Game.resolveCrisisStep(s, opt.id);
+        } else if (s.activeEncounter) {
+          const opt = s.activeEncounter.options.find((o) => o.enabled);
+          Game.resolveEncounter(s, opt.id);
+        } else {
+          const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
+          Game.choose(s, opt.id);
+        }
       }
+      yGuard += 1;
     }
     assert.equal(s.workArrangement.unpaidWages, 0, `${mode} unpaid wages should settle next year`);
     assert.equal(s.workArrangement.settledWages, 2);
@@ -78,12 +88,15 @@ test('F15 ordinary D31 -> D28 Chongqing hospital records clerk transition works 
   assert.equal(submit.ok, true);
   assert.equal(s.careerApplications[0].status, 'applied');
 
-  // Finish 1947 -> during 1948 advanceYear: receipted & trial (auto-resolve 1948 crisis zoom if triggered)
+  // Finish 1947 -> during 1948 advanceYear: receipted & trial (auto-resolve 1948 crisis zoom & encounters if triggered)
   const drainEvents = (st) => {
-    while (st.activeCrisis || st.pendingDecision) {
+    while (st.activeCrisis || st.activeEncounter || st.pendingDecision) {
       if (st.activeCrisis) {
         const opt = st.activeCrisis.currentStep.options.find((o) => o.enabled);
         Game.resolveCrisisStep(st, opt.id);
+      } else if (st.activeEncounter) {
+        const opt = st.activeEncounter.options.find((o) => o.enabled);
+        Game.resolveEncounter(st, opt.id);
       } else {
         const opt = st.pendingDecision.options.find((o) => o.enabled && !o.hidden);
         Game.choose(st, opt.id);
@@ -127,12 +140,15 @@ test('F03 ordinary D01 -> D06 water ledger clerk transition works via careerAppl
   const tr = Game.eligibleCareerTransitions(s).find((t) => t.id === 'tr-f03-d06-water-ledger');
   assert.ok(tr, 'F03 should be able to apply for D06 water ledger transition');
   Game.submitCareerApplication(s, tr.id);
-  for (let i = 0; i < 6 && s.routeDomainKey !== 'D06'; i += 1) {
+  for (let i = 0; i < 12 && s.routeDomainKey !== 'D06'; i += 1) {
     Game.advanceYear(s, []);
-    while (s.activeCrisis || s.pendingDecision) {
+    while (s.activeCrisis || s.activeEncounter || s.pendingDecision) {
       if (s.activeCrisis) {
         const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
         Game.resolveCrisisStep(s, opt.id);
+      } else if (s.activeEncounter) {
+        const opt = s.activeEncounter.options.find((o) => o.enabled);
+        Game.resolveEncounter(s, opt.id);
       } else {
         const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
         Game.choose(s, opt.id);

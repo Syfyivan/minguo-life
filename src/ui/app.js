@@ -68,7 +68,7 @@ export async function bootApp() {
   }
 
   function scrollToNarrativeTop() {
-    const target = document.getElementById('crisisFocus') || document.getElementById('decisionFocus') || document.getElementById('turnNarrativeFocus');
+    const target = document.getElementById('crisisFocus') || document.getElementById('encounterFocus') || document.getElementById('decisionFocus') || document.getElementById('turnNarrativeFocus');
     if (target && typeof target.scrollIntoView === 'function') {
       target.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     }
@@ -213,7 +213,7 @@ export async function bootApp() {
   }
 
   function togglePlanAction(actionId) {
-    if (!ui.state || ui.state.pendingDecision || ui.state.activeCrisis) return;
+    if (!ui.state || ui.state.pendingDecision || ui.state.activeCrisis || ui.state.activeEncounter) return;
     const curated = Game.selectTurnActions(ui.state);
     const act = curated.find((a) => a.id === actionId);
     const singleUse = Game.isSingleUseAction(act);
@@ -233,7 +233,7 @@ export async function bootApp() {
   }
 
   function decrementPlanAction(actionId) {
-    if (!ui.state || ui.state.pendingDecision || ui.state.activeCrisis) return;
+    if (!ui.state || ui.state.pendingDecision || ui.state.activeCrisis || ui.state.activeEncounter) return;
     const idx = ui.plan.lastIndexOf(actionId);
     if (idx >= 0) ui.plan.splice(idx, 1);
     render();
@@ -313,15 +313,15 @@ export async function bootApp() {
     } else if (act === 'clear-plan') {
       ui.plan = [];
       render();
-    } else if (act === 'advance-season' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis) {
+    } else if (act === 'advance-season' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis && !ui.state.activeEncounter) {
       ui.state.lastFastForwardSummary = null;
       Game.advanceSeason(ui.state, ui.plan);
       afterStateStep();
-    } else if (act === 'advance-year' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis) {
+    } else if (act === 'advance-year' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis && !ui.state.activeEncounter) {
       ui.state.lastFastForwardSummary = null;
       Game.advanceYear(ui.state, ui.plan);
       afterStateStep();
-    } else if (act === 'fast-forward' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis) {
+    } else if (act === 'fast-forward' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis && !ui.state.activeEncounter) {
       Game.fastForward(ui.state, ui.ffStrategy, 5);
       afterStateStep();
     } else if (act === 'choose' && ui.state && ui.state.pendingDecision) {
@@ -330,13 +330,16 @@ export async function bootApp() {
     } else if (act === 'crisis-choose' && ui.state && ui.state.activeCrisis) {
       Game.resolveCrisisStep(ui.state, target.dataset.optionId);
       afterStateStep();
+    } else if (act === 'encounter-choose' && ui.state && ui.state.activeEncounter) {
+      Game.resolveEncounter(ui.state, target.dataset.optionId);
+      afterStateStep();
     } else if (act === 'switch-center-tab') {
       ui.centerTab = target.dataset.tab === 'town' ? 'town' : 'tasks';
       render();
     } else if (act === 'select-district') {
       ui.activeDistrict = target.dataset.districtId || 'market';
       render();
-    } else if (act === 'town-free-op' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis) {
+    } else if (act === 'town-free-op' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis && !ui.state.activeEncounter) {
       const op = {
         type: target.dataset.opType,
         amount: target.dataset.amount ? Number(target.dataset.amount) : undefined,
@@ -348,12 +351,12 @@ export async function bootApp() {
       if (res.ok) scheduleAutoSave(Game, ui.state);
       else if (ui.state.townState) ui.state.townState.lastTownNote = res.message;
       render();
-    } else if (act === 'town-visit' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis) {
+    } else if (act === 'town-visit' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis && !ui.state.activeEncounter) {
       const res = Game.performDistrictVisit(ui.state, target.dataset.districtId);
       if (res.ok) scheduleAutoSave(Game, ui.state);
       else if (ui.state.townState) ui.state.townState.lastTownNote = res.message;
       render();
-    } else if (act === 'town-contact-visit' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis) {
+    } else if (act === 'town-contact-visit' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis && !ui.state.activeEncounter) {
       const res = Game.performDistrictVisit(ui.state, 'contacts', {
         contactId: target.dataset.contactId,
         intent: target.dataset.intent || 'chat',

@@ -508,7 +508,7 @@ export function sanitizeContent(C) {
     'routeContactProfiles', 'post1949People', 'healthProfiles', 'publicOrganizations',
     'publicRouteProfiles', 'publicStatusLabels', 'publicSecrecyLabels', 'familyKnowledgeLabels',
     'employmentStatusLabels', 'relationshipStatusLabels', 'careerTransitions', 'projectTemplates',
-    'extraContacts', 'townPack', 'crisisScenarios',
+    'extraContacts', 'townPack', 'crisisScenarios', 'encountersPack',
   ];
   targetFields.forEach((field) => {
     if (C[field]) deepSanitize(C[field], field);

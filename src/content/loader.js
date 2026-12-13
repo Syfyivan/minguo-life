@@ -12,6 +12,7 @@ import { EXTRA_CONTACTS, enrichAllContactAgendas } from './contacts-pack.js';
 import { DYNAMIC_LIFE_EVENTS, DYNAMIC_LIFE_DECISIONS, ensureAllGenderDomainVariants } from './dynamic-life-pack.js';
 import { TOWN_PACK } from './town-pack.js';
 import { CRISIS_SCENARIOS } from './crises-pack.js';
+import { ENCOUNTERS_PACK } from './encounters-pack.js';
 
 const LEGACY_HANDCRAFTED_FILES = [
   'game-content',
@@ -140,6 +141,7 @@ function buildContentRegistries(C) {
       projectTemplates: (C.projectTemplates || []).length,
       townRegions: Object.keys(C.townPack?.regions || {}).length,
       crisisScenarios: (C.crisisScenarios || []).length,
+      encounters: (C.encountersPack || []).length,
     },
   };
 }
@@ -166,6 +168,7 @@ export async function loadContent() {
   C.post1949DomainJobs = POST1949_DOMAIN_JOBS;
   C.townPack = TOWN_PACK;
   C.crisisScenarios = CRISIS_SCENARIOS.slice();
+  C.encountersPack = ENCOUNTERS_PACK.slice();
 
   appendUniqueById(C.decisions, WORK_ARRANGEMENT_DECISIONS);
   appendUniqueById(C.decisions, POST1949_DECISIONS);

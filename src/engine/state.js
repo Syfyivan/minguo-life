@@ -7,11 +7,12 @@ import { ensurePublicLife } from './public-life.js';
 import { ensureProjects } from './projects.js';
 import { ensureTownState } from './town.js';
 import { ensureCrisisFields, markPastHistoricalCrises } from './crisis.js';
+import { ensureEncounterFields } from './encounters.js';
 import { buildEndingFacts, buildEndingNarrative } from './ending.js';
 
 export const SAVE_SCHEMA_VERSION = 8;
-export const ENGINE_VERSION = '2.0.0';
-export const REGISTRY_VERSION = 'design-v4.0.0';
+export const ENGINE_VERSION = '2.1.0';
+export const REGISTRY_VERSION = 'design-v4.2.0';
 
 export function computeTimeMode(age, pacePreference = 'adaptive') {
   if (pacePreference === 'annual-fast') return 'annual';
@@ -165,6 +166,14 @@ export function createGame(C, options = {}) {
     seasonSnapshot: null,
     activeCrisis: null,
     completedCrises: [],
+    activeEncounter: null,
+    firedEncounters: [],
+    miraclesCount: 0,
+    encounterStepCounter: 0,
+    lastEncounterStep: -99,
+    lastMiracleStep: -99,
+    delayedPayoffs: [],
+    lastEncounterOutcome: null,
     attrs: clone(family.start),
     res: clone(family.startRes),
     subjects: clone(family.subjects),
@@ -234,6 +243,7 @@ export function createGame(C, options = {}) {
   ensureBodyLife(state);
   ensureTownState(state);
   ensureCrisisFields(state);
+  ensureEncounterFields(state);
   buildGenderContext(C, state);
   syncMoneyFromLedger(state);
   state.classPosition = computeClassPosition(state);
@@ -316,6 +326,7 @@ export function importGame(C, payload) {
   ensureBodyLife(state);
   ensureTownState(state);
   ensureCrisisFields(state);
+  ensureEncounterFields(state);
 
   // 兼容旧版 v0.4 在 1949 年即结束的存档，无缝续接到 1950 年后半生
   if (!state.life.deathOccurredYear && state.over && state.year <= 1949) {
