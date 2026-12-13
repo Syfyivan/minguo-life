@@ -254,5 +254,67 @@ test('v2.0.0 UI renders seasonal badge, pace selector, Town Sandbox 8-district v
   assert.match(crisisHtml, /id="crisisFocus"/);
   assert.match(crisisHtml, /炮火骤临 · 战时三十日抉择/);
   assert.match(crisisHtml, /data-action="crisis-choose"/);
-  assert.doesNotMatch(crisisHtml, /合成|虚构|不提供现实/);
+  assert.doesNotMatch(crisisHtml, /合成|虚构|不提供现实|correspondence|market/);
+});
+
+test('repeatable actions support multi-click (x2/x3) with diminishing returns, mid-year seasonal stories vary, child town gates hold, dead-parent actions hide, and 1949 ship ticket unlocks sea passages', () => {
+  // 1. Repeatable action x3 in one turn
+  const s7 = Game.createGame({ familyKey: 'subeipoor', gender: '女', seed: 4401 });
+  s7.year = 1917;
+  s7.age = 7;
+  s7.spirit = 12;
+  const eval3 = Game.evaluatePlanSpirit(s7, ['learn-characters', 'learn-characters', 'learn-characters']);
+  assert.equal(eval3.valid, true, 'repeatable study action can be queued 3 times within spirit');
+  assert.equal(eval3.positiveSpent, 6);
+  const k0 = s7.attrs.knowledge;
+  Game.advanceYear(s7, ['learn-characters', 'learn-characters', 'learn-characters']);
+  assert.ok(s7.attrs.knowledge > k0 + 2, '3x repeated study yields diminishing positive gain');
+  assert.equal(s7.lastActionFeedback.actions.length, 3);
+
+  // 2. Child town sandbox age boundaries
+  const baby = Game.createGame({ familyKey: 'subeipoor', gender: '男', seed: 4402 });
+  assert.equal(Game.performDistrictVisit(baby, 'workplace').ok, false, 'infant cannot roam town');
+  const babyHtml = renderCenterStage({ Game, state: baby, plan: [], ffStrategy: 'steady', freshTurn: false });
+  assert.doesNotMatch(babyHtml, /data-tab="town"/, 'age < 6 must hide town sandbox tab');
+
+  baby.age = 7; baby.year = baby.identity.born + 7;
+  assert.equal(Game.performDistrictVisit(baby, 'workplace').ok, false, 'age 7 cannot work overtime in town workplace');
+  assert.equal(Game.performDistrictVisit(baby, 'bank').ok, false, 'age 7 cannot visit bank alone');
+  assert.equal(Game.performDistrictVisit(baby, 'market').ok, true, 'age 7 can visit market');
+
+  // 3. Dead parent actions vanish automatically
+  const sp = Game.createGame({ familyKey: 'tianjinclerks', gender: '男', seed: 4403 });
+  sp.age = 16; sp.year = sp.identity.born + 16;
+  sp.lived.parents.father.deathYear = sp.year - 1;
+  sp.subjects.father.status = 'dead-confirmed';
+  const availAfterFatherDeath = Game.allAvailableActions(sp);
+  assert.equal(availAfterFatherDeath.some((a) => /父亲/.test(a.name)), false, 'no father actions after father died');
+
+  // 4. Mid-year seasonal story engine varies across consecutive seasons & years
+  const ss = Game.createGame({ familyKey: 'shanghaigongshang', gender: '女', seed: 4404 });
+  ss.year = 1928; ss.age = 20; ss.timeMode = 'seasonal'; ss.season = 0;
+  Game.advanceSeason(ss, []);
+  const summer28 = ss.seasonSnapshot?.text;
+  Game.advanceSeason(ss, []);
+  const autumn28 = ss.seasonSnapshot?.text;
+  Game.advanceSeason(ss, []);
+  const winter28 = ss.seasonSnapshot?.text;
+  assert.ok(summer28 && autumn28 && winter28);
+  assert.notEqual(summer28, autumn28, 'Summer and Autumn stories must differ');
+  assert.notEqual(autumn28, winter28, 'Autumn and Winter stories must differ');
+
+  // 5. 1949 ship ticket credential unlocks sea passage at final-1949 even with low cash
+  const s49 = Game.createGame({ familyKey: 'subeipoor', gender: '男', seed: 4405 });
+  s49.year = 1949; s49.age = 39;
+  s49.economyLedger.holdings.cash = 0;
+  s49.economyLedger.holdings.grain = 0;
+  s49.economyLedger.holdings.goldOrFx = 0;
+  s49.res.money = 0;
+  s49.information.channels = [];
+  s49.credentials.push('passage-ticket-1949');
+  s49.completedCrises.push('crisis-zoom-1949-eve');
+  Game.advanceYear(s49, []);
+  assert.equal(s49.pendingDecision?.id, 'final-1949');
+  const hkOpt = s49.pendingDecision.options.find((o) => o.id === 'move-hong-kong');
+  assert.equal(hkOpt?.enabled, true, 'passage-ticket-1949 must unlock Hong Kong sea passage');
 });

@@ -474,10 +474,11 @@ export function submitCareerApplication(C, state, transitionId) {
   };
   apps.push(app);
   addLog(state, `【转行申请】经${app.introducer}递呈「${tr.title}」申请，前往${tr.workplace}候试，来年等答复。`, 'info', 'livelihood');
+  const domLabel = C.designRegistry?.domains?.[tr.targetDomainKey]?.name || '新行当';
   addFact(state, {
     id: `career-apply:${tr.id}:${state.year}`,
     kind: 'livelihood',
-    text: `${state.year} 年经${app.introducer}引荐，申请转入「${tr.title}」（${tr.targetDomainKey}）试做。`,
+    text: `${state.year} 年经${app.introducer}引荐，申请转入「${tr.title}」（${domLabel}）试做。`,
     source: 'career-transition',
   });
   return { ok: true, application: app };
@@ -511,8 +512,9 @@ export function processCareerApplications(C, state) {
       const retained = skillSum >= threshold || has(state.credentials || [], tr.requiredCredential);
 
       if (retained) {
+        const domLabel = C.designRegistry?.domains?.[tr.targetDomainKey]?.name || '新行当';
         app.status = 'retained';
-        app.note = `${state.year} 年试做期满获${tr.workplace}正式留用，转任${app.role}（${tr.targetDomainKey}）。`;
+        app.note = `${state.year} 年试做期满获${tr.workplace}正式留用，转任${app.role}（${domLabel}）。`;
         const customProfile = tr.profileByGender?.[state.identity.gender] || tr.profile || {
           kind: tr.kind || 'employment',
           role: app.role,
@@ -534,7 +536,7 @@ export function processCareerApplications(C, state) {
         addFact(state, {
           id: `career-retained:${tr.id}:${state.year}`,
           kind: 'livelihood',
-          text: `${state.year} 年试做期满获${tr.workplace}正式留用，跨入「${tr.title}」（${tr.targetDomainKey}）担任${app.role}。`,
+          text: `${state.year} 年试做期满获${tr.workplace}正式留用，跨入「${tr.title}」（${domLabel}）担任${app.role}。`,
           source: 'career-transition',
           ending: true,
         });

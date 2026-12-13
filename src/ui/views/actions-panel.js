@@ -68,7 +68,7 @@ export function renderActionOrDecisionPanel({ Game, state, plan, ffStrategy }) {
 
   const scheduleHtml = schedulePills.length
     ? `<div class="slots-row">${schedulePills.join('')}</div>`
-    : `<div class="schedule-empty-hint">尚未安排要务：只要剩余精神足够，点击下方任意行动即可加入日程（未耗完的精神会留存到下回合）。</div>`;
+    : `<div class="schedule-empty-hint">尚未安排要务：只要剩余精神足够，点击下方任意行动即可加入日程；常规行动可连续多次点击专攻（同回合重复收益递减），点上方 × 可撤下。</div>`;
 
   const overworkHtml = evalRes.willOverwork
     ? `<div class="overwork-warn" role="alert">⚠ 日程排得太满：本回合结束后仅余 <b>${evalRes.projectedEndSpirit} / ${state.spiritMax}</b> 精神，强撑会暗损健康（${isSeasonal ? '-1' : '-2'}），且下回合起手只剩 <b>${evalRes.nextTurnSpirit}</b> 点精神。</div>`
@@ -87,28 +87,39 @@ export function renderActionOrDecisionPanel({ Game, state, plan, ffStrategy }) {
             const pickedTimes = plan.filter((id) => id === act.id).length;
             const cost = Game.effectiveActionSpirit(state, act.spirit);
             const isRecovery = cost < 0;
-            const cantAdd = isRecovery
+            const singleUse = Game.isSingleUseAction(act);
+            const cantAddMore = isRecovery
               ? evalRes.recoveryUsed
-              : (cost > evalRes.spendableRemaining);
+              : (singleUse && pickedTimes > 0) || (cost > evalRes.spendableRemaining);
             const preview = Game.describeActionEffects(state, act);
-            const disabledReason = cantAdd && pickedTimes === 0
+            const nextEfficiency = Math.round((1 / (1 + pickedTimes * 0.35)) * 100);
+            const disabledReason = cantAddMore && pickedTimes === 0
               ? (isRecovery ? '本回合已排休养' : '剩余精神不足')
               : '';
+            const repeatHint = !singleUse && pickedTimes > 0
+              ? (cost <= evalRes.spendableRemaining
+                ? `已排 ×${pickedTimes} · 再点可继续专攻（本次收益约 ${nextEfficiency}%）`
+                : `已排 ×${pickedTimes} · 余神不足再加`)
+              : (singleUse && pickedTimes > 0 ? '已排入日程（再点可撤下）' : '');
             return `
-              <button type="button"
-                class="action-tile ${pickedTimes > 0 ? 'selected' : ''} ${cat === 'urgent' ? 'urgent' : ''}"
-                data-action="toggle-plan" data-action-id="${esc(act.id)}"
-                ${cantAdd && pickedTimes === 0 ? 'disabled' : ''}>
-                <div>
-                  <div class="action-tile-top">
-                    <b>${esc(act.name)}${pickedTimes > 1 ? ` ×${pickedTimes}` : ''}</b>
-                    <span class="action-cost ${isRecovery ? 'recover' : ''}">${isRecovery ? `休养 +${Math.abs(cost)}` : `精神 -${cost}`}</span>
+              <div class="action-tile-wrap">
+                <button type="button"
+                  class="action-tile ${pickedTimes > 0 ? 'selected' : ''} ${cat === 'urgent' ? 'urgent' : ''}"
+                  data-action="toggle-plan" data-action-id="${esc(act.id)}"
+                  ${cantAddMore && (!singleUse || pickedTimes === 0) ? 'disabled' : ''}>
+                  <div>
+                    <div class="action-tile-top">
+                      <b>${esc(act.name)}${pickedTimes > 1 ? ` ×${pickedTimes}` : ''}</b>
+                      <span class="action-cost ${isRecovery ? 'recover' : ''}">${isRecovery ? `休养 +${Math.abs(cost)}` : `精神 -${cost}`}</span>
+                    </div>
+                    <div class="action-note">${esc(act.note || '')}</div>
+                    ${disabledReason ? `<div class="tile-limit-hint">${esc(disabledReason)}</div>` : ''}
+                    ${repeatHint ? `<div class="tile-repeat-hint">${esc(repeatHint)}</div>` : ''}
                   </div>
-                  <div class="action-note">${esc(act.note || '')}</div>
-                  ${disabledReason ? `<div class="tile-limit-hint">${esc(disabledReason)}</div>` : ''}
-                </div>
-                ${renderEffectChips(preview, false)}
-              </button>
+                  ${renderEffectChips(preview, false)}
+                </button>
+                ${!singleUse && pickedTimes > 0 ? `<button type="button" class="tile-dec-btn" data-action="dec-plan" data-action-id="${esc(act.id)}" title="撤下 1 次">−1</button>` : ''}
+              </div>
             `;
           }).join('')}
         </div>

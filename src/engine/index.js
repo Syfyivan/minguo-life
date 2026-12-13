@@ -1,6 +1,6 @@
 // 统一引擎工厂与标准导出 API（浏览器 ES Modules 与 Node.js 回归共用同一套代码，schema 8 / v2.0.0）
 import { createGame, exportGame, importGame, saveSummary, setPacePreference, computeTimeMode, SAVE_SCHEMA_VERSION, ENGINE_VERSION } from './state.js';
-import { stageOf, selectTurnActions, allAvailableActions, recommendedActions, describeActionEffects, describeEffects, ACTION_CATEGORY_LABELS, effectiveActionSpirit, evaluatePlanSpirit, nextSpiritRecoveryOf } from './actions.js';
+import { stageOf, selectTurnActions, allAvailableActions, recommendedActions, describeActionEffects, describeEffects, ACTION_CATEGORY_LABELS, effectiveActionSpirit, evaluatePlanSpirit, nextSpiritRecoveryOf, isSingleUseAction } from './actions.js';
 import { advanceSeason, advanceYear, choose, resolveCrisisStep, fastForwardToNextEvent } from './loop.js';
 import { buildLifeChapters, buildLifePortrait, buildEndingFacts, buildEndingNarrative, buildAtlasRecord } from './ending.js';
 import { startProject, pauseOrAbandonProject, availableProjectTemplates } from './projects.js';
@@ -29,6 +29,7 @@ export function createEngine(C) {
     seasonSlotCap: (state) => seasonSlotCap(C, state),
     remainingSeasonSlots: (state) => remainingSeasonSlots(C, state),
     effectiveActionSpirit,
+    isSingleUseAction,
     evaluatePlanSpirit: (state, actionIds, lookup) => evaluatePlanSpirit(C, state, actionIds, lookup),
     nextSpiritRecoveryOf: (state) => nextSpiritRecoveryOf(C, state),
 

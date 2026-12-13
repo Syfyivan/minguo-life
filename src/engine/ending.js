@@ -19,15 +19,23 @@ export function deathPlace(C, state) {
   return postPath ? postPath.place : state.identity.place;
 }
 
+const SCALE_TIER_NAMES = {
+  B0: '个体谋生', B1: '小摊作坊', B2: '街面小铺', B3: '商号工坊', B4: '中型厂号', B5: '大型实业', B6: '特许财团',
+};
+
+function domainNameFor(C, key) {
+  return C.designRegistry?.domains?.[key]?.name || '基础生计';
+}
+
 export function buildLifePortrait(C, state) {
   const lived = state.lived || {};
   const career = lived.career || {};
   const econ = ensureEconomicLife(state);
-  const operatingOrPast = econ.enterprises.map((e) => `${e.name}（${e.scaleTier || 'B2'}，${e.closedYear ? `${e.openedYear}–${e.closedYear}` : `${e.openedYear} 年起`}）`);
-  const domainChain = (state.domainHistory || []).map((d) => `${d.domainKey}(${d.startYear}${d.endYear ? `–${d.endYear}` : '起'})`).join(' → ');
+  const operatingOrPast = econ.enterprises.map((e) => `${e.name}（${SCALE_TIER_NAMES[e.scaleTier] || '街面小铺'}，${e.closedYear ? `${e.openedYear}–${e.closedYear}` : `${e.openedYear} 年起`}）`);
+  const domainChain = (state.domainHistory || []).map((d) => `${domainNameFor(C, d.domainKey)}（${d.startYear}${d.endYear ? `–${d.endYear}` : '起'}）`).join(' → ');
 
   const careerText = career.role
-    ? `一生经历领域：${domainChain || state.routeDomainKey || '基础谋生'}；曾于${career.workplace}担任${career.role}（累计记录 ${career.history?.length || 0} 年工作现场）${career.retiredYear ? `，于 ${career.retiredYear} 年办理晚年交接` : ''}。${operatingOrPast.length ? `涉足经营：${operatingOrPast.join('；')}。` : ''}`
+    ? `一生历经行当：${domainChain || domainNameFor(C, state.routeDomainKey)}；曾于${career.workplace}担任${career.role}（累计记录 ${career.history?.length || 0} 年工作现场）${career.retiredYear ? `，于 ${career.retiredYear} 年办理晚年交接` : ''}。${operatingOrPast.length ? `涉足经营：${operatingOrPast.join('；')}。` : ''}`
     : '早年即遇变故，未及形成长久成年职业。';
 
   const parents = Object.values(lived.parents || {});

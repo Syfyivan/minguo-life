@@ -214,15 +214,28 @@ export async function bootApp() {
 
   function togglePlanAction(actionId) {
     if (!ui.state || ui.state.pendingDecision || ui.state.activeCrisis) return;
+    const curated = Game.selectTurnActions(ui.state);
+    const act = curated.find((a) => a.id === actionId);
+    const singleUse = Game.isSingleUseAction(act);
     const existingIdx = ui.plan.lastIndexOf(actionId);
-    if (existingIdx >= 0) {
+
+    if (singleUse && existingIdx >= 0) {
       ui.plan.splice(existingIdx, 1);
     } else {
       const candidate = [...ui.plan, actionId];
       if (Game.evaluatePlanSpirit(ui.state, candidate).valid) {
         ui.plan = candidate;
+      } else if (existingIdx >= 0) {
+        ui.plan.splice(existingIdx, 1);
       }
     }
+    render();
+  }
+
+  function decrementPlanAction(actionId) {
+    if (!ui.state || ui.state.pendingDecision || ui.state.activeCrisis) return;
+    const idx = ui.plan.lastIndexOf(actionId);
+    if (idx >= 0) ui.plan.splice(idx, 1);
     render();
   }
 
@@ -288,6 +301,8 @@ export async function bootApp() {
       render();
     } else if (act === 'toggle-plan') {
       togglePlanAction(target.dataset.actionId);
+    } else if (act === 'dec-plan') {
+      decrementPlanAction(target.dataset.actionId);
     } else if (act === 'remove-slot') {
       const idx = Number(target.dataset.slotIdx);
       if (Number.isInteger(idx)) ui.plan.splice(idx, 1);

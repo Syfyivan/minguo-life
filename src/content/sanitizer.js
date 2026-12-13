@@ -490,6 +490,16 @@ export function sanitizeContent(C) {
   enrichOriginalThreeFamilies(C);
   normalizeGenderAndPublicLabels(C);
 
+  C.channelLabels = Object.assign({
+    storytelling: '听书传闻',
+    conversation: '街坊口风',
+    newspaper: '报刊时讯',
+    books: '读书求学',
+    correspondence: '书信往来',
+    market: '集市行情',
+    organization: '社团消息',
+  }, C.channelLabels || {});
+
   // 对全部玩家可见内容域做去公文体与去设计文档腔清洗
   const targetFields = [
     'resources', 'families', 'routes', 'actions', 'decisions', 'events', 'ordinaryEvents',

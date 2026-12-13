@@ -1,5 +1,5 @@
 // 跨局无排名「民国众生图鉴」视图（绝无分数、段位或胜率，仅记录已见证的家庭、领域、去向与史料）
-import { esc } from './shared.js';
+import { esc, domainNameOf } from './shared.js';
 
 const POST49_LABELS = {
   mainland: '留居大陆',
@@ -21,8 +21,10 @@ export function renderAtlasView({ C, atlas, canReturnToGame }) {
 
   const domainCells = Array.from({ length: 48 }, (_, i) => {
     const key = `D${String(i + 1).padStart(2, '0')}`;
+    const fullName = domainNameOf(C, key);
+    const shortName = fullName.split(/[、与]/)[0].slice(0, 4);
     const info = atlas.domainsSeen?.[key];
-    return `<div class="domain-cell ${info ? 'lit' : ''}" title="${info ? `曾由 ${info.families.join('、')} 进入` : '尚未踏足'}">${key}</div>`;
+    return `<div class="domain-cell ${info ? 'lit' : ''}" title="${esc(fullName)}${info ? `（曾由 ${info.families.join('、')} 进入）` : '（尚未踏足）'}">${esc(shortName)}</div>`;
   }).join('');
 
   const destPills = Object.entries(POST49_LABELS).map(([k, label]) => {
@@ -35,7 +37,7 @@ export function renderAtlasView({ C, atlas, canReturnToGame }) {
         <div class="person-item">
           <b>${esc(life.name)}（${esc(life.gender)} · ${esc(life.familyName)}） · ${life.born}—${life.endYear}（${life.ageAtDeath} 岁）</b>
           <small>落脚与终局：${esc(POST49_LABELS[life.post1949Choice] || '未过 1949')} · 辞世于${esc(life.deathPlace)}（${esc(life.cause)}）</small>
-          <small>历经领域：${(life.domainsVisited || []).join(' → ') || '基础生活'}${life.completedProjects?.length ? ` · 落成企划：${life.completedProjects.join('、')}` : ''}</small>
+          <small>历经行当：${(life.domainsVisited || []).map((dk) => domainNameOf(C, dk)).join(' → ') || '基础生活'}${life.completedProjects?.length ? ` · 落成企划：${life.completedProjects.join('、')}` : ''}</small>
         </div>
       `).join('')
     : '<div class="meta-line">尚未走完完整一生。每当你陪一位主人公走到真实辞世，其一生的真实轨迹都会收入此册。</div>';

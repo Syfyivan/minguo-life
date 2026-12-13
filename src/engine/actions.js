@@ -22,6 +22,12 @@ export function nextSpiritRecoveryOf(C, state) {
   return C?.yearlySpiritRecovery || 6;
 }
 
+export function isSingleUseAction(action) {
+  if (!action) return true;
+  if (Number(action.spirit || 0) < 0) return true;
+  return ['treat-active-illness', 'start-project', 'apply-transition', 'visit-contact'].includes(action._handler);
+}
+
 // 统一纯精力预算评估器（引擎结算与前端日程栏共用同一套计算，彻底杜绝双口径！）
 export function evaluatePlanSpirit(C, state, actionIds = [], actionLookup = null) {
   const map = actionLookup || new Map(allAvailableActions(C, state, { includeDisabled: true, includeHidden: true }).map((a) => [a.id, a]));
@@ -29,6 +35,7 @@ export function evaluatePlanSpirit(C, state, actionIds = [], actionLookup = null
   let positiveSpent = 0;
   let recoveryGain = 0;
   let recoveryUsed = Boolean(ts.recoveryUsedThisTurn);
+  const singleSeen = new Set();
   let valid = true;
   let error = '';
 
@@ -44,8 +51,15 @@ export function evaluatePlanSpirit(C, state, actionIds = [], actionLookup = null
         recoveryUsed = true;
         recoveryGain += Math.abs(cost);
       }
-    } else if (cost > 0) {
-      positiveSpent += cost;
+    } else {
+      if (isSingleUseAction(act)) {
+        if (singleSeen.has(id)) {
+          valid = false;
+          error = '此项专项事务每回合只需办理一次';
+        }
+        singleSeen.add(id);
+      }
+      if (cost > 0) positiveSpent += cost;
     }
   });
 
@@ -300,6 +314,7 @@ export function buildDynamicTurnActions(C, state) {
   if (state.age >= 16) {
     const trs = eligibleCareerTransitions(C, state).slice(0, 2);
     trs.forEach((tr) => {
+      const domName = C.designRegistry?.domains?.[tr.targetDomainKey]?.name || '新行当';
       dynamic.push({
         id: `dyn-trans:${tr.id}`,
         name: `托${tr.introducerName || '熟人'}申请转入「${tr.title}」`,
@@ -307,7 +322,7 @@ export function buildDynamicTurnActions(C, state) {
         spirit: 3,
         transitionId: tr.id,
         delta: { network: 1, mind: 1 },
-        note: `前往${tr.workplace}递交试做申请（${tr.targetDomainKey}），来年收签收与留用答复。`,
+        note: `前往${tr.workplace}递交试做投帖（${domName}），来年收签收与留用答复。`,
         _handler: 'apply-transition',
       });
     });
@@ -370,7 +385,15 @@ export function actionAvailability(C, state, action) {
   if (action.maxYear != null && state.year > action.maxYear) return { ok: false, hidden: true, reason: `仅适用于 ${action.maxYear} 年前。` };
   if (action.minAge != null && state.age < action.minAge) return { ok: false, hidden: action.minAge - state.age > 3, reason: `需年满 ${action.minAge} 岁（当前 ${state.age} 岁）。` };
   if (action.maxAge != null && state.age > action.maxAge) return { ok: false, hidden: true, reason: `仅适用于 ${action.maxAge} 岁以前。` };
-  if (action.id === 'care-mother' && subjectIsDead(state.subjects?.mother)) return { ok: false, hidden: true, reason: '母亲已辞世' };
+  const motherDead = subjectIsDead(state.subjects?.mother) || Boolean(state.lived?.parents?.mother?.deathYear);
+  const fatherDead = subjectIsDead(state.subjects?.father) || Boolean(state.lived?.parents?.father?.deathYear);
+  const mentionsMother = action.id === 'care-mother' || Boolean(action.subjectDelta?.mother) || /母亲/.test(String(action.name || ''));
+  const mentionsFather = action.id === 'help-father' || Boolean(action.subjectDelta?.father) || /父亲/.test(String(action.name || ''));
+  if (mentionsMother && motherDead) return { ok: false, hidden: true, reason: '母亲已辞世' };
+  if (mentionsFather && fatherDead) return { ok: false, hidden: true, reason: '父亲已辞世' };
+  if ((mentionsMother || mentionsFather) && state.year >= 1950 && state.post1949Choice && state.post1949Choice !== 'mainland') {
+    return { ok: false, hidden: true, reason: '已远赴异地，无法每日在家乡双亲身边帮工理账' };
+  }
   if (action.requiresSpouse) {
     const rel = state.lived?.relationship;
     if (!rel?.spouse || rel.spouse.status === 'dead' || rel.status === 'divorced') return { ok: false, hidden: true, reason: '当前无在世同住配偶' };
@@ -551,16 +574,13 @@ export function processActions(C, state, actionIds) {
     if (scale > 0) {
       applyDelta(C, state, action.delta, scale);
       if (action.economyDelta) {
-        if (isSeasonal) {
-          const scaledEcon = {};
-          Object.keys(action.economyDelta).forEach((k) => {
-            const val = Number(action.economyDelta[k] || 0);
-            scaledEcon[k] = val > 0 ? round1(val * 0.55) : val;
-          });
-          applyEconomyDelta(state, scaledEcon);
-        } else {
-          applyEconomyDelta(state, action.economyDelta);
-        }
+        const econScale = (isSeasonal ? 0.55 : 1.0) * (1 / (1 + times * 0.35));
+        const scaledEcon = {};
+        Object.keys(action.economyDelta).forEach((k) => {
+          const val = Number(action.economyDelta[k] || 0);
+          scaledEcon[k] = val > 0 ? round1(val * econScale) : val;
+        });
+        applyEconomyDelta(state, scaledEcon);
       }
       applySubjectEffects(state, action.subjectDelta);
       applyContactEffects(state, action.contactEffects);
@@ -575,6 +595,12 @@ export function processActions(C, state, actionIds) {
 
     counts[actionId] = times + 1;
     if (scale > 0) performed.push(action.name);
+
+    if (times > 0 && scale > 0) {
+      // 同回合重复专攻同一行动（如连做两次企划或连读两次书）仍给予递减的企划推进
+      const repeatProjOuts = advanceMatchingProjects(C, state, action, { scale: scale * 0.55 });
+      repeatProjOuts.forEach((p) => outcomes.push(p));
+    }
 
     if (times === 0 && scale > 0) {
       // 处理动态专项动作

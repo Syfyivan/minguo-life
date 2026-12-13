@@ -17,6 +17,7 @@ export const TOWN_DISTRICTS = [
 ];
 
 export const MAX_FREE_OPS_PER_SEASON = 8;
+export const ADULT_ONLY_DISTRICTS = new Set(['workplace', 'bank', 'port']);
 
 export function ensureTownState(state) {
   const prices = computeSeasonalPrices(state);
@@ -255,11 +256,20 @@ export function executeFreeTownOp(C, state, op = {}) {
   return { ok: true, message, state };
 }
 
-// 耗精力实地走动（纯精力预算制：只要剩余精神够即可走访各坊区，同坊区每季限实地走访 1 次，休养类限每回合 1 次）
+// 耗精力实地走动（纯精力预算制：只要剩余精神够即可走访各坊区，同坊区每季限实地走访 1 次，休养类限每回合 1 次；严守年龄常识）
 export function performDistrictVisit(C, state, districtId, opts = {}) {
   if (state.over) return { ok: false, message: '此生已经落幕。' };
   if (state.activeCrisis) return { ok: false, message: '眼下正处危机紧要关头，请先定夺号外危局。' };
   if (state.pendingDecision) return { ok: false, message: '请先定夺眼前这桩关键抉择。' };
+  if (state.age < 6) {
+    return { ok: false, message: '尚在幼龄，还不宜独自出门在城埠里走动。' };
+  }
+  if (state.age < 13 && ADULT_ONLY_DISTRICTS.has(districtId)) {
+    return { ok: false, message: '年满 13 岁起方可自行进出此坊打理营生、钱庄或远路事务。' };
+  }
+  if (state.age < 13 && districtId === 'contacts' && opts.intent && opts.intent !== 'chat') {
+    return { ok: false, message: '年少之时只能随长辈登门问好叙旧，借贷与求荐须待长大成人。' };
+  }
 
   const ts = ensureTownState(state);
   const visitKey = districtId === 'contacts' ? `contacts:${opts.contactId || 'any'}` : districtId;

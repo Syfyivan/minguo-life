@@ -1,5 +1,6 @@
 // 城埠八坊自由沙盒视图：0 槽即时打理柜台 + 1 槽实地走动 + 任意健在联系人登门三态谈判
-import { esc } from './shared.js';
+import { esc, domainNameOf } from './shared.js';
+import { ADULT_ONLY_DISTRICTS } from '../../engine/town.js';
 
 export function renderTownView({ Game, state, activeDistrict, selectedContactId }) {
   const profile = Game.getTownProfile(state);
@@ -87,7 +88,7 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
                 <div class="town-list-item">
                   <div>
                     <strong>${esc(tr.title)}</strong>
-                    <div class="meta-line">目标领域 ${esc(tr.targetDomainKey)} · 试工后次年覆信</div>
+                    <div class="meta-line">目标行当：${esc(domainNameOf(Game.content, tr.targetDomainKey))} · 试工后次年覆信</div>
                   </div>
                   <button type="button" class="btn btn-sm btn-pine" data-action="town-free-op" data-op-type="apply-transition" data-transition-id="${esc(tr.id)}">递交投帖</button>
                 </div>
@@ -159,7 +160,9 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
     port: '赴码头车站查船期寄家书（精神 -2）',
   };
   const visitNeedSpirit = { home: -1, workplace: 2, market: 1, bank: 1, teahouse: 1, clinic: 1, port: 2 }[dist.id] ?? 1;
+  const ageLockedDistrict = state.age < 13 && ADULT_ONLY_DISTRICTS.has(dist.id);
   const visitBlocked = dist.visited
+    || ageLockedDistrict
     || (visitNeedSpirit < 0 && recoveryUsed)
     || (visitNeedSpirit > 0 && state.spirit < visitNeedSpirit);
 
@@ -168,7 +171,9 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
         <button type="button" class="btn btn-pine btn-sm"
           data-action="town-visit" data-district-id="${esc(dist.id)}"
           ${visitBlocked ? 'disabled' : ''}>
-          ${dist.visited ? '本回合已实地走访过此处' : (visitNeedSpirit < 0 && recoveryUsed ? '本回合已休整过一次' : esc(visitBtnLabels[dist.id] || '实地走动'))}
+          ${ageLockedDistrict
+            ? '年满 13 岁起方可自行进出此坊'
+            : (dist.visited ? '本回合已实地走访过此处' : (visitNeedSpirit < 0 && recoveryUsed ? '本回合已休整过一次' : esc(visitBtnLabels[dist.id] || '实地走动')))}
         </button>
       </div>`
     : '';

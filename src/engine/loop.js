@@ -6,7 +6,7 @@ import { setRoute, beginWorkArrangement, processWorkArrangement, processCareerAp
 import { tickParentsLifecycle, tickSpouseAndMarriage, tickChildrenLifecycle, tickAutonomousPeople, applyRelationshipEntry, applyRelationshipResolution, resolvePost1949Relationship, applyFamilyFuture } from './relationships.js';
 import { applyPublicEffect, tickPublicLifeDynamics, publicConditionResult } from './public-life.js';
 import { startProject } from './projects.js';
-import { matchesScope, processOrdinaryLife, processEraEvents, resolveSceneText } from './events.js';
+import { matchesScope, processOrdinaryLife, processEraEvents, resolveSceneText, composeSeasonalStory } from './events.js';
 import { gateResult, describeEffects, processActions, recommendedActions } from './actions.js';
 import { composeInnerThought } from './inner-voice.js';
 import { finalizeDeath } from './ending.js';
@@ -35,14 +35,19 @@ export function optionAvailability(C, state, option) {
       if (!sub || sub.status !== expected) return { ok: false, hidden: false, reason: `${sub?.label || key}当前状态不满足此选项。` };
     }
   }
-  const g = gateResult(C, state, option.gate);
-  if (!g.ok) return g;
-  if (option.requiredChannels && !option.requiredChannels.some((ch) => has(state.information.channels, ch))) {
-    return {
-      ok: false,
-      hidden: false,
-      reason: `需先具备「${option.requiredChannels.map((c) => C.channelLabels?.[c] || c).join('或')}」消息门路。`,
-    };
+  // 1949 春离岸前夕已花硬通货购妥船票凭证（passage-ticket-1949），在 1949 最终去向抉择中直接豁免海路现金与消息门槛！
+  const has1949Ticket = has(state.credentials || [], 'passage-ticket-1949')
+    && ['hong-kong', 'taiwan', 'macau', 'southeast-asia', 'overseas'].includes(option.post1949Choice);
+  if (!has1949Ticket) {
+    const g = gateResult(C, state, option.gate);
+    if (!g.ok) return g;
+    if (option.requiredChannels && !option.requiredChannels.some((ch) => has(state.information.channels, ch))) {
+      return {
+        ok: false,
+        hidden: false,
+        reason: `需先具备「${option.requiredChannels.map((c) => C.channelLabels?.[c] || c).join('或')}」消息门路。`,
+      };
+    }
   }
   return { ok: true, hidden: false, reason: '' };
 }
@@ -219,22 +224,26 @@ export function advanceSeason(C, state, actionIds = []) {
     addLog(state, `【时令·${seasonName}】${seasonEcon.seasonalNote}`, 'info', 'season');
   }
 
-  // 生成本季生活白描（保留城埠风物与季度余味，不冲刷年度主叙事账本）
-  const townProf = getTownProfile(C, state);
-  state.seasonSnapshot = {
-    year: state.year,
-    season: curSeason,
-    seasonName,
-    place: townProf.placeName,
-    vignette: townProf.seasonVignette,
-    netCash: seasonEcon.netCash,
-    seasonalNote: seasonEcon.seasonalNote,
-  };
-
   // 推进至下一季节并恢复季度精神 +4
   state.season = curSeason + 1;
   state.spirit = clamp(state.spirit + 4, 0, state.spiritMax);
   resetTownSeasonCounters(state);
+
+  // 为新进入的季节（夏/秋/冬）生成当季具体生活场景与新内心独白，告别 50 年复读同一句！
+  const nextTownProf = getTownProfile(C, state);
+  const seasonalStory = composeSeasonalStory(C, state, nextTownProf);
+  state.seasonSnapshot = {
+    year: state.year,
+    season: state.season,
+    seasonName: SEASON_NAMES[state.season] || '夏',
+    place: nextTownProf.placeName,
+    title: seasonalStory.title,
+    text: seasonalStory.text,
+    vignette: nextTownProf.seasonVignette,
+    netCash: seasonEcon.netCash,
+    seasonalNote: seasonEcon.seasonalNote,
+  };
+  composeInnerThought(state, { highlight: state._turnHighlight });
 
   // 检查进入新季节（如 1931 夏、1937 秋、1948 秋、在营字号挤兑、1961 澳门竞投）是否触发危机时间缩放！
   checkAndTriggerCrisis(C, state, { resumeFinishYear: false });

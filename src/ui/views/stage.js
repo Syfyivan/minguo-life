@@ -1,5 +1,5 @@
 // 左栏「身世与家计账本」+ 中栏「时令叙事、城埠沙盒与危机微距舞台」渲染视图（v2.0.0）
-import { esc, CHAPTER_LABELS } from './shared.js';
+import { esc, CHAPTER_LABELS, WORK_STATUS_LABELS, SCALE_TIER_LABELS } from './shared.js';
 import { renderActionOrDecisionPanel } from './actions-panel.js';
 import { renderTownView } from './town-view.js';
 import { renderCrisisView } from './crisis-view.js';
@@ -11,7 +11,6 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
   const place = state.post1949?.place || state.identity.place;
   const role = state.lived?.career?.role || (state.age < 15 ? '尚在成长' : '寻觅营生中');
   const workStatus = Game.effectiveWorkStatus(state);
-  const workStatusMap = { full: '正常当值', 'reduced-hours': '半日轻班', 'on-leave': '告假休养中', 'awaiting-shift': '调班候复中', ended: '已离岗待新路' };
   const operatingBiz = (state.economicLife?.enterprises || []).filter((e) => e.status === 'operating');
   const activeProjs = (state.projects || []).filter((p) => p.status === 'active');
   const seasonName = Game.SEASON_NAMES?.[state.season || 0] || '春';
@@ -66,8 +65,8 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
       <div class="id-name">${esc(state.identity.name)} <span style="font-size:13px;font-weight:400;color:var(--muted)">${esc(state.identity.gender)} · ${esc(state.identity.familyName)}</span></div>
       <div class="year-badge">${esc(yearBadgeText)}</div>
       <div class="meta-line">所在：${esc(place)}</div>
-      <div class="meta-line">营生：${esc(role)}${state.lived?.career?.role ? `（${esc(workStatusMap[workStatus] || '正常')}）` : ''}</div>
-      ${operatingBiz.length ? `<div class="meta-line" style="color:var(--pine)">在营字号：${operatingBiz.map((e) => `${esc(e.name)}(${esc(e.scaleTier)})`).join('、')}</div>` : ''}
+      <div class="meta-line">营生：${esc(role)}${state.lived?.career?.role ? `（${esc(WORK_STATUS_LABELS[workStatus] || '正常')}）` : ''}</div>
+      ${operatingBiz.length ? `<div class="meta-line" style="color:var(--pine)">在营字号：${operatingBiz.map((e) => `${esc(e.name)}（${esc(SCALE_TIER_LABELS[e.scaleTier] || '小铺')}）`).join('、')}</div>` : ''}
       ${state.lived?.health?.current?.status === 'active' ? `<div class="meta-line" style="color:var(--seal);font-weight:700">⚠ 眼下病痛：${esc(state.lived.health.current.condition)}</div>` : ''}
       <div class="pace-row">
         <label for="pacePreferenceSelect">时序节奏</label>
@@ -143,8 +142,8 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, ce
   let storyText;
   let storyTag;
   if (isMidYearSeason) {
-    storyTitle = `${state.year} 年${seasonName} · ${townProf.regionTitle}`;
-    storyText = townProf.seasonVignette;
+    storyTitle = state.seasonSnapshot.title || `${state.year} 年${seasonName} · ${townProf.regionTitle}`;
+    storyText = state.seasonSnapshot.text || townProf.seasonVignette;
     storyTag = `${state.year} 年 · ${seasonName} · ${townProf.placeName}`;
   } else {
     storyTitle = lastEv ? lastEv.title : `初抵人世 · ${state.identity.place}`;
@@ -208,18 +207,22 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, ce
     return `${ffHtml}${storyHtml}${eraHtml}${outcomesHtml}${voiceHtml}${decisionHtml}`;
   }
 
-  const workspaceTabsHtml = `
-    <nav class="workspace-tabs" aria-label="本回合行动工作区">
-      <button type="button" class="workspace-tab ${centerTab === 'tasks' ? 'active' : ''}" data-action="switch-center-tab" data-tab="tasks">
-        ${state.timeMode === 'seasonal' ? `本季要务（${seasonName}）` : '本年要务'}
-      </button>
-      <button type="button" class="workspace-tab ${centerTab === 'town' ? 'active' : ''}" data-action="switch-center-tab" data-tab="town">
-        城埠漫步 · ${esc(townProf.placeName)}（买卖 / 告假 / 访友）
-      </button>
-    </nav>
-  `;
+  // 5 岁及以下婴幼儿不展示“城埠漫步”页签，避免幼童独自满城乱跑穿帮
+  const canExploreTown = state.age >= 6;
+  const effectiveTab = canExploreTown ? centerTab : 'tasks';
 
-  const interactiveHtml = centerTab === 'town'
+  const workspaceTabsHtml = canExploreTown
+    ? `<nav class="workspace-tabs" aria-label="本回合行动工作区">
+        <button type="button" class="workspace-tab ${effectiveTab === 'tasks' ? 'active' : ''}" data-action="switch-center-tab" data-tab="tasks">
+          ${state.timeMode === 'seasonal' ? `本季要务（${seasonName}）` : '本年要务'}
+        </button>
+        <button type="button" class="workspace-tab ${effectiveTab === 'town' ? 'active' : ''}" data-action="switch-center-tab" data-tab="town">
+          城埠漫步 · ${esc(townProf.placeName)}${state.age >= 13 ? '（买卖 / 告假 / 访友）' : '（集市 / 听书 / 随长辈走亲）'}
+        </button>
+      </nav>`
+    : '';
+
+  const interactiveHtml = effectiveTab === 'town'
     ? renderTownView({ Game, state, activeDistrict, selectedContactId })
     : renderActionOrDecisionPanel({ Game, state, plan, ffStrategy });
 

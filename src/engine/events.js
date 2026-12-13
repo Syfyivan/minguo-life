@@ -186,6 +186,144 @@ export function processOrdinaryLife(C, state) {
   return fallback;
 }
 
+// 四季中段（夏/秋/冬）动态具体生活场景生成器：结合当下工作、企划、家口、人脉、字号、战乱通胀与地域时令，彻底告别 50 年复读同一句！
+export function composeSeasonalStory(C, state, townProf) {
+  const seasonIdx = Math.max(0, Math.min(3, Number(state.season || 0)));
+  const seasonName = ['春', '夏', '秋', '冬'][seasonIdx];
+  const place = townProf?.placeName || state.post1949?.place || state.identity.place;
+  const recent = state.recentSeasonalKeys || (state.recentSeasonalKeys = []);
+  const h = state.economyLedger?.holdings || {};
+  const candidates = [];
+
+  const activeProj = (state.projects || []).find((p) => p.status === 'active');
+  if (activeProj) {
+    candidates.push({
+      key: `proj:${activeProj.id}:${seasonIdx}`,
+      title: `${seasonName}日筹划 · ${activeProj.title}`,
+      text: `${seasonName}风掠过${place}，你在灯下摊开「${activeProj.title}」的细账（已进至 ${Math.round(activeProj.progress)}%），眼下正卡在「${activeProj.stages?.[activeProj.stageIndex] || '稳步推进'}」这一关，每一分精力与银钱都得算在刀刃上。`,
+    });
+  }
+
+  const opBiz = (state.economicLife?.enterprises || []).find((e) => e.status === 'operating');
+  if (opBiz) {
+    const bizSeasonal = [
+      `开春新客询价渐多，你在${opBiz.name}点验料头与雇员工票，盼着头一季开张顺当。`,
+      `伏天里${opBiz.name}闷热难当，你吩咐灶上备足凉茶，一边盯紧交货期一边防着原料受潮。`,
+      `秋市正旺，${opBiz.name}迎来全年最紧的几笔大单，账房算盘一直拨到二更才停。`,
+      `岁末将近，你在${opBiz.name}逐笔催收旧货款，心里惦记着月底雇员工钱与年关花红。`,
+    ][seasonIdx];
+    candidates.push({
+      key: `biz:${opBiz.id}:${seasonIdx}`,
+      title: `${opBiz.name} · ${seasonName}季账务`,
+      text: bizSeasonal,
+    });
+  }
+
+  if (state.lived?.health?.current?.status === 'active') {
+    const cond = state.lived.health.current.condition;
+    candidates.push({
+      key: `ill:${cond}:${seasonIdx}`,
+      title: `${seasonName}令抱恙 · ${cond}`,
+      text: `「${cond}」缠身未愈，遇上${place}的${seasonName}日气候更觉倦怠。药锅里文火咕嘟作响，你一边盘算药费一边提醒自己切莫再硬撑透支。`,
+    });
+  }
+
+  const spouse = state.lived?.relationship?.spouse;
+  if (spouse && state.lived.relationship.status === 'married' && spouse.status !== 'dead') {
+    const spouseScene = [
+      `${seasonName}日菜价微起，${spouse.name}在灯下同你一道翻检米缸与旧衣，把家里往后数月的开销重新码了一遍。`,
+      `暑热难眠的夜里，你与${spouse.name}在院里摇着蒲扇低声说话，从彼此当下的营生聊到往后几十年的安稳去处。`,
+      `秋凉渐重，${spouse.name}趁着新谷上市晒妥被褥、补好冬衣，屋里灯火虽不奢华却让人心里踏实。`,
+      `冬风紧敲窗棂，你与${spouse.name}围着炭盆核完这一季账目，彼此商量着来年谁主外、谁多照应家口。`,
+    ][seasonIdx];
+    candidates.push({
+      key: `spouse:${seasonIdx}`,
+      title: `灯下家常 · 与${spouse.name}`,
+      text: spouseScene,
+    });
+  }
+
+  const child = (state.lived?.children || []).find((c) => c && c.name);
+  if (child) {
+    const cAge = Math.max(0, state.year - (child.born || state.year));
+    candidates.push({
+      key: `child:${child.name}:${seasonIdx}:${Math.floor(cAge / 4)}`,
+      title: `${seasonName}日牵挂 · ${child.name}`,
+      text: cAge < 16
+        ? `${child.name}转眼已 ${cAge} 岁，${seasonName}日里个头又窜高了一截。你看着灯下温书或帮衬家务的身影，盘算着怎么替孩子多留一点底气。`
+        : `${child.name}（${cAge} 岁）近来各有奔忙，${seasonName}日里捎来近况消息，你在欣慰之余也明白一代人终要走一代人的路。`,
+    });
+  }
+
+  const livingContacts = Object.values(state.contacts || {}).filter((c) => c.status !== 'deceased' && c.status !== 'missing');
+  if (livingContacts.length) {
+    const c = livingContacts[stableIndex(`${state.seed}:${state.year}:${seasonIdx}:sc`, livingContacts.length)];
+    candidates.push({
+      key: `contact:${c.id}:${seasonIdx}`,
+      title: `${seasonName}街偶遇 · ${c.label}`,
+      text: `在${place}街口撞见${c.label}（${c.role}）。寒暄几句便知对方这阵子正为「${c.agenda || '自家营生'}」奔波，临别互道珍重，各奔前程。`,
+    });
+  }
+
+  if (state.year >= 1937 && state.year <= 1945) {
+    const warScene = [
+      `战火延宕，${place}街头隔三差五响起防空警报，春荒粮价高悬，家家户户把干粮与证件放在伸手可及之处。`,
+      `战时酷暑里街面人心浮动，报纸边角印满各地战讯，躲过一轮警报后商铺又默默卸下门板继续谋生。`,
+      `秋风卷着传单掠过巷口，法币购买力暗暗缩水，懂行的街坊趁秋收能换半袋糙米绝不把纸钞压过夜。`,
+      `战时寒冬炭贵如银，街口粥棚排起长队，能在乱世里保住一家温饱与体面已属不易。`,
+    ][seasonIdx];
+    candidates.push({
+      key: `war:${seasonIdx}:${state.year % 2}`,
+      title: `战时${seasonName}景 · ${place}`,
+      text: warScene,
+    });
+  } else if (state.year >= 1946 && state.year <= 1949) {
+    candidates.push({
+      key: `postwar-infl:${seasonIdx}`,
+      title: `物价潮涌 · ${state.year} 年${seasonName}`,
+      text: `发薪日刚到，街坊便揣着钞票小跑去粮行换米。${place}的米价与金汇一日数变（眼下粮价 ${townProf?.prices?.grainBuy ?? 2}、金汇 ${townProf?.prices?.goldBuy ?? 2}），手里有存粮或硬通货才睡得安稳。`,
+    });
+  }
+
+  if ((h.debt || 0) >= 8) {
+    candidates.push({
+      key: `debt:${seasonIdx}`,
+      title: `旧债压肩 · ${seasonName}季盘账`,
+      text: `账本上那笔 ${h.debt} 单位的旧债像块石头压在心口。${seasonName}日里每次路过钱庄与债主门前，你都暗暗算计着怎么先削掉一截本金止住利钱。`,
+    });
+  }
+
+  const role = state.lived?.career?.role;
+  const wp = state.lived?.career?.workplace || place;
+  if (role && state.age >= 15) {
+    const workSeasonal = [
+      `开春复工，你在${wp}照常当值「${role}」，盘点开年活计与班次，盼着今年工钱落袋稳当。`,
+      `盛夏时节在${wp}做「${role}」格外熬人，汗湿衣背却不敢松懈半分，生怕出一点差池丢了饭碗。`,
+      `秋爽正值旺季，${wp}里单子与事务骤增，你凭着「${role}」的熟练手脚稳稳顶了下来。`,
+      `岁暮寒深，${wp}开始清核全年账目与考成，你把经手的「${role}」事务一件件理清归档。`,
+    ][seasonIdx];
+    candidates.push({
+      key: `work:${role}:${seasonIdx}`,
+      title: `${seasonName}季当值 · ${role}`,
+      text: workSeasonal,
+    });
+  }
+
+  candidates.push({
+    key: `region:${townProf?.regionKey || 'base'}:${seasonIdx}`,
+    title: `${state.year} 年${seasonName} · ${townProf?.regionTitle || place}`,
+    text: townProf?.seasonVignette || `${seasonName}风拂过${place}，街头巷尾依旧为柴米油盐与明日出路奔忙。`,
+  });
+
+  const fresh = candidates.filter((c) => !recent.includes(c.key));
+  const pool = fresh.length ? fresh : candidates;
+  const chosen = pool[stableIndex(`${state.seed}:${state.year}:${seasonIdx}:pick`, pool.length)];
+
+  recent.push(chosen.key);
+  if (recent.length > 8) recent.shift();
+  return chosen;
+}
+
 export function processEraEvents(C, state) {
   const fired = [];
   (C.events || []).forEach((ev) => {

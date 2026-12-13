@@ -31,6 +31,28 @@ export function renderEffectChips(preview, includeSpirit = false) {
   return chips.length ? `<div class="chips">${chips.join('')}</div>` : '';
 }
 
+export const WORK_STATUS_LABELS = {
+  full: '正常当值',
+  'reduced-hours': '半日轻班',
+  'on-leave': '告假休养中',
+  'awaiting-shift': '调班候复中',
+  ended: '已离岗待新路',
+};
+
+export const SCALE_TIER_LABELS = {
+  B0: '个体谋生',
+  B1: '小摊作坊',
+  B2: '街面小铺',
+  B3: '商号工坊',
+  B4: '中型厂号',
+  B5: '大型实业',
+  B6: '特许财团',
+};
+
+export function domainNameOf(C, domainKey) {
+  return C?.designRegistry?.domains?.[domainKey]?.name || '基础生计';
+}
+
 export const CHAPTER_LABELS = {
   childhood: '幼年成长',
   livelihood: '成年谋生',

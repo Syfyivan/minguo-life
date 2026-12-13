@@ -1,5 +1,5 @@
 // 右栏 4 活字标签档案抽屉：家口与往来 / 履历与企业 / 公共与史料（含独立虚构声明）/ 分页生平轨迹与曲线
-import { esc, DISCLOSURE_HTML } from './shared.js';
+import { esc, DISCLOSURE_HTML, WORK_STATUS_LABELS, SCALE_TIER_LABELS, domainNameOf } from './shared.js';
 
 function renderLifeCurveSvg(curve) {
   if (!curve || curve.length < 2) {
@@ -120,7 +120,7 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
                   <b>${esc(tpl.title)}</b>
                   <button type="button" class="btn btn-sm" style="min-height:26px;padding:2px 8px;font-size:11.5px"
                     data-action="start-project-direct" data-project-id="${esc(tpl.id)}"
-                    ${activeProjs.length >= 2 || state.pendingDecision ? 'disabled' : ''}>立项</button>
+                    ${activeProjs.length >= 2 || state.pendingDecision || state.activeCrisis ? 'disabled' : ''}>立项</button>
                 </div>
                 <small>${esc(tpl.summary)}</small>
               </div>
@@ -130,13 +130,13 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
       </div>
 
       <div class="drawer-section">
-        <h4>跨领域履历（${domHist.length} 段）</h4>
+        <h4>跨行当履历（${domHist.length} 段）</h4>
         ${domHist.length ? domHist.slice().reverse().map((d) => `
           <div class="person-item">
-            <b>${esc(d.domainKey || '基础生计')} · ${esc(Game.routeLabelFor(state, d.legacyRouteKey) || d.legacyRouteKey || '')}</b>
+            <b>${esc(domainNameOf(C, d.domainKey))} · ${esc(Game.routeLabelFor(state, d.legacyRouteKey) || '')}</b>
             <small>${d.startYear} 年 — ${d.endYear ? `${d.endYear} 年` : '至今'}</small>
           </div>
-        `).join('') : '<div class="meta-line">尚未步入成年固定谋生领域。</div>'}
+        `).join('') : '<div class="meta-line">尚未步入成年固定谋生行当。</div>'}
       </div>
 
       ${apps.length ? `
@@ -144,7 +144,7 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
           <h4>跨行试做与转入记录</h4>
           ${apps.slice().reverse().map((a) => `
             <div class="person-item">
-              <b>${esc(a.title)}（${esc(a.targetDomainKey)}）</b>
+              <b>${esc(a.title)}（${esc(domainNameOf(C, a.targetDomainKey))}）</b>
               <small>状态：${esc({ applied: '候复中', trial: '限期试做中', retained: '已正式留用', rejected: '试做结薪未留' }[a.status] || a.status)} · 引荐：${esc(a.introducer)}</small>
               <small>${esc(a.note || '')}</small>
             </div>
@@ -156,7 +156,7 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
         <div class="drawer-section">
           <h4>岗位安排与尾薪交接</h4>
           <div class="person-item">
-            <b>状态：${esc(arr.status)}</b>
+            <b>状态：${esc(WORK_STATUS_LABELS[arr.status] || arr.status)}</b>
             <small>待结尾薪：${arr.unpaidWages || 0} · 已结：${arr.settledWages || 0}</small>
             ${arr.response ? `<small>${esc(arr.response)}</small>` : ''}
           </div>
@@ -164,10 +164,10 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
       ` : ''}
 
       <div class="drawer-section">
-        <h4>企业经营与阶层位置（最高 ${esc(cls.highestTier)}）</h4>
+        <h4>企业经营与阶层位置（${esc(SCALE_TIER_LABELS[cls.highestTier] || '个体谋生')}）</h4>
         ${enterprises.length ? enterprises.map((e) => `
           <div class="person-item">
-            <b>${esc(e.name)}（${esc(e.scaleTier)} · ${e.status === 'operating' ? '在营' : e.status === 'liquidated' ? '已清算' : '已止'}）</b>
+            <b>${esc(e.name)}（${esc(SCALE_TIER_LABELS[e.scaleTier] || '小铺')} · ${e.status === 'operating' ? '在营' : e.status === 'liquidated' ? '已清算' : '已止'}）</b>
             <small>${e.openedYear} 年起${e.closedYear ? `至 ${e.closedYear} 年` : ''} · 雇员 ${e.employees || 1} 人</small>
             ${e.lastAnnualSummary ? `<small>${esc(e.lastAnnualSummary)}</small>` : ''}
           </div>
