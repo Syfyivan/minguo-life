@@ -88,20 +88,44 @@ export function upsertEntity(list, id, record) {
   return created;
 }
 
-export function applyDelta(C, state, delta, scale = 1) {
+function realisticGrowthFactor(age, currentVal) {
+  const cur = Number(currentVal || 0);
+  if (age < 13) {
+    if (cur < 38) return 0.65;
+    if (cur < 52) return 0.35;
+    return 0.12;
+  }
+  if (age < 22) {
+    if (cur < 55) return 0.72;
+    if (cur < 72) return 0.42;
+    return 0.18;
+  }
+  if (cur < 68) return 0.85;
+  if (cur < 82) return 0.48;
+  return 0.24;
+}
+
+export function applyDelta(C, state, delta, scale = 1, opts = {}) {
   if (!delta) return [];
   const attrKeys = C.attributes.map((item) => item.key);
   const resourceKeys = C.resources.map((item) => item.key);
+  const useCurve = Boolean(opts && opts.realisticCurve);
+  const age = Number(state?.age || 0);
   const changed = [];
   Object.keys(delta).forEach((key) => {
-    const amount = round1(Number(delta[key] || 0) * scale);
-    if (!amount) return;
+    const rawAmt = Number(delta[key] || 0) * scale;
+    if (!rawAmt) return;
     if (has(attrKeys, key)) {
-      state.attrs[key] = clamp(round1((state.attrs[key] || 0) + amount), 0, 100);
+      const cur = Number(state.attrs[key] || 0);
+      const curved = (useCurve && rawAmt > 0) ? rawAmt * realisticGrowthFactor(age, cur) : rawAmt;
+      const amount = round1(curved);
+      if (!amount) return;
+      state.attrs[key] = clamp(round1(cur + amount), 0, 100);
       changed.push({ key, amount });
     } else if (has(resourceKeys, key)) {
       if (key === 'money' && state.economyLedger) {
         // 旧内容包的 money 变动双向同步至家计账本现金流
+        const amount = round1(rawAmt);
         const cashDelta = round1(amount * 0.45);
         state.economyLedger.holdings.cash = Math.max(0, round1(state.economyLedger.holdings.cash + cashDelta));
         if (cashDelta < 0 && state.economyLedger.holdings.cash === 0) {
@@ -109,10 +133,17 @@ export function applyDelta(C, state, delta, scale = 1) {
           state.economyLedger.holdings.debt = round1(state.economyLedger.holdings.debt + spill);
         }
         syncMoneyFromLedger(state);
+        changed.push({ key, amount });
       } else {
-        state.res[key] = clamp(round1((state.res[key] || 0) + amount), 0, 100);
+        const cur = Number(state.res[key] || 0);
+        const curved = (useCurve && rawAmt > 0 && (key === 'relation' || key === 'position'))
+          ? rawAmt * realisticGrowthFactor(age, cur)
+          : rawAmt;
+        const amount = round1(curved);
+        if (!amount) return;
+        state.res[key] = clamp(round1(cur + amount), 0, 100);
+        changed.push({ key, amount });
       }
-      changed.push({ key, amount });
     }
   });
   return changed;

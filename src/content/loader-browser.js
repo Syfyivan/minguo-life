@@ -6,7 +6,7 @@ import { STORY_ARCS_PACK } from './story-arcs-pack.js';
 import { FLAGSHIP_STORY_ARCS } from './flagship-arcs-pack.js';
 
 let cachedBrowserContent = null;
-const BASE_JSON_URL = './dist/base-content.json?v=232';
+const BASE_JSON_URL = './dist/base-content.json?v=240';
 
 // 在真实浏览器模块解析瞬间立即启动预拉取，与 DOM 解析并行
 const prefetchPromise = (typeof fetch === 'function' && typeof document !== 'undefined')

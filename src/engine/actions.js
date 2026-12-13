@@ -165,11 +165,42 @@ export function describeActionEffects(C, state, action) {
   return res;
 }
 
+const PRIMARY_POST49_WORK_IDS = new Set([
+  'mainland-rebuild-work', 'hongkong-find-work', 'taiwan-settle-work', 'overseas-adapt-trade',
+  'motion-short-work', 'unsettled-test-shelter', 'macau-inner-harbour-work', 'singapore-port-work',
+]);
+
+const AFFLUENT_CHORE_FAMILIES = new Set([
+  'shanghaigongshang', 'jiangnanshen', 'hankoucommerce', 'guangdongcoastal', 'sichuanmedicine',
+]);
+
+const BASIC_LITERACY_ACTION_IDS = new Set([
+  'night-school', 'f05-night-school-literacy', 'f02-literacy-route-practice',
+  'f03-literacy-price-work-ticket', 'f07-literacy-price-address',
+  'f15-school-air-raid-first-aid', 'f16-study-hygiene',
+  'f17-learn-market-scale', 'f18-learn-address-cargo',
+]);
+
+const CHILDHOOD_ERRAND_ACTION_IDS = new Set([
+  'f08-receipt-address-practice', 'f12-order-receipt-practice',
+  'f14-guesthouse-bed-ledger', 'f13-receipt-match',
+]);
+
+function hasDistantKinOrRoots(state) {
+  if (!state) return false;
+  if (state.post1949Choice && state.post1949Choice !== 'mainland') return true;
+  if (isWorkingAwayFromHome(state)) return true;
+  if (state.lived?.relationship?.status === 'living-apart') return true;
+  if ((state.migrationHistory || []).length > 0) return true;
+  if (['guangdongqiaoxiang', 'guangdongcoastal', 'northeastsettlers', 'southwestwarworkers'].includes(state.familyKey)) return true;
+  return false;
+}
+
 export function classifyAction(action) {
   if (action.category) return action.category;
   if (action.urgentAction) return 'urgent';
   if (action.projectId || action.projectKind || action.publicEffect || action.id === 'start-project') return 'project';
-  if (action.careerAction || action.livelihoodAction || action.economyAction || action.transitionId) return 'livelihood';
+  if (action.careerAction || action.livelihoodAction || action.post49GrowthAction || action.economyAction || action.transitionId) return 'livelihood';
   if (action.id === 'chores' || action.requiresSpouse || action.contactEffects || action.subjectDelta || /care|family|neighbor|correspondence|visit|talk/i.test(action.id)) return 'people';
   return 'growth';
 }
@@ -186,7 +217,15 @@ export function decorateDynamicAction(C, state, action) {
     copy.name = '安睡吃奶养足精神';
     copy.note = '襁褓幼童睡饱吃足，最是长身骨的时候。';
   }
-  if (copy.livelihoodAction && state.year >= 1950 && state.post1949Choice) {
+  // 富贵商号与书香世家童年助务改为贴合门第的真实日常（告别“上海租界资本家 5 岁少爷挑水扫院照看灶火”的穿帮！）
+  if (copy.id === 'chores' && AFFLUENT_CHORE_FAMILIES.has(state.familyKey)) {
+    copy.name = state.familyKey === 'jiangnanshen' ? '随长辈理书案茶具与礼单' : '在堂前帮长辈递账册理杂务';
+    copy.note = state.familyKey === 'jiangnanshen'
+      ? '帮着整理书房笔墨、核清亲友年节礼单，耳濡目染长辈处世分寸。'
+      : '替父母收拾厅堂茶案、旁听账房与客商往来规矩，自小懂些门户人情。';
+  }
+  // 仅改写 8 项主职业续岗动作，绝不覆写 act-p49-* 专项进修/加班按钮，彻底根除 1950+ 双重复工作按钮！
+  if (copy.livelihoodAction && PRIMARY_POST49_WORK_IDS.has(copy.id) && state.year >= 1950 && state.post1949Choice) {
     const emp = ensureEmployment(state);
     if (emp.status === 'trial') {
       copy.name = `完成「${emp.role || '当前岗位'}」试工并等留用答复`;
@@ -567,6 +606,80 @@ export function buildDynamicTurnActions(C, state) {
     );
   }
 
+  // 8. 花甲荣休与晚年充实生活（60 岁起或荣休后解锁，告别 65–85 岁空荡荡只剩晨练寄信！）
+  const isRetired = Boolean(state.lived?.career?.retiredYear || ensureEmployment(state).status === 'retired');
+  if (state.age >= 60 || isRetired) {
+    dynamic.push(
+      {
+        id: 'dyn-senior-memoir',
+        name: '灯下整理平生旧信与口述回忆录',
+        category: 'growth',
+        spirit: 2,
+        delta: { mind: 3, fame: 3, knowledge: 1 },
+        note: '趁耳目尚清，把半生经历的乱世风浪、故人姓名与自家来处一笔笔写下来留给后人。',
+        _handler: 'senior-memoir',
+      },
+      {
+        id: 'dyn-senior-mentor',
+        name: '收徒传艺 / 指点年轻一辈手艺门道',
+        category: 'livelihood',
+        spirit: 2,
+        delta: { fame: 3, network: 2, relation: 2 },
+        economyDelta: { cash: 0.8 },
+        note: '把半辈子攒下的看家手艺与处世规矩倾囊传给肯学的新人，桃李遍街坊。',
+        _handler: 'senior-mentor',
+      },
+    );
+    const hasDescendants = (state.lived?.children || []).length > 0;
+    if (hasDescendants) {
+      dynamic.push({
+        id: 'dyn-senior-grandkids',
+        name: '带晚辈孙儿逛集市、讲民国往事',
+        category: 'people',
+        spirit: 1,
+        delta: { relation: 4, mind: 3, health: 1 },
+        note: '牵着子辈或孙辈的小手买两包桂花糖，慢慢说起年轻时走过的码头、老厂与旧街巷。',
+        _handler: 'senior-grandkids',
+      });
+    }
+    if (!state.estatePlanDone && state.age >= 64) {
+      dynamic.push({
+        id: 'dyn-senior-estate',
+        name: '清点田宅存折、立妥家产分润遗嘱',
+        category: 'project',
+        spirit: 2,
+        delta: { mind: 4, position: 2, relation: 2 },
+        note: '趁精神清爽把家里现钞、物业、旧物件归属写明交代，免得身后亲人伤了和气。',
+        _handler: 'senior-estate',
+      });
+    }
+    const livingOldFriends = Object.values(state.contacts || {}).filter((c) => isContactMet(state, c));
+    if (livingOldFriends.length) {
+      dynamic.push({
+        id: 'dyn-senior-reunion',
+        name: `约老友「${livingOldFriends[0].label}」茶楼叙旧话当年`,
+        category: 'people',
+        spirit: 1,
+        contactEffects: { [livingOldFriends[0].id]: { relation: 6 } },
+        delta: { relation: 3, mind: 3 },
+        note: '故交日渐零落，趁彼此腿脚还利索，泡一壶清茶细数当年并肩熬过的岁月。',
+        _handler: 'senior-reunion',
+      });
+    }
+    if ((h.cash || 0) >= 10) {
+      dynamic.push({
+        id: 'dyn-senior-charity',
+        name: '捐资修桥助学或资助街坊义诊（现钞 -3.0）',
+        category: 'people',
+        spirit: 1,
+        delta: { fame: 5, relation: 4, position: 2, mind: 2 },
+        economyDelta: { cash: -3.0 },
+        note: '省出 3.0 现钞添补乡里小学书本或街坊义诊药柜，财散人聚、留下一世清誉。',
+        _handler: 'senior-charity',
+      });
+    }
+  }
+
   return dynamic;
 }
 
@@ -590,8 +703,23 @@ export function actionAvailability(C, state, action) {
       return { ok: false, hidden: false, reason: '当前为半日轻班，暂不承接重负荷全班活计。' };
     }
   }
-  if (action.livelihoodAction && ensureEmployment(state).status === 'retired') {
-    return { ok: false, hidden: true, reason: '已办妥晚年交接，不再重返固定全职。' };
+  if ((action.livelihoodAction || action.post49GrowthAction) && (ensureEmployment(state).status === 'retired' || Boolean(state.lived?.career?.retiredYear))) {
+    return { ok: false, hidden: true, reason: '已办妥晚年荣休交接，不再重返固定全职。' };
+  }
+  // 启蒙识字/夜校认工牌行动在学识达标或成年久工后自动毕业，杜绝 35 岁老工人仍学工牌识字！
+  if (BASIC_LITERACY_ACTION_IDS.has(action.id) && (state.age > 24 || (state.attrs?.knowledge || 0) >= 62)) {
+    return { ok: false, hidden: true, reason: '早已通晓读写算账，无需再上基础启蒙班' };
+  }
+  if ((action.id === 'worker-night-school' || action.id === 'workers-night-school') && (state.age > 32 || (state.attrs?.knowledge || 0) >= 74)) {
+    return { ok: false, hidden: true, reason: '学识已深，可转向自修读书、外文或专业深造' };
+  }
+  // 幼年帮父母核单跑腿类动作在成年或离家后退场
+  if (CHILDHOOD_ERRAND_ACTION_IDS.has(action.id) && (state.age > 18 || isWorkingAwayFromHome(state))) {
+    return { ok: false, hidden: true, reason: '已步入成年独立谋生阶段' };
+  }
+  // 寄远方家书仅对确有异地亲友/迁徙/侨乡背景者展示，杜绝一辈子留乡者莫名寄远方家书
+  if ((action.id === 'act-p49-cross-letters' || action.id === 'mainland-keep-letters') && !hasDistantKinOrRoots(state)) {
+    return { ok: false, hidden: true, reason: '家人故旧皆在本地，无需托远途转信' };
   }
   if (action.id === 'seek-treatment') {
     if (state.lived?.health?.current?.status === 'active') return { ok: false, hidden: true, reason: '已有对应病症急诊安排' };
@@ -672,13 +800,20 @@ export function selectTurnActions(C, state, options = {}) {
     if (a.id === 'rest') s += state.spirit <= 4 || state.res.health < 50 ? 40 : 18;
     if ((a.channels || []).some((ch) => !has(state.information.channels, ch))) s += 16;
     if (a._handler) s += 14;
+    if (String(a.id || '').startsWith('dyn-senior-')) s += 32;
     if (recentIds.has(a.id)) s -= 4;
     return s;
   };
 
   const quotas = { urgent: 2, livelihood: 3, people: 3, growth: 2, passion: 3, project: 2 };
   const buckets = { urgent: [], livelihood: [], people: [], growth: [], passion: [], project: [] };
+  const seenNames = new Set();
+  const dedupedEnabled = [];
   enabled.sort((a, b) => scoreAction(b) - scoreAction(a)).forEach((a) => {
+    const keyName = String(a.name || '').trim();
+    if (keyName && seenNames.has(keyName)) return;
+    if (keyName) seenNames.add(keyName);
+    dedupedEnabled.push(a);
     const cat = buckets[a.category] ? a.category : 'growth';
     if (buckets[cat].length < quotas[cat]) buckets[cat].push(a);
   });
@@ -694,12 +829,12 @@ export function selectTurnActions(C, state, options = {}) {
   const pickedIds = new Set(picked.map((a) => a.id));
 
   // 保底包含“休息”动作且总数维持在 8–14 区间内
-  const restAction = enabled.find((a) => a.id === 'rest');
+  const restAction = dedupedEnabled.find((a) => a.id === 'rest');
   if (restAction && !pickedIds.has(restAction.id)) {
     picked.push(restAction);
     pickedIds.add(restAction.id);
   }
-  for (const a of enabled) {
+  for (const a of dedupedEnabled) {
     if (picked.length >= 12) break;
     if (!pickedIds.has(a.id)) {
       picked.push(a);
@@ -710,12 +845,12 @@ export function selectTurnActions(C, state, options = {}) {
   const trimmed = picked.slice(0, 14);
   if (options.includeLockedPreview) {
     const trimmedIds = new Set(trimmed.map((a) => a.id));
-    const extraPassions = enabled.filter((a) => a.category === 'passion' && !trimmedIds.has(a.id));
+    const extraPassions = dedupedEnabled.filter((a) => a.category === 'passion' && !trimmedIds.has(a.id));
     return {
       actions: trimmed,
       extraPassions,
       locked: disabled.slice(0, 4),
-      totalEnabled: enabled.length,
+      totalEnabled: dedupedEnabled.length,
     };
   }
   return trimmed;
@@ -783,7 +918,7 @@ export function processActions(C, state, actionIds) {
   const performed = [];
   const effects = { gains: [], risks: [], affectedPeople: [], channels: [] };
   const outcomes = [];
-  const seasonalDeltaFactor = isSeasonal ? 0.46 : 1.0;
+  const seasonalDeltaFactor = isSeasonal ? 0.44 : 1.0;
 
   chosenIds.forEach((actionId) => {
     const action = pool.find((item) => item.id === actionId);
@@ -813,11 +948,11 @@ export function processActions(C, state, actionIds) {
         Object.keys(action.delta).forEach((k) => {
           if (k !== 'money') nonMoneyDelta[k] = action.delta[k];
         });
-        applyDelta(C, state, nonMoneyDelta, scale);
+        applyDelta(C, state, nonMoneyDelta, scale, { realisticCurve: true });
         // 四季模式下金钱收益严格按 1/4 季度比例缩放，防止 52 个四季年把行动零钱放大成无上限现金洪流
         applyDelta(C, state, { money: action.delta.money }, (1 / (1 + times * 0.35)) * 0.25);
       } else {
-        applyDelta(C, state, action.delta, scale);
+        applyDelta(C, state, action.delta, scale, { realisticCurve: true });
       }
       if (action.economyDelta) {
         const econScale = (isSeasonal ? 0.35 : 1.0) * (1 / (1 + times * 0.35));
@@ -933,6 +1068,21 @@ export function processActions(C, state, actionIds) {
         } else if (pk === 'salon') {
           outcomes.push('走进读书会与业余演剧社，同各行各业的年轻同道激辩文艺、排演新剧，眼界与格局豁然开朗。');
         }
+      } else if (action._handler === 'senior-memoir') {
+        state.seniorMemoirCount = (state.seniorMemoirCount || 0) + 1;
+        outcomes.push(`灯下把旧相片、旧汇票与半生亲历整理成第 ${state.seniorMemoirCount} 册口述笔记，字里行间俱是一代人的烟火悲欢。`);
+      } else if (action._handler === 'senior-mentor') {
+        outcomes.push('几位年轻后生登门请教手艺与账目诀窍，你倾囊相授，收了一点薄礼更收了一片敬重。');
+      } else if (action._handler === 'senior-grandkids') {
+        outcomes.push('领着家里小辈逛集市买糖点，边走边讲起年轻时跑码头、进厂房、熬乱世的旧事，院里满是笑声。');
+      } else if (action._handler === 'senior-estate') {
+        state.estatePlanDone = true;
+        outcomes.push('把存折、契据与几件压箱底旧物分门别类写明去处，亲人之间明明白白，心头一块大石落了地。');
+      } else if (action._handler === 'senior-reunion') {
+        outcomes.push('与健在老友在茶楼临窗对坐半日，各自白发苍苍却仍记着当年最难那几年的相扶之情。');
+      } else if (action._handler === 'senior-charity') {
+        state.seniorCharityCount = (state.seniorCharityCount || 0) + 1;
+        outcomes.push('你慷慨拿出 3.0 现钞捐助乡里学堂与街坊义诊，街坊交口称誉，平生清望更厚一分。');
       } else if (action._handler === 'visit-contact') {
         const c = state.contacts[action._contactId];
         if (c) {

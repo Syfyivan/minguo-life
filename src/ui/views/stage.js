@@ -13,6 +13,10 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers, attrsOpen =
   const place = state.post1949?.place || state.identity.place;
   const role = state.lived?.career?.role || (state.age < 15 ? '尚在成长' : '寻觅营生中');
   const workStatus = Game.effectiveWorkStatus(state);
+  const isRetired = Boolean(state.lived?.career?.retiredYear || state.post1949?.employment?.status === 'retired');
+  const roleLine = isRetired
+    ? `已荣休（原：${role}）`
+    : `${role}${state.lived?.career?.role ? `（${WORK_STATUS_LABELS[workStatus] || '正常'}）` : ''}`;
   const operatingBiz = (state.economicLife?.enterprises || []).filter((e) => e.status === 'operating');
   const activeProjs = (state.projects || []).filter((p) => p.status === 'active');
   const seasonName = Game.SEASON_NAMES?.[state.season || 0] || '春';
@@ -71,7 +75,7 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers, attrsOpen =
       <div class="id-name">${esc(state.identity.name)} <span style="font-size:13px;font-weight:400;color:var(--muted)">${esc(state.identity.gender)} · ${esc(state.identity.familyName)}</span></div>
       <div class="year-badge">${esc(yearBadgeText)}</div>
       <div class="meta-line">所在：${esc(place)}</div>
-      <div class="meta-line">营生：${esc(role)}${state.lived?.career?.role ? `（${esc(WORK_STATUS_LABELS[workStatus] || '正常')}）` : ''}</div>
+      <div class="meta-line">营生：${esc(roleLine)}</div>
       ${operatingBiz.length ? `<div class="meta-line" style="color:var(--pine)">在营字号：${operatingBiz.map((e) => `${esc(e.name)}（${esc(SCALE_TIER_LABELS[e.scaleTier] || '小铺')}）`).join('、')}</div>` : ''}
       ${state.lived?.health?.current?.status === 'active' ? `<div class="meta-line" style="color:var(--seal);font-weight:700">⚠ 眼下病痛：${esc(state.lived.health.current.condition)}</div>` : ''}
       <div class="pace-row">

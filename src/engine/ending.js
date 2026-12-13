@@ -129,6 +129,12 @@ export function buildLifeChapters(C, state) {
     .slice(0, 3)
     .map(([k]) => passionNames[k] || k);
   const passionSentence = topPassions.length ? `平生闲趣雅好：偏爱${topPassions.join('、')}，在柴米风浪之外留住了一份自我天地。` : '';
+  const seniorSentence = [
+    state.seniorMemoirCount ? `晚年灯下整理平生口述回忆录 ${state.seniorMemoirCount} 册留传后人` : '',
+    state.seniorCharityCount ? `捐资修桥助学与街坊义诊 ${state.seniorCharityCount} 次` : '',
+    state.estatePlanDone ? '生前亦从容理清田宅存折与身后托付' : '',
+  ].filter(Boolean).join('，');
+  const seniorTail = seniorSentence ? `${seniorSentence}。` : '';
 
   return [
     {
@@ -161,7 +167,7 @@ export function buildLifeChapters(C, state) {
     {
       key: 'late-life',
       title: '六、中晚年、半生羁绊与奇遇回响',
-      text: `${([state.post1949?.livelihoodLater, state.post1949?.correspondence, state.post1949?.care, state.post1949?.legacy].filter(Boolean).join('；') || '晚年放慢脚步，整理旧信与余生照料').replace(/[。；]$/, '')}。${passionSentence}${arcSummarySentence}${miracleAndPayoffFacts.length ? `平生难忘奇遇与因果回响：${miracleAndPayoffFacts.join(' ')} ` : ''}${portrait.children}${portrait.health}`,
+      text: `${([state.post1949?.livelihoodLater, state.post1949?.correspondence, state.post1949?.care, state.post1949?.legacy].filter(Boolean).join('；') || '晚年放慢脚步，整理旧信与余生照料').replace(/[。；]$/, '')}。${seniorTail}${passionSentence}${arcSummarySentence}${miracleAndPayoffFacts.length ? `平生难忘奇遇与因果回响：${miracleAndPayoffFacts.join(' ')} ` : ''}${portrait.children}${portrait.health}`,
     },
     {
       key: 'death',

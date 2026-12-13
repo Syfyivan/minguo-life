@@ -8,7 +8,7 @@ import { getActiveMilestones, evaluateMilestones } from './milestones.js';
 import { attemptRemarriage } from './relationships.js';
 import { buildLifeChapters, buildLifePortrait, buildEndingFacts, buildEndingNarrative, buildAtlasRecord } from './ending.js';
 import { startProject, pauseOrAbandonProject, availableProjectTemplates } from './projects.js';
-import { beginWorkArrangement, submitCareerApplication, eligibleCareerTransitions, routeCareerProfileFor, routeLabelFor, effectiveWorkStatus } from './career.js';
+import { beginWorkArrangement, submitCareerApplication, eligibleCareerTransitions, routeCareerProfileFor, routeLabelFor, effectiveWorkStatus, retireFromWork } from './career.js';
 import { CURRENCY_REGIME_LABELS, SEASON_NAMES, computeSeasonalPrices, computeClassPosition, getExpenseBreakdown } from './economy.js';
 import { TOWN_DISTRICTS, PRE1949_RELOCATE_CITIES, computePropertyPrice, getTownProfile, executeFreeTownOp, performDistrictVisit, remainingSeasonSlots, seasonSlotCap } from './town.js';
 import { checkAndTriggerCrisis } from './crisis.js';
@@ -75,6 +75,7 @@ export function createEngine(C) {
     evaluateMilestones: (state) => evaluateMilestones(C, state),
 
     beginWorkArrangement: (state, mode, opts) => beginWorkArrangement(C, state, mode, opts),
+    retireFromWork: (state, reason) => retireFromWork(C, state, reason),
     submitCareerApplication: (state, transitionId) => submitCareerApplication(C, state, transitionId),
     eligibleCareerTransitions: (state) => eligibleCareerTransitions(C, state),
     routeCareerProfileFor: (state, routeKey) => routeCareerProfileFor(C, state, routeKey),

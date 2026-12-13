@@ -77,18 +77,20 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
     `;
   } else if (dist.id === 'workplace') {
     const workStatus = Game.effectiveWorkStatus(state);
-    const hasJob = Boolean(state.routeKey || state.lived?.career?.role);
+    const isRetired = Boolean(state.lived?.career?.retiredYear || state.post1949?.employment?.status === 'retired');
+    const hasJob = Boolean(state.routeKey || state.lived?.career?.role) && !isRetired;
     const statusMap = { full: '正常当值', 'reduced-hours': '半日轻班', 'on-leave': '告假休养中', 'awaiting-shift': '调班候复中', ended: '已离岗待新路' };
     detailControlsHtml = `
       <div class="town-counter">
         <div class="town-counter-head">
           <strong>自主岗位安排（不耗精神 · 随时向东家/管事提出）</strong>
-          <span>当前岗位：<b>${esc(state.lived?.career?.role || '尚无固定岗位')}</b>（${esc(statusMap[workStatus] || '—')}）</span>
+          <span>当前岗位：<b>${isRetired ? `已荣休（原：${esc(state.lived?.career?.role || '旧职')}）` : esc(state.lived?.career?.role || '尚无固定岗位')}</b>${!isRetired ? `（${esc(statusMap[workStatus] || '—')}）` : ''}</span>
         </div>
         <div class="town-btn-row">
           <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="work-arrangement" data-mode="on-leave" ${hasJob && state.age >= 15 && workStatus !== 'on-leave' && workStatus !== 'ended' ? '' : 'disabled'}>主动告假休养</button>
           <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="work-arrangement" data-mode="awaiting-shift" ${hasJob && state.age >= 15 && workStatus !== 'awaiting-shift' && workStatus !== 'ended' ? '' : 'disabled'}>申请调轻省短班</button>
           <button type="button" class="btn btn-sm btn-ghost" data-action="town-free-op" data-op-type="work-arrangement" data-mode="ended" ${hasJob && state.age >= 15 && workStatus !== 'ended' ? '' : 'disabled'}>主动结清工钱离岗</button>
+          ${hasJob && state.age >= 60 ? `<button type="button" class="btn btn-sm btn-pine" data-action="town-free-op" data-op-type="retire-work">办理正式荣休交接</button>` : ''}
         </div>
       </div>
     `;
@@ -208,9 +210,11 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
   };
   const visitNeedSpirit = { home: -1, workplace: 2, market: 1, bank: 1, teahouse: 1, clinic: 1, port: 2 }[dist.id] ?? 1;
   const ageLockedDistrict = state.age < 13 && ADULT_ONLY_DISTRICTS.has(dist.id);
+  const retiredWorkplace = dist.id === 'workplace' && Boolean(state.lived?.career?.retiredYear || state.post1949?.employment?.status === 'retired');
   const clinicShortCash = dist.id === 'clinic' && (h.cash || 0) < 1.2;
   const visitBlocked = dist.visited
     || ageLockedDistrict
+    || retiredWorkplace
     || clinicShortCash
     || (visitNeedSpirit < 0 && recoveryUsed)
     || (visitNeedSpirit > 0 && state.spirit < visitNeedSpirit);
@@ -222,11 +226,13 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
           ${visitBlocked ? 'disabled' : ''}>
           ${ageLockedDistrict
             ? '年满 13 岁起方可自行进出此坊'
-            : (dist.visited
+            : (retiredWorkplace
+              ? '已办妥荣休交接，不再下车间加班'
+              : (dist.visited
               ? `${periodWord}已实地走访过此处`
               : (clinicShortCash
                 ? '手头现钞不足 1.2（暂无法挂号抓药）'
-                : (visitNeedSpirit < 0 && recoveryUsed ? `${periodWord}已休整过一次` : esc(visitBtnLabels[dist.id] || '实地走动'))))}
+                : (visitNeedSpirit < 0 && recoveryUsed ? `${periodWord}已休整过一次` : esc(visitBtnLabels[dist.id] || '实地走动')))))}
         </button>
       </div>`
     : '';

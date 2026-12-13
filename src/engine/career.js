@@ -161,18 +161,39 @@ export function installRouteContacts(C, state, routeKey, customContacts) {
   });
 }
 
+export function ageAdjustedRoleTitle(rawRole, age) {
+  if (!rawRole) return rawRole;
+  const text = String(rawRole);
+  const a = Number(age ?? 25);
+  if (a < 18) {
+    if (/经理/.test(text)) return text.replace(/经理/g, '少东见习');
+    if (/副厂长|厂长/.test(text)) return text.replace(/副厂长|厂长/g, '厂务见习');
+    if (/大掌柜|掌柜/.test(text)) return text.replace(/大掌柜|掌柜/g, '少东学徒');
+    if (/主笔|主编/.test(text)) return text.replace(/主笔|主编/g, '报馆见习校对');
+    if (/主任|校长|行长/.test(text)) return text.replace(/主任|校长|行长/g, '见习助理');
+    if (/临床大夫|坐堂大夫|医师/.test(text)) return text.replace(/临床大夫|坐堂大夫|医师/g, '药房医徒');
+  } else if (a < 24) {
+    if (/经理/.test(text)) return text.replace(/经理/g, '副理兼协理');
+    if (/厂长/.test(text) && !/副厂长/.test(text)) return text.replace(/厂长/g, '厂务协理');
+    if (/大掌柜|掌柜/.test(text)) return text.replace(/大掌柜|掌柜/g, '二掌柜');
+    if (/主笔|主编/.test(text)) return text.replace(/主笔|主编/g, '助理编辑');
+  }
+  return text;
+}
+
 export function enterRouteCareer(C, state, routeKey, customProfile = null, customContacts = null, silent = false) {
   const profile = customProfile || routeCareerProfileFor(C, state, routeKey);
   if (!profile) return;
   const career = state.lived.career;
-  if (career.routeKey === routeKey && career.phase === 'route' && career.role === profile.role) return;
+  const adjustedRole = ageAdjustedRoleTitle(profile.role, state.age);
+  if (career.routeKey === routeKey && career.phase === 'route' && career.role === adjustedRole) return;
 
   if (career.role && !silent) {
     career.transitions.push({
       year: state.year,
       fromRole: career.role,
       fromWorkplace: career.workplace,
-      toRole: profile.role,
+      toRole: adjustedRole,
       toWorkplace: profile.workplace,
     });
   }
@@ -181,7 +202,8 @@ export function enterRouteCareer(C, state, routeKey, customProfile = null, custo
   career.active = true;
   career.retiredYear = null;
   career.kind = profile.kind || 'employment';
-  career.role = profile.role;
+  career.baseRole = profile.role;
+  career.role = adjustedRole;
   career.workplace = profile.workplace;
   career.employer = profile.employer;
   career.supervisor = profile.supervisor;
@@ -224,10 +246,69 @@ export function enterRouteCareer(C, state, routeKey, customProfile = null, custo
     addFact(state, {
       id: `career-start:${routeKey}:${state.year}`,
       kind: 'livelihood',
-      text: `${state.year} 年起在${profile.workplace}担任${profile.role}，负责${profile.duties}。`,
+      text: `${state.year} 年起在${profile.workplace}担任${adjustedRole}，负责${profile.duties}。`,
       source: 'career-state',
     });
-    addLog(state, `【新启营生】入职${profile.workplace}担任${profile.role}，同往来者有${[profile.supervisor, profile.colleague, profile.publicPerson].filter(Boolean).join('、')}。`, 'turn', 'livelihood');
+    addLog(state, `【新启营生】入职${profile.workplace}担任${adjustedRole}，同往来者有${[profile.supervisor, profile.colleague, profile.publicPerson].filter(Boolean).join('、')}。`, 'turn', 'livelihood');
+  }
+}
+
+// 正式荣休状态机（满 60 岁自主办理或满 65 岁自动交接，彻底消灭 70 岁仍显示“正常当值”的穿帮！）
+export function retireFromWork(C, state, reason = '年届花甲，体面办理晚年荣休交接') {
+  const career = state.lived?.career;
+  const emp = ensureEmployment(state);
+  if (!career) return { ok: false, message: '尚无在职履历。' };
+  if (career.retiredYear || emp.status === 'retired') {
+    return { ok: false, message: '早已办理荣休，无需重复交接。' };
+  }
+  const prevRole = career.role || emp.role || '旧职';
+  const prevPlace = career.workplace || emp.workplace || state.post1949?.place || state.identity.place;
+  career.retiredYear = state.year;
+  career.active = false;
+  career.nextStep = '卸下全班劳作，安享晚年、整理回忆录或照看孙辈。';
+  emp.status = 'retired';
+  const arr = ensureWorkArrangement(state);
+  arr.status = 'ended';
+  arr.confirmedStatus = 'ended';
+
+  const lastCareer = (state.careerHistory || [])[state.careerHistory.length - 1];
+  if (lastCareer && lastCareer.endedYear == null) {
+    lastCareer.endedYear = state.year;
+    lastCareer.status = 'retired';
+  }
+  const lastDom = (state.domainHistory || [])[state.domainHistory.length - 1];
+  if (lastDom && lastDom.endYear == null) {
+    lastDom.endYear = state.year;
+  }
+
+  addFact(state, {
+    id: `career-retired:${state.year}`,
+    kind: 'livelihood',
+    text: `${state.year} 年（${state.age} 岁）正式卸下${prevPlace}「${prevRole}」一职办理荣休（${reason}），按季领取晚年养老积蓄与退休贴补。`,
+    source: 'career-retire',
+    ending: true,
+  });
+  addLog(state, `【办妥荣休】${state.year} 年（${state.age} 岁）正式告别${prevPlace}「${prevRole}」岗位，卸下半生劳碌步入清闲晚景。`, 'good', 'livelihood');
+  state._turnHighlight = { type: 'retired', title: `告别「${prevRole}」正式荣休` };
+  return { ok: true, message: `已体面办妥荣休交接，从此告别「${prevRole}」全班辛劳，开启晚年清闲岁月。` };
+}
+
+export function syncCareerSeniorityAndRetirement(C, state) {
+  const career = state.lived?.career;
+  if (!career) return;
+  // 1. 青少年见习/副理头衔随年龄自然转正
+  if (career.active && !career.retiredYear && career.baseRole && state.year < 1950) {
+    const nextRole = ageAdjustedRoleTitle(career.baseRole, state.age);
+    if (nextRole && nextRole !== career.role) {
+      const oldRole = career.role;
+      career.role = nextRole;
+      addLog(state, `【履历进阶】年满 ${state.age} 岁，你由「${oldRole}」正式升任「${nextRole}」，在行内渐能独当一面。`, 'good', 'livelihood');
+    }
+  }
+  // 2. 年满 65 岁若仍在全职在岗，自动办理体面荣休交接
+  const emp = ensureEmployment(state);
+  if (state.age >= 65 && !career.retiredYear && emp.status !== 'retired' && (career.role || emp.role || state.routeKey)) {
+    retireFromWork(C, state, '年满六十五岁，顺理办理晚年荣休交接');
   }
 }
 

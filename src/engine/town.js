@@ -1,7 +1,7 @@
 // 城埠八坊自由沙盒引擎：不耗精神即时打理（粮金买卖/还债/急借/自主告假离岗/随时跨行申请）与纯精力实地走动（含任意健在联系人三态登门面谈）
 import { clamp, round1, addUnique, applyDelta, addChannels, addLog, addFact, syncMoneyFromLedger, isContactMet } from './utils.js';
 import { ensureEconomyLedger, computeSeasonalPrices, applyEconomyDelta, computeClassPosition, SEASON_NAMES, recordLedgerTransaction } from './economy.js';
-import { beginWorkArrangement, submitCareerApplication, eligibleCareerTransitions, effectiveWorkStatus } from './career.js';
+import { beginWorkArrangement, submitCareerApplication, eligibleCareerTransitions, effectiveWorkStatus, retireFromWork } from './career.js';
 import { startProject, pauseOrAbandonProject, advanceMatchingProjects } from './projects.js';
 import { computeSubjectResponse, attemptRemarriage } from './relationships.js';
 import { evaluateMilestones } from './milestones.js';
@@ -292,6 +292,12 @@ export function executeFreeTownOp(C, state, op = {}) {
     const factText = beginWorkArrangement(C, state, mode, { symptom: op.symptom || '个人与家计考量' });
     ts.currentDistrict = 'workplace';
     message = factText || '已向东家或管事正式递交岗位调整口信与账单。';
+  } else if (op.type === 'retire-work') {
+    if (state.age < 60) return { ok: false, message: '须年满 60 岁方可办理正式荣休交接。' };
+    const res = retireFromWork(C, state, '年满花甲，自主向处所办妥荣休交接');
+    if (!res.ok) return res;
+    ts.currentDistrict = 'workplace';
+    message = res.message;
   } else if (op.type === 'apply-transition') {
     const res = submitCareerApplication(C, state, op.transitionId);
     if (!res.ok) return { ok: false, message: res.reason || '当前不满足跨行申请条件。' };

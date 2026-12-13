@@ -2,7 +2,7 @@
 import { clone, clamp, has, addUnique, applyDelta, applySubjectEffects, applyContactEffects, addChannels, addFact, addLog } from './utils.js';
 import { settleSeasonalEconomy, settleAnnualEconomy, applyEconomyDelta, startDecisionEnterprise, SEASON_NAMES } from './economy.js';
 import { buildGenderContext, tickHealthAndBody, shouldDieThisYear } from './health-gender.js';
-import { setRoute, beginWorkArrangement, processWorkArrangement, processCareerApplications, submitCareerApplication, resolveEmployment, resolveLaterLifeEmployment, recordAnnualCareerWork, routeCareerProfileFor } from './career.js';
+import { setRoute, beginWorkArrangement, processWorkArrangement, processCareerApplications, submitCareerApplication, resolveEmployment, resolveLaterLifeEmployment, recordAnnualCareerWork, routeCareerProfileFor, syncCareerSeniorityAndRetirement, retireFromWork } from './career.js';
 import { tickParentsLifecycle, tickSpouseAndMarriage, tickChildrenLifecycle, tickAutonomousPeople, applyRelationshipEntry, applyRelationshipResolution, resolvePost1949Relationship, applyFamilyFuture } from './relationships.js';
 import { applyPublicEffect, tickPublicLifeDynamics, publicConditionResult } from './public-life.js';
 import { startProject } from './projects.js';
@@ -150,6 +150,7 @@ export function finishYear(C, state) {
   state.chapter = chapterOf(state);
   const recovery = wasSeasonal ? 5 : (C.yearlySpiritRecovery || 6);
   state.spirit = clamp(state.spirit + recovery, 0, state.spiritMax);
+  syncCareerSeniorityAndRetirement(C, state);
   resetTownSeasonCounters(state);
 
   // 跨入新一年（如 1949 春）时立即检查是否有春季/年度危机微距
@@ -522,6 +523,7 @@ export function fastForwardToNextEvent(C, state, strategy = 'steady', maxYears =
         'career-retained': `获正式留用转入「${state._turnHighlight.title}」`,
         'crisis-complete': `历过危机「${state._turnHighlight.title}」`,
         'story-arc-complete': `半生剧目「${state._turnHighlight.title}」落下帷幕`,
+        retired: `${state._turnHighlight.title}`,
         payoff: `旧日因果回响：「${state._turnHighlight.title}」`,
       };
       stopReason = map[state._turnHighlight.type] || '迎来重要人生转折';

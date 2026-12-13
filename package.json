@@ -7,7 +7,7 @@
     "start": "node scripts/serve-local.mjs",
     "build": "node scripts/build-web.mjs",
     "audit": "node scripts/audit-content-quality.mjs",
-    "test": "node --test tests/v3-*.test.mjs tests/v4-*.test.mjs",
+    "test": "node --test tests/v3-*.test.mjs tests/v4-*.test.mjs tests/v5-*.test.mjs",
     "regression": "node demo-regression.mjs",
     "balance": "node scripts/balance-sim.mjs",
     "verify": "npm run build && npm run audit && npm test && npm run regression && npm run balance"
