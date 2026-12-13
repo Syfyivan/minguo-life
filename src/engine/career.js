@@ -422,6 +422,13 @@ export function eligibleCareerTransitions(C, state) {
   const transitions = C.careerTransitions || [];
   const currentDomain = state.routeDomainKey;
   const activeApps = ensureCareerApplications(state);
+  // 同一时间最多保留 1 份在途转行申请，防止频繁跳槽失真
+  if (activeApps.some((a) => ['applied', 'receipted', 'trial'].includes(a.status))) return [];
+  // 在职步入新领域后需至少沉淀 3 年方可再次跨行申请（正式离岗/失业不受冷却约束）
+  const lastDom = (state.domainHistory || []).slice().reverse().find((d) => d.endYear == null);
+  const wStatus = effectiveWorkStatus(state);
+  if (lastDom && wStatus !== 'ended' && (state.year - lastDom.startYear) < 3) return [];
+
   return transitions.filter((tr) => {
     if (tr.targetDomainKey === currentDomain) return false;
     if (activeApps.some((a) => a.transitionId === tr.id && ['applied', 'receipted', 'trial', 'retained'].includes(a.status))) return false;

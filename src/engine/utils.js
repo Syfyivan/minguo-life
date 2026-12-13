@@ -114,8 +114,9 @@ export function syncMoneyFromLedger(state) {
   const ledger = state.economyLedger;
   if (!ledger || !ledger.holdings) return;
   const h = ledger.holdings;
-  const effectiveLiquidity = (h.cash || 0) + 0.7 * (h.grain || 0) + 0.9 * (h.goldOrFx || 0) - 0.45 * (h.debt || 0);
-  state.res.money = clamp(Math.round(effectiveLiquidity * 2.2), 0, 100);
+  const effectiveLiquidity = (h.cash || 0) + 0.8 * (h.grain || 0) + 2.2 * (h.goldOrFx || 0)
+    + 0.5 * (h.toolsAndStock || 0) + 0.6 * (h.property || 0) - 0.5 * (h.debt || 0);
+  state.res.money = clamp(Math.round(effectiveLiquidity * 2.0), 0, 100);
   const monthlyNeed = Math.max(0.25, (ledger.annualFixedExpense || 2.4) / 12);
   ledger.cashRunwayMonths = Math.max(0, Math.round(((h.cash || 0) + (h.grain || 0)) / monthlyNeed));
 }

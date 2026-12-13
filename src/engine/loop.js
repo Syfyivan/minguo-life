@@ -226,11 +226,21 @@ export function choose(C, state, optionId) {
     state.finalChoice = option.post1949Choice;
     state.post1949.choice = option.post1949Choice;
     state.post1949.region = C.post1949Paths?.[option.post1949Choice]?.name || option.post1949Choice;
-    state.post1949.place = C.post1949Paths?.[option.post1949Choice]?.place || state.identity.place;
+    if (option.post1949Choice === 'mainland') {
+      const cleanHome = String(state.identity.place || '家乡城关')
+        .replace(/上海租界/g, '上海市区')
+        .replace(/.*迁入([^）)]+)[）)]?/, '$1');
+      state.post1949.place = cleanHome;
+    } else {
+      state.post1949.place = C.post1949Paths?.[option.post1949Choice]?.place || state.identity.place;
+    }
     state.milestones.push({ year: state.year, id: 'milestone-1949', text: '民国阶段落幕，人生在新的天地里继续。' });
   }
   if (option.postProfile) {
-    Object.keys(option.postProfile).forEach((k) => { state.post1949[k] = option.postProfile[k]; });
+    Object.keys(option.postProfile).forEach((k) => {
+      if (k === 'place' && option.postProfile[k] === '中国大陆的现有落脚处') return;
+      state.post1949[k] = option.postProfile[k];
+    });
   }
   if (decision.id === 'post49-arrival') resolvePost1949Relationship(state, option);
   if (option.employmentEntry) resolveEmployment(C, state, `${decision.id}:${option.id}`, option.employmentEntry);

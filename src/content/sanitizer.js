@@ -137,6 +137,7 @@ const EXACT_PHRASE_REPLACEMENTS = [
   ['(虚构)', ''],
   ['虚构', '坊间'],
   ['本轮先抵达新加坡', '先在新加坡商埠落脚'],
+  ['本轮抵达新加坡', '新加坡'],
   ['当前抵达新加坡', '先在新加坡落脚'],
 ];
 
@@ -446,9 +447,30 @@ export function sanitizeContent(C) {
   // 清洗完再加固边界与元数据
   enforceTemporalBoundaries(C);
   patchFakeExits(C);
+  calibratePost1949Gates(C);
   tagSyntheticMetadata(C);
 
   C.version = '1.0.0';
   C.designVersion = 'design-v3.0.0';
   return C;
+}
+
+// 校准 1949 八大去向门槛：保证提前准备硬通货/人脉/消息的家庭可真实抵达港、台、澳、新加坡与海外
+function calibratePost1949Gates(C) {
+  const f1949 = (C.decisions || []).find((d) => d.id === 'final-1949');
+  if (!f1949 || !Array.isArray(f1949.options)) return;
+  const tuning = {
+    'move-hong-kong': { gate: { money: 12 }, requiredChannels: null },
+    'move-taiwan': { gate: { money: 12 }, requiredChannels: null },
+    'move-macau': { gate: { money: 14, network: 16 }, requiredChannels: null },
+    'move-southeast-asia': { gate: { money: 18, network: 20 }, requiredChannels: ['conversation', 'correspondence', 'newspaper'] },
+    'move-overseas': { gate: { money: 22, network: 24 }, requiredChannels: ['newspaper', 'correspondence', 'conversation'] },
+  };
+  f1949.options.forEach((opt) => {
+    const cfg = tuning[opt.id];
+    if (!cfg) return;
+    opt.gate = cfg.gate;
+    if (cfg.requiredChannels) opt.requiredChannels = cfg.requiredChannels;
+    else delete opt.requiredChannels;
+  });
 }

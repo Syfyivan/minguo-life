@@ -55,13 +55,18 @@ test('universal work arrangement supports on-leave, awaiting-shift, and real exi
 
 test('F15 ordinary D31 -> D28 Chongqing hospital records clerk transition works cleanly with zero disclaimer words', () => {
   const s = Game.createGame({ familyKey: 'southwestwarworkers', gender: '女', seed: 1528 });
+  s.year = 1944;
+  s.age = 14;
+  setRoute(C, s, 'southwest-clinic-records-clerk', 'test-setup');
+  // 检验 3 年在职沉淀冷却：刚入行当年不触发盲目跳槽
+  assert.equal(Game.eligibleCareerTransitions(s).length, 0, 'should enforce 3-year tenure cooldown after entering new domain');
+
   s.year = 1947;
   s.age = 17;
   s.attrs.knowledge = 35;
   s.attrs.craft = 35;
   s.attrs.network = 30;
   s.attrs.mind = 30;
-  setRoute(C, s, 'southwest-clinic-records-clerk', 'test-setup');
   assert.equal(s.routeDomainKey, 'D31');
 
   const eligible = Game.eligibleCareerTransitions(s);
@@ -97,13 +102,15 @@ test('F15 ordinary D31 -> D28 Chongqing hospital records clerk transition works 
 
 test('F03 ordinary D01 -> D06 water ledger clerk transition works via careerApplications', () => {
   const s = Game.createGame({ familyKey: 'jiangnansilkwater', gender: '男', seed: 306 });
+  s.year = 1927;
+  s.age = 17;
+  setRoute(C, s, 'jiangnan-tenant-water-farmer', 'test-setup');
   s.year = 1930;
   s.age = 20;
   s.attrs.knowledge = 30;
   s.attrs.craft = 30;
   s.attrs.network = 25;
   s.attrs.mind = 25;
-  setRoute(C, s, 'jiangnan-tenant-water-farmer', 'test-setup');
   assert.equal(s.routeDomainKey, 'D01');
 
   const tr = Game.eligibleCareerTransitions(s).find((t) => t.id === 'tr-f03-d06-water-ledger');

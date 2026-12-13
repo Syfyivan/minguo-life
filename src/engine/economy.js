@@ -183,9 +183,9 @@ function settleEnterprises(C, state, ledger) {
     const skillBonus = 0.82 + 0.36 * clamp(((state.attrs.craft || 30) + (state.attrs.knowledge || 30) + (state.attrs.network || 30)) / 300, 0, 1);
     const swing = 0.84 + random(state) * 0.34;
     const revenue = round1(baseRev * marketFactor * skillBonus * swing);
-    const payroll = round1(Math.max(0.6, (ent.employees || 1) * 0.85));
-    const overhead = round1(baseRev * 0.42 * (ledger.inflationIndex > 1.2 ? 1.15 : 1.0));
-    const debtCost = round1((ent.debt || 0) * 0.12);
+    const payroll = round1(Math.max(0.55, (ent.employees || 1) * 0.68));
+    const overhead = round1(baseRev * 0.40 * (ledger.inflationIndex > 1.2 ? 1.18 : 1.0));
+    const debtCost = round1((ent.debt || 0) * 0.11);
     const net = round1(revenue - payroll - overhead - debtCost);
 
     ent.cash = round1((ent.cash ?? baseRev * 0.8) + net);
@@ -271,6 +271,13 @@ export function settleAnnualEconomy(C, state) {
   } else {
     ledger.inflationIndex = 1.04;
     cashErosion = 0.02;
+    // 1950 币制换代：民国纸钞剧贬同步大幅核折陈年名义旧债（仅执行一次）
+    if (!ledger.post49DebtReset && state.year >= 1950 && h.debt >= 2) {
+      ledger.post49DebtReset = true;
+      const oldDebt = h.debt;
+      h.debt = round1(h.debt * 0.35);
+      addLog(state, `【旧账核折】币制改换与清账之后，民国年间留下的纸钞旧债由 ${oldDebt} 核折至 ${h.debt}。`, 'info', 'economy');
+    }
   }
 
   if (cashErosion > 0 && h.cash > 0) {
@@ -298,7 +305,7 @@ export function settleAnnualEconomy(C, state) {
     const youngChildren = (state.lived?.children || []).filter((c) => state.year - (c.born || state.year) < 16).length;
     const householdFactor = 1.0 + (parentsAlive > 0 ? 0.16 * parentsAlive : 0) + (spouseActive ? 0.15 : 0) + youngChildren * 0.22;
     const medicalCost = state.lived?.health?.current?.status === 'active' ? 1.4 : 0;
-    const debtInterest = h.debt > 0 ? Math.max(0.3, round1(h.debt * 0.10)) : 0;
+    const debtInterest = h.debt > 0 ? Math.min(3.0, Math.max(0.3, round1(h.debt * 0.08))) : 0;
     fixedExpense = round1(baseCost * householdFactor + medicalCost + debtInterest);
   }
 
@@ -325,7 +332,17 @@ export function settleAnnualEconomy(C, state) {
     if (deficit > 0) {
       h.debt = round1(h.debt + deficit);
       state.res.position = clamp(round1(state.res.position - 1.5), 0, 100);
-      if (h.debt >= 14) {
+      if (h.debt >= 24 && (h.property > 2 || h.toolsAndStock > 3)) {
+        // 现实典产/变现抵债，避免无限虚胖复利负债，同时真实体现家道中落
+        const sellProp = Math.min(h.property, 6);
+        const sellTools = sellProp < 4 ? Math.min(h.toolsAndStock, 4) : 0;
+        const offset = round1((sellProp + sellTools) * 1.15);
+        h.property = round1(h.property - sellProp);
+        h.toolsAndStock = round1(h.toolsAndStock - sellTools);
+        h.debt = Math.max(0, round1(h.debt - offset));
+        addLog(state, `【典产抵债】债主逼账难缓，只得变卖部分产业与存货折抵 ${offset} 单位旧债，家底随之瘦了一截。`, 'bad', 'economy');
+        addFact(state, { id: `debt-seizure:${state.year}`, kind: 'economy', text: `${state.year} 年因债务承压变卖部分田房存货抵债，家计格局明显收缩。`, source: 'economy-engine' });
+      } else if (h.debt >= 14) {
         state.res.health = clamp(round1(state.res.health - 2), 0, 100);
         addLog(state, `【家计吃紧】入不敷出，新添欠账后旧债已积至 ${h.debt}，日常口粮与体面同时受压。`, 'bad', 'economy');
       }

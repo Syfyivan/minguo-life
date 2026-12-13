@@ -94,7 +94,11 @@ export function buildLifeChapters(C, state) {
     {
       key: 'war',
       title: '三、战乱与通胀岁月',
-      text: state.facts.filter((f) => /193[7-9]|194[0-8]|空袭|战|金圆券/.test(f.text)).slice(0, 3).map((f) => f.text).join(' ') || '战乱与物价起落间，靠守住家计和熟人帮衬熬了过来。',
+      text: state.facts
+        .filter((f) => Number(f.year || 0) >= 1937 && Number(f.year || 0) <= 1949 && (f.kind === 'era' || f.kind === 'economy' || /抗战|战争|空袭|金圆券|通胀|撤|逃难|沦陷|日军/.test(f.text)))
+        .slice(0, 3)
+        .map((f) => f.text)
+        .join(' ') || '抗战与战后通胀起落间，靠守住家计和熟人帮衬熬了过来。',
     },
     {
       key: 'postwar',
@@ -111,7 +115,7 @@ export function buildLifeChapters(C, state) {
     {
       key: 'late-life',
       title: '六、中晚年、子辈与照料',
-      text: `${[state.post1949?.livelihoodLater, state.post1949?.correspondence, state.post1949?.care, state.post1949?.legacy].filter(Boolean).join('；') || '晚年放慢脚步，整理旧信与余生照料。'} ${portrait.children} ${portrait.health}`,
+      text: `${([state.post1949?.livelihoodLater, state.post1949?.correspondence, state.post1949?.care, state.post1949?.legacy].filter(Boolean).join('；') || '晚年放慢脚步，整理旧信与余生照料').replace(/[。；]$/, '')}。${portrait.children}${portrait.health}`,
     },
     {
       key: 'death',

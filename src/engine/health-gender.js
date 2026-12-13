@@ -242,27 +242,28 @@ export function tickHealthAndBody(C, state) {
 }
 
 export function computeNaturalDeathAge(seed) {
-  // 三次伪均匀平均近似正态分布，落在 62..92 岁（中位数约 75–77 岁），打破旧版清一色 76–93 岁
+  // 三次伪均匀平均近似正态分布，落在 58..94 岁（中位数约 76 岁），呈现写实衰老跨度
   const s = (seed >>> 0) || 1;
   const u1 = ((Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
   const u2 = ((Math.imul(s ^ 0x9e3779b9, 22695477) + 1) >>> 0) / 4294967296;
   const u3 = ((Math.imul(s ^ 0x85ebca6b, 1103515245) + 12345) >>> 0) / 4294967296;
   const approxNormal = (u1 + u2 + u3) / 3;
-  return clamp(Math.round(62 + approxNormal * 30), 62, 92);
+  return clamp(Math.round(58 + approxNormal * 36), 58, 94);
 }
 
 export function shouldDieThisYear(C, state) {
   if (state.age >= (C.maximumAge || 105)) return true;
   if (state.res.health <= 0) return true;
-  // 乱世/重病/严重赤贫下的真实提前死亡风险（年龄 ≥ 32）
-  if (state.age >= 32 && state.res.health <= 14) {
+  // 乱世/重病/严重赤贫下的真实提前死亡风险（年龄 ≥ 28 且健康跌入高危区）
+  if (state.age >= 28 && state.res.health <= 24) {
     const chronicPenalty = (state.bodyLife?.chronicConditions?.length || 0) * 0.08;
     const wartimeBoost = (state.year >= 1937 && state.year <= 1945 && ['D37', 'D38', 'D40'].includes(state.routeDomainKey)) ? 0.14 : 0;
     const debtBoost = (state.economyLedger?.holdings?.debt || 0) >= 16 ? 0.08 : 0;
-    if (random(state) < (0.18 + chronicPenalty + wartimeBoost + debtBoost)) return true;
+    const severityBase = state.res.health <= 14 ? 0.22 : 0.09;
+    if (random(state) < (severityBase + chronicPenalty + wartimeBoost + debtBoost)) return true;
   }
   const healthAdjustment = clamp(Math.round((Number(state.res.health || 50) - 52) / 14), -5, 5);
-  const chronicShift = -Math.min(4, (state.bodyLife?.chronicConditions?.length || 0) * 2);
-  const deathAge = clamp(Number(state.life.naturalDeathAge || 76) + healthAdjustment + chronicShift, 54, C.maximumAge || 105);
+  const chronicShift = -Math.min(5, (state.bodyLife?.chronicConditions?.length || 0) * 2);
+  const deathAge = clamp(Number(state.life.naturalDeathAge || 76) + healthAdjustment + chronicShift, 52, C.maximumAge || 105);
   return state.age >= deathAge;
 }

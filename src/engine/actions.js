@@ -354,15 +354,22 @@ export function selectTurnActions(C, state, options = {}) {
 
 export function recommendedActions(C, state, strategy = 'steady') {
   const candidates = selectTurnActions(C, state);
+  const retainedCount = (state.careerApplications || []).filter((a) => a.status === 'retained').length;
+  const completedProjCount = (state.projects || []).filter((p) => p.status === 'completed').length;
+  const isUnemployed = effectiveWorkStatus(state) === 'ended' || !state.lived?.career?.role;
   const scored = candidates.slice().sort((a, b) => {
     const s = (act) => {
       let v = 0;
       if (act.category === 'urgent') v += 50;
-      if (strategy === 'project' && (act.projectId || act.category === 'project')) v += 45;
+      if (strategy === 'project' && act.projectId) v += 45;
+      if (strategy === 'project' && act._handler === 'start-project') v += completedProjCount < 4 ? 38 : -35;
       if (strategy === 'care' && act.category === 'people') v += 40;
       if (strategy === 'recover' && (act.id === 'rest' || Number(act.delta?.health || 0) > 0)) v += 55;
       if (strategy === 'steady' && act.category === 'livelihood') v += 30;
-      if (act.transitionId && strategy === 'project') v += 20;
+      // 防止自动策略连年盲目跳槽：仅在失业待业或企划型且跨行次数 < 2 时自动申请转行
+      if (act.transitionId) {
+        v += isUnemployed ? 40 : (strategy === 'project' && retainedCount < 2 ? 12 : -45);
+      }
       if (act.id === 'rest') v += (state.res.health < 45 || state.spirit <= 4) ? 50 : -15;
       if (state.res.health < 45 && Number(act.delta?.health || 0) < 0) v -= 40;
       return v;
