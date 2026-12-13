@@ -14,6 +14,7 @@ import { chapterOf, computeTimeMode } from './state.js';
 import { resetTownSeasonCounters, getTownProfile } from './town.js';
 import { checkAndTriggerCrisis, resolveCrisisStep as resolveCrisisStepCore } from './crisis.js';
 import { checkAndTriggerEncounter, resolveEncounter as resolveEncounterCore } from './encounters.js';
+import { checkAndTriggerStoryArc, resolveStoryArcStep as resolveStoryArcStepCore } from './story-arcs.js';
 
 const MAJOR_TURNING_YEARS = new Set([1937, 1945, 1948, 1949]);
 
@@ -55,10 +56,25 @@ export function optionAvailability(C, state, option) {
 
 export function presentDecision(C, state, decision) {
   const promptByGender = decision.promptByGender?.[state.identity.gender];
+  let rawPrompt = String(promptByGender || decision.prompt || '');
+  // 动态按真实年龄生成 1949 与 1982 时代转折文案，彻底杜绝 19 岁被叫“三十九至四十一岁”、52 岁被叫“垂暮之年”的年龄穿帮！
+  if (decision.id === 'final-1949') {
+    const place = state.identity.place || '现居地';
+    if (state.age <= 24) {
+      rawPrompt = `1949 年山河骤变，码头与车站人声鼎沸。你才刚满 ${state.age} 岁，满腔少年心气与往后半个世纪的长路才刚刚在眼前展开——留守${place}迎接新天地、随人潮赴港台澳南洋闯荡，还是暂作观望，由你亲自迈出这一步。`;
+    } else if (state.age <= 35) {
+      rawPrompt = `1949 年风云激荡，旧日制度与许多往来一夜改换。正值 ${state.age} 岁盛年的你站在历史分水岭上：身后是刚攒下的微薄家底与牵挂，眼前是截然不同的八条后半生去路，家人与旧识也各自掂量着去留。`;
+    } else {
+      rawPrompt = `1949 年改写了整代人的山河与边界。今年你已 ${state.age} 岁，半生在${place}攒下的营生、家口与人情都摆在眼前——接下来几十年的后半生从何处落脚，全看你此刻落笔。`;
+    }
+  } else if (decision.id === 'post80s-reform-and-reunion') {
+    const stagePhrase = state.age >= 66 ? '步入古稀晚景，迎上这股阔别已久的和煦春风' : '人到知天命之年，眼见这股久违的改革春风吹遍南北';
+    rawPrompt = `步入八十年代，内地城乡市面重新活泛，港台与海外亲人也陆续踏上返乡探亲之路。${stagePhrase}，你最想亲自办成哪一桩心事？`;
+  }
   return {
     id: decision.id,
     title: decision.title,
-    prompt: resolveSceneText(C, state, { text: String(promptByGender || decision.prompt || '') }),
+    prompt: resolveSceneText(C, state, { text: rawPrompt }),
     year: state.year,
     urgency: decision.urgency || (decision.id === 'final-1949' || decision.year === 1937 || decision.year === 1949 ? 'critical' : 'normal'),
     options: (decision.options || []).map((opt) => {
@@ -174,10 +190,13 @@ function executeFullAnnualRollover(C, state, actionIds, quarterOnlyForWage) {
   const hadWorkThisYear = state.lived.career?.lastWork?.year === state.year;
   const workRecord = hadWorkThisYear ? state.lived.career.lastWork : recordAnnualCareerWork(C, state, 'routine');
 
-  // Step 9: 先检查本年危机时间缩放，再收集常规关键抉择；若均无，检查一次突发波澜/熟人叩门/罕见奇迹！
+  // Step 9: 先检查本年危机时间缩放，再收集常规关键抉择；若均无，优先推进连续羁绊剧目，否则检查突发波澜/叩门/奇迹！
   const crisisTriggered = checkAndTriggerCrisis(C, state, { resumeFinishYear: true });
   collectDecisions(C, state);
-  const encounterTriggered = (!crisisTriggered && !state.pendingDecision)
+  const arcTriggered = (!crisisTriggered && !state.pendingDecision)
+    ? checkAndTriggerStoryArc(C, state, { resumeFinishYear: true })
+    : null;
+  const encounterTriggered = (!crisisTriggered && !state.pendingDecision && !arcTriggered)
     ? checkAndTriggerEncounter(C, state, { resumeFinishYear: true })
     : null;
 
@@ -197,8 +216,8 @@ function executeFullAnnualRollover(C, state, actionIds, quarterOnlyForWage) {
   state.lived.lastYear = yearRecord;
   state.lived.yearHistory.push(yearRecord);
 
-  // Step 11: 若无危机微距、突发奇遇与待决抉择，则进入下一年或结算死亡
-  if (!crisisTriggered && !state.pendingDecision && !encounterTriggered) finishYear(C, state);
+  // Step 11: 若无危机微距、长线羁绊、突发奇遇与待决抉择，则进入下一年或结算死亡
+  if (!crisisTriggered && !state.pendingDecision && !arcTriggered && !encounterTriggered) finishYear(C, state);
   return state;
 }
 
@@ -208,11 +227,13 @@ function executeFullAnnualRollover(C, state, actionIds, quarterOnlyForWage) {
 export function advanceSeason(C, state, actionIds = []) {
   if (state.over) throw new Error('此生已经结束');
   if (state.activeCrisis) throw new Error('请先定夺当前号外危机微距再继续推进');
+  if (state.storyArcs?.active) throw new Error('请先定夺眼前这幕长线羁绊剧情再继续推进');
   if (state.activeEncounter) throw new Error('请先应对眼前的突发奇遇再继续推进');
   if (state.pendingDecision) throw new Error('请先作出当前关键抉择再推进');
 
   state.timeMode = computeTimeMode(state.age, state.pacePreference || 'adaptive');
   state.lastEncounterOutcome = null;
+  buildGenderContext(C, state);
 
   // 按年模式，或四季模式的冬季年末 -> 执行权威年终总账
   if (state.timeMode === 'annual' || (state.season || 0) >= 3) {
@@ -251,10 +272,13 @@ export function advanceSeason(C, state, actionIds = []) {
   };
   composeInnerThought(state, { highlight: state._turnHighlight });
 
-  // 先检查进入新季节是否触发危机时间缩放；若无危机，检查是否触发市井突发、熟人叩门或罕见写实奇迹！
+  // 先检查进入新季节是否触发危机时间缩放；若无，优先推进连续羁绊剧目，否则检查市井突发、熟人叩门或罕见写实奇迹！
   const crisisHit = checkAndTriggerCrisis(C, state, { resumeFinishYear: false });
   if (!crisisHit) {
-    checkAndTriggerEncounter(C, state, { resumeFinishYear: false });
+    const arcHit = checkAndTriggerStoryArc(C, state, { resumeFinishYear: false });
+    if (!arcHit) {
+      checkAndTriggerEncounter(C, state, { resumeFinishYear: false });
+    }
   }
   return state;
 }
@@ -263,6 +287,7 @@ export function advanceSeason(C, state, actionIds = []) {
 export function advanceYear(C, state, actionIds = []) {
   if (state.over) throw new Error('此生已经结束');
   if (state.activeCrisis) throw new Error('请先定夺当前号外危机微距再推进下一年');
+  if (state.storyArcs?.active) throw new Error('请先定夺眼前这幕长线羁绊剧情再推进下一年');
   if (state.activeEncounter) throw new Error('请先应对眼前的突发奇遇再推进下一年');
   if (state.pendingDecision) throw new Error('请先作出当前关键抉择再推进下一年');
 
@@ -274,7 +299,7 @@ export function advanceYear(C, state, actionIds = []) {
   const startYear = state.year;
   advanceSeason(C, state, actionIds);
   let guard = 0;
-  while (!state.over && !state.pendingDecision && !state.activeCrisis && !state.activeEncounter && state.year === startYear && guard < 4) {
+  while (!state.over && !state.pendingDecision && !state.activeCrisis && !state.storyArcs?.active && !state.activeEncounter && state.year === startYear && guard < 4) {
     const plan = recommendedActions(C, state, 'steady');
     advanceSeason(C, state, plan);
     guard += 1;
@@ -284,13 +309,19 @@ export function advanceYear(C, state, actionIds = []) {
 
 export function resolveCrisisStep(C, state, optionId) {
   return resolveCrisisStepCore(C, state, optionId, () => {
-    if (!state.pendingDecision && !state.activeEncounter && !state.over) finishYear(C, state);
+    if (!state.pendingDecision && !state.storyArcs?.active && !state.activeEncounter && !state.over) finishYear(C, state);
+  });
+}
+
+export function resolveStoryArcStep(C, state, optionId) {
+  return resolveStoryArcStepCore(C, state, optionId, () => {
+    if (!state.pendingDecision && !state.activeCrisis && !state.activeEncounter && !state.over) finishYear(C, state);
   });
 }
 
 export function resolveEncounter(C, state, optionId) {
   return resolveEncounterCore(C, state, optionId, () => {
-    if (!state.pendingDecision && !state.activeCrisis && !state.over) finishYear(C, state);
+    if (!state.pendingDecision && !state.activeCrisis && !state.storyArcs?.active && !state.over) finishYear(C, state);
   });
 }
 
@@ -376,13 +407,13 @@ export function choose(C, state, optionId) {
   addUnique(state.firedDecisions, decision.id);
 
   state.pendingDecision = state.pendingDecisionQueue.shift() || null;
-  if (!state.pendingDecision && !state.activeCrisis && !state.activeEncounter) finishYear(C, state);
+  if (!state.pendingDecision && !state.activeCrisis && !state.storyArcs?.active && !state.activeEncounter) finishYear(C, state);
   return state;
 }
 
-// 智能快进引擎（最多连跳 maxYears 年，兼容弹性四季，遇危机微距/突发奇遇/关键抉择/重病/亲人辞世/旧日回响立即停下！）
+// 智能快进引擎（最多连跳 maxYears 年，兼容弹性四季，遇危机微距/长线羁绊/突发奇遇/关键抉择/重病/亲人辞世/旧日回响立即停下！）
 export function fastForwardToNextEvent(C, state, strategy = 'steady', maxYears = 5) {
-  if (state.over || state.pendingDecision || state.activeCrisis || state.activeEncounter) {
+  if (state.over || state.pendingDecision || state.activeCrisis || state.storyArcs?.active || state.activeEncounter) {
     return { state, yearsSkipped: 0, seasonsSkipped: 0, summary: null };
   }
 
@@ -392,7 +423,7 @@ export function fastForwardToNextEvent(C, state, strategy = 'steady', maxYears =
   let stopReason = '已连续推进一段岁月，停下请你亲自把关';
   const maxSteps = maxYears * 4 + 2;
 
-  while (!state.over && !state.pendingDecision && !state.activeCrisis && !state.activeEncounter && (state.year - startYear) < maxYears && seasonsSkipped < maxSteps) {
+  while (!state.over && !state.pendingDecision && !state.activeCrisis && !state.storyArcs?.active && !state.activeEncounter && (state.year - startYear) < maxYears && seasonsSkipped < maxSteps) {
     const prevYear = state.year;
     const plan = recommendedActions(C, state, strategy);
     advanceSeason(C, state, plan);
@@ -407,6 +438,7 @@ export function fastForwardToNextEvent(C, state, strategy = 'steady', maxYears =
 
     if (state.over) { stopReason = '此生已至终点'; break; }
     if (state.activeCrisis) { stopReason = `触发号外危机「${state.activeCrisis.title}」`; break; }
+    if (state.storyArcs?.active) { stopReason = `长线羁绊展开：「${state.storyArcs.active.arcTitle} · ${state.storyArcs.active.actTitle}」`; break; }
     if (state.activeEncounter) { stopReason = `${state.activeEncounter.badge}：「${state.activeEncounter.title}」`; break; }
     if (state.pendingDecision) { stopReason = `触发关键抉择「${state.pendingDecision.title}」`; break; }
     if (state._turnHighlight) {
@@ -418,6 +450,7 @@ export function fastForwardToNextEvent(C, state, strategy = 'steady', maxYears =
         'career-trial': `收到「${state._turnHighlight.title}」试做通知`,
         'career-retained': `获正式留用转入「${state._turnHighlight.title}」`,
         'crisis-complete': `历过危机「${state._turnHighlight.title}」`,
+        'story-arc-complete': `半生剧目「${state._turnHighlight.title}」落下帷幕`,
         payoff: `旧日因果回响：「${state._turnHighlight.title}」`,
       };
       stopReason = map[state._turnHighlight.type] || '迎来重要人生转折';

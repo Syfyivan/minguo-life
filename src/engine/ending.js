@@ -92,10 +92,15 @@ export function buildLifeChapters(C, state) {
     .slice(0, 4)
     .map((f) => f.text);
   const miracleFacts = (state.facts || []).filter((f) => String(f.source || '').startsWith('mir-'));
+  const storyArcFacts = (state.facts || []).filter((f) => f.kind === 'story-arc');
   const payoffFacts = (state.facts || []).filter((f) => f.source === 'delayed-payoff');
-  const miracleAndPayoffFacts = [...miracleFacts, ...payoffFacts]
-    .slice(0, 3)
+  const miracleAndPayoffFacts = [...miracleFacts, ...storyArcFacts.slice(-2), ...payoffFacts]
+    .slice(0, 4)
     .map((f) => `${f.year} 年，${f.text}`);
+  const arcProgList = Object.values(state.storyArcs?.progress || {}).filter((p) => (p.recaps || []).length > 0);
+  const arcSummarySentence = arcProgList.length
+    ? `半生羁绊剧目：${arcProgList.map((p) => `《${p.title}》（${p.completed ? '四幕落幕' : `行至第 ${p.actIndex} 幕`}：${p.recaps[p.recaps.length - 1]}）`).join('；')}。`
+    : '';
   const postwarExtra = state.facts
     .filter((f) => f.source === 'postwar-settlement' || f.source === 'career-transition')
     .slice(0, 2)
@@ -132,8 +137,8 @@ export function buildLifeChapters(C, state) {
     },
     {
       key: 'late-life',
-      title: '六、中晚年、奇遇回响与照料',
-      text: `${([state.post1949?.livelihoodLater, state.post1949?.correspondence, state.post1949?.care, state.post1949?.legacy].filter(Boolean).join('；') || '晚年放慢脚步，整理旧信与余生照料').replace(/[。；]$/, '')}。${miracleAndPayoffFacts.length ? `平生难忘奇遇与因果回响：${miracleAndPayoffFacts.join(' ')} ` : ''}${portrait.children}${portrait.health}`,
+      title: '六、中晚年、半生羁绊与奇遇回响',
+      text: `${([state.post1949?.livelihoodLater, state.post1949?.correspondence, state.post1949?.care, state.post1949?.legacy].filter(Boolean).join('；') || '晚年放慢脚步，整理旧信与余生照料').replace(/[。；]$/, '')}。${arcSummarySentence}${miracleAndPayoffFacts.length ? `平生难忘奇遇与因果回响：${miracleAndPayoffFacts.join(' ')} ` : ''}${portrait.children}${portrait.health}`,
     },
     {
       key: 'death',
@@ -168,6 +173,10 @@ export function buildEndingFacts(C, state) {
   facts.push(`往来故交：${portrait.friends}`);
   facts.push(`身体与旧疾：${portrait.health}`);
   facts.push(`公共生活：${portrait.publicLife}`);
+  const arcProgList = Object.values(state.storyArcs?.progress || {}).filter((p) => (p.recaps || []).length > 0);
+  if (arcProgList.length) {
+    facts.push(`亲历长线羁绊剧目（${arcProgList.length} 部）：${arcProgList.map((p) => `《${p.title}》${p.completed ? '（完结）' : ''}·${p.recaps[p.recaps.length - 1]}`).join('；')}`);
+  }
   const notableMiracles = [
     ...(state.facts || []).filter((f) => String(f.source || '').startsWith('mir-')),
     ...(state.facts || []).filter((f) => f.source === 'delayed-payoff'),

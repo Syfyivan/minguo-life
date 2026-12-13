@@ -626,6 +626,36 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .encounter-badge.knock { background: var(--pine); }
 .encounter-badge.miracle { background: linear-gradient(135deg, #b8860b, #9d2f27); }
 .encounter-badge.payoff { background: #8c5a12; }
+.encounter-badge.arc { background: linear-gradient(135deg, #6d2e46, #9d2f27); }
+
+/* ======================== 长线羁绊四幕剧目卡 ======================== */
+.story-arc-card {
+  padding: 20px 22px; border-radius: 10px;
+  background: linear-gradient(180deg, #fffdf8 0%, #f9efe1 100%);
+  border: 2px solid #7d3648;
+  box-shadow: 0 4px 18px rgba(125, 54, 72, 0.14);
+}
+.arc-progress-row {
+  display: flex; align-items: center; gap: 10px; margin: 6px 0 10px;
+}
+.arc-progress-dots { display: inline-flex; gap: 6px; align-items: center; }
+.arc-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--rule); border: 1px solid rgba(125, 54, 72, 0.35);
+}
+.arc-dot.done { background: #7d3648; border-color: #7d3648; }
+.arc-dot.now { background: #c58f1a; border-color: #8c5a12; transform: scale(1.2); }
+.arc-progress-label { font-size: 12px; color: var(--muted); }
+.arc-recap-box {
+  margin: 0 0 12px; padding: 9px 12px; border-radius: 6px;
+  background: rgba(125, 54, 72, 0.06); border-left: 3px solid #7d3648;
+  font-size: 12.5px; color: var(--ink-soft); line-height: 1.6;
+}
+.encounter-choice-btn.arc:hover:not(:disabled) { border-color: #7d3648; background: #fff8f5; }
+.encounter-outcome-banner.arc {
+  background: linear-gradient(90deg, rgba(125, 54, 72, 0.12), rgba(251, 245, 232, 0.9));
+  border-color: #7d3648;
+}
 .encounter-title { margin: 2px 0 8px; font-size: 20px; color: var(--ink); }
 .encounter-card.miracle .encounter-title { color: var(--seal-dark); }
 .encounter-contact-pill {

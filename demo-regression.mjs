@@ -25,6 +25,8 @@ async function main() {
   let completed = 0;
   let totalEncounters = 0;
   let totalMiracles = 0;
+  let totalStoryArcActs = 0;
+  let totalStoryArcsCompleted = 0;
   const reachedDests = new Set();
   const visitedDomains = new Set();
 
@@ -38,11 +40,16 @@ async function main() {
 
       let turns = 0;
       while (!state.over && turns < 180) {
-        while (state.activeCrisis || state.activeEncounter || state.pendingDecision) {
+        while (state.activeCrisis || state.storyArcs?.active || state.activeEncounter || state.pendingDecision) {
           if (state.activeCrisis) {
             const eligible = state.activeCrisis.currentStep.options.filter((o) => o.enabled);
             assert.ok(eligible.length > 0, `Crisis ${state.activeCrisis.id} step had 0 eligible options`);
             Game.resolveCrisisStep(state, eligible[(fi + di + state.activeCrisis.stepIndex) % eligible.length].id);
+          } else if (state.storyArcs?.active) {
+            const eligible = state.storyArcs.active.options.filter((o) => o.enabled);
+            assert.ok(eligible.length > 0, `Story arc ${state.storyArcs.active.arcId} had 0 eligible options`);
+            Game.resolveStoryArcStep(state, eligible[(fi + di + state.storyArcs.active.actNumber) % eligible.length].id);
+            totalStoryArcActs += 1;
           } else if (state.activeEncounter) {
             const eligible = state.activeEncounter.options.filter((o) => o.enabled);
             assert.ok(eligible.length > 0, `Encounter ${state.activeEncounter.id} had 0 eligible options`);
@@ -68,6 +75,7 @@ async function main() {
       assert.ok(state.life.deathOccurredYear >= state.identity.born + 16);
       assert.ok((state.miraclesCount || 0) <= 3, `Miracle hard cap <= 3 violated (${state.miraclesCount})`);
       totalMiracles += state.miraclesCount || 0;
+      totalStoryArcsCompleted += (state.storyArcs?.completedIds || []).length;
       assert.equal(Game.buildLifeChapters(state).length, 7);
       assert.equal(Object.keys(Game.buildLifePortrait(state)).length, 8);
 
@@ -97,7 +105,7 @@ async function main() {
   });
 
   const elapsed = ((Date.now() - t0) / 1000).toFixed(2);
-  console.log(`[PASS] demo-regression.mjs (v2.1.0 / schema 8) 完成：144 固定种子（18 家庭 × 8 去向）弹性四季 + 危机微距 + 突发奇遇 100% 死亡终局，覆盖 ${reachedDests.size}/8 后半生去向，共触发 ${totalEncounters} 桩突发/叩门/奇迹（其中奇迹 ${totalMiracles} 次），校验 ${checkedVariants} 组路线性别变体，耗时 ${elapsed}s`);
+  console.log(`[PASS] demo-regression.mjs (v2.2.0 / schema 8) 完成：144 固定种子（18 家庭 × 8 去向）弹性四季 + 危机微距 + 连续羁绊 + 突发奇遇 100% 死亡终局，覆盖 ${reachedDests.size}/8 后半生去向，共经历 ${totalStoryArcActs} 幕羁绊剧目（完整落幕 ${totalStoryArcsCompleted} 部）与 ${totalEncounters} 桩突发/叩门/奇迹（其中奇迹 ${totalMiracles} 次），校验 ${checkedVariants} 组路线性别变体，耗时 ${elapsed}s`);
 }
 
 main().catch((err) => {

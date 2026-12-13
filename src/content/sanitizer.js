@@ -1,8 +1,19 @@
-// 内容去公文体清洗器、史实/虚构元数据隔离、1949 后时空防泄漏与旧三家人物补全
+// 内容去公文体清洗器、史实/虚构元数据隔离、1949 后时空防泄漏、文学化主线重塑与旧三家人物补全
 // 所有合规与虚构边界均下沉至元数据（isSynthetic: true）及独立声明抽屉，不再污染玩家叙事正文。
+import { applyStoryRewrites } from './story-rewrite-pack.js';
 
 const FORBIDDEN_DISCLAIMER_PATTERNS = [
   /[；;，,。]?\s*这里的个人组织均为合成虚构[；;，,]真实党派只出现在时代近况中[。.]?/g,
+  /[；;，,。]?\s*这里的个人组织均为坊间[；;，,]真实党派只出现在时代近况中[。.]?/g,
+  /[；;，,。]?\s*它不会生成任何真实党派身份[。.]?/g,
+  /[；;，,。]?\s*这不是失败结局[。.]?/g,
+  /[；;，,。]?\s*没有替你作道德结论[。.]?/g,
+  /[；;，,。]?\s*没有把[^。；;！!]{1,24}(?:改|补)?写成[^。；;！!]*[。；;]?/g,
+  /[；;，,。]?\s*不把[^。；;！!]{1,24}(?:改|补)?写成[^。；;！!]*[。；;]?/g,
+  /[；;，,。]?\s*[^。；;！!，,]{0,16}没有被写成[^。；;！!]*[。；;]?/g,
+  /[；;，,。]?\s*不补写[^。；;！!]*[。；;]?/g,
+  /[；;，,。]?\s*而不是一直停在原地等你调用[。.]?/g,
+  /[；;，,。]?\s*没有因此变成唯一版本[。.]?/g,
   /[；;，,。]?\s*不提供现实[^。；;！!]*[。；;]?/g,
   /[；;，,。]?\s*也不提供现实[^。；;！!]*[。；;]?/g,
   /[；;，,。]?\s*不提供(?:危险道路|隐蔽通信)[^。；;！!]*[。；;]?/g,
@@ -197,8 +208,28 @@ const EXACT_PHRASE_REPLACEMENTS = [
   ['并保留未知', '暂且存疑待查'],
   ['怎样保留未知', '该怎样谨慎留白'],
   ['保留未知', '暂存疑待查'],
-  ['代签决定', '越俎代庖作主'],
-  ['代签', '越俎代庖'],
+  ['代签决定', '替旁人拍板'],
+  ['代签', '替人拍板'],
+  ['越俎代庖', '替人包办'],
+  ['没有自动同意', '一时也未立刻点头'],
+  ['没有自动安全', '仍是吉凶难料'],
+  ['必须分开', '件件都得厘清'],
+  ['不能合并', '没法混作一谈'],
+  ['默认占用', '白白牵连'],
+  ['不是纯粹数值优化', '绝非动动笔杆那般轻巧'],
+  ['不只是属性', '早已刻进骨子里'],
+  ['不能只看“健康”数字', '再也不能只顾着硬扛'],
+  ['不等于加入政治组织', '同入党入社终究两码事'],
+  ['没有给出道德结论', '未曾妄加评断'],
+  ['道德结论', '空口评判'],
+  ['均为坊间', '皆属民间互助'],
+  ['真实党派', '朝野政党'],
+  ['不会生成', '并不附带'],
+  ['不会自动', '未必就会'],
+  ['不自动', '未必就'],
+  ['硬插进去', '强行卷入'],
+  ['没人永远等你调用', '世上没人会一直停在原地候着你'],
+  ['等你调用', '停在原地候着你'],
 ];
 
 export function sanitizePlayerText(input) {
@@ -276,7 +307,7 @@ function enrichOriginalThreeFamilies(C) {
     Object.assign(f01.contacts, {
       li_shoutian_peer: {
         id: 'li_shoutian_peer',
-        label: '李德旺（河埠挑夫叔伯）',
+        label: '李德旺',
         role: '清河埠运河挑货短工，农闲常带乡邻寻活',
         status: 'nearby',
         relation: 32,
@@ -287,7 +318,7 @@ function enrichOriginalThreeFamilies(C) {
       },
       zhao_youde: {
         id: 'zhao_youde',
-        label: '赵有德（田庄管租人）',
+        label: '赵有德',
         role: '清河埠田主账房管租兼粮牙',
         status: 'nearby',
         relation: 16,
@@ -298,8 +329,8 @@ function enrichOriginalThreeFamilies(C) {
       },
       sun_erma: {
         id: 'sun_erma',
-        label: '孙二妈（村口接生与缝补婆）',
-        role: '照料邻家产育并替城里纱厂介绍女工',
+        label: '孙二妈',
+        role: '村口接生婆，也替城里纱厂介绍女工',
         status: 'nearby',
         relation: 30,
         agency: 76,
@@ -315,7 +346,7 @@ function enrichOriginalThreeFamilies(C) {
     Object.assign(f04.contacts, {
       yan_boxiu: {
         id: 'yan_boxiu',
-        label: '严伯修（明德中学校长）',
+        label: '严伯修',
         role: '鹤川县明德中学老校长，地方学界清流',
         status: 'nearby',
         relation: 34,
@@ -326,7 +357,7 @@ function enrichOriginalThreeFamilies(C) {
       },
       gu_zhifang: {
         id: 'gu_zhifang',
-        label: '顾知芳（书局校对前辈）',
+        label: '顾知芳',
         role: '苏州与上海两地跑稿的古籍与新刊校对',
         status: 'nearby',
         relation: 28,
@@ -337,8 +368,8 @@ function enrichOriginalThreeFamilies(C) {
       },
       he_yuzhen: {
         id: 'he_yuzhen',
-        label: '何玉珍（启明女学同窗）',
-        role: '与沈家姐妹同班的新学女学生，后转学助产与护校',
+        label: '何玉珍',
+        role: '启明女学同窗，后转学助产与护校',
         status: 'nearby',
         relation: 36,
         agency: 80,
@@ -354,7 +385,7 @@ function enrichOriginalThreeFamilies(C) {
     Object.assign(f06.contacts, {
       cao_keqin: {
         id: 'cao_keqin',
-        label: '曹克勤（协成机器行工程员）',
+        label: '曹克勤',
         role: '沪上协成机器行主任工程员，熟稔纺机检修与制图',
         status: 'nearby',
         relation: 30,
@@ -365,8 +396,8 @@ function enrichOriginalThreeFamilies(C) {
       },
       lin_zhiping: {
         id: 'lin_zhiping',
-        label: '林治平（裕通钱庄襄理）',
-        role: '南市裕通钱庄拆借与票据经手人，与顾家往来二十年',
+        label: '林治平',
+        role: '南市裕通钱庄襄理，与顾家往来二十年',
         status: 'nearby',
         relation: 28,
         agency: 85,
@@ -376,7 +407,7 @@ function enrichOriginalThreeFamilies(C) {
       },
       zhou_meilan: {
         id: 'zhou_meilan',
-        label: '周美兰（布号老主顾与洋行买办亲眷）',
+        label: '周美兰',
         role: '租界百货与成衣订货经办人，常通沪港商情',
         status: 'nearby',
         relation: 26,
@@ -500,6 +531,9 @@ export function sanitizeContent(C) {
     organization: '社团消息',
   }, C.channelLabels || {});
 
+  // 文学化主线重塑 + 补入前十家庭原生大戏
+  applyStoryRewrites(C);
+
   // 对全部玩家可见内容域做去公文体与去设计文档腔清洗
   const targetFields = [
     'resources', 'families', 'routes', 'actions', 'decisions', 'events', 'ordinaryEvents',
@@ -508,7 +542,7 @@ export function sanitizeContent(C) {
     'routeContactProfiles', 'post1949People', 'healthProfiles', 'publicOrganizations',
     'publicRouteProfiles', 'publicStatusLabels', 'publicSecrecyLabels', 'familyKnowledgeLabels',
     'employmentStatusLabels', 'relationshipStatusLabels', 'careerTransitions', 'projectTemplates',
-    'extraContacts', 'townPack', 'crisisScenarios', 'encountersPack',
+    'extraContacts', 'townPack', 'crisisScenarios', 'encountersPack', 'storyArcsPack',
   ];
   targetFields.forEach((field) => {
     if (C[field]) deepSanitize(C[field], field);
@@ -522,8 +556,8 @@ export function sanitizeContent(C) {
   calibratePost1949Gates(C);
   tagSyntheticMetadata(C);
 
-  C.version = '2.0.0';
-  C.designVersion = 'design-v4.1.0';
+  C.version = '2.2.0';
+  C.designVersion = 'design-v4.3.0';
   return C;
 }
 

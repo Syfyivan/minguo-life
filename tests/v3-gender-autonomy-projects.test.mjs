@@ -52,10 +52,13 @@ test('multi-turn personal projects respect max-2 cap, advance across turns, and 
     const acts = Game.allAvailableActions(s);
     const adv = acts.find((a) => a.id === 'dyn-proj-adv:proj-night-accounting');
     Game.advanceSeason(s, adv ? [adv.id] : []);
-    while (s.activeCrisis || s.activeEncounter || s.pendingDecision) {
+    while (s.activeCrisis || s.storyArcs?.active || s.activeEncounter || s.pendingDecision) {
       if (s.activeCrisis) {
         const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
         Game.resolveCrisisStep(s, opt.id);
+      } else if (s.storyArcs?.active) {
+        const opt = s.storyArcs.active.options.find((o) => o.enabled);
+        Game.resolveStoryArcStep(s, opt.id);
       } else if (s.activeEncounter) {
         const opt = s.activeEncounter.options.find((o) => o.enabled);
         Game.resolveEncounter(s, opt.id);

@@ -3,7 +3,32 @@ import { clamp, round1, addUnique, applyDelta, addChannels, addLog, addFact, syn
 import { ensureEconomyLedger, computeSeasonalPrices, applyEconomyDelta, computeClassPosition, SEASON_NAMES } from './economy.js';
 import { beginWorkArrangement, submitCareerApplication, eligibleCareerTransitions, effectiveWorkStatus } from './career.js';
 import { startProject, pauseOrAbandonProject, advanceMatchingProjects } from './projects.js';
-import { computeSubjectResponse } from './relationships.js';
+import { computeSubjectResponse, attemptRemarriage } from './relationships.js';
+
+export const PRE1949_RELOCATE_CITIES = [
+  { key: 'shanghai', label: '上海商埠', place: '上海市区', note: '十里洋场与工厂行栈林立，营生门路最广' },
+  { key: 'tianjin', label: '天津商埠', place: '天津南市', note: '华北航运邮务重镇，商街手艺铺密集' },
+  { key: 'hankou', label: '汉口江汉', place: '汉口江汉商街', note: '九省通衢大码头，行栈货路四通八达' },
+  { key: 'guangdong', label: '广州商埠', place: '广州城埠', note: '岭南通商大口岸，毗邻港澳南洋信息灵通' },
+  { key: 'southwest', label: '西南重庆', place: '重庆江北城区', note: '战时迁建大后方，厂矿学校云集' },
+  { key: 'jiangnan', label: '江南苏州', place: '苏州水乡市镇', note: '丝绸书香鱼米之乡，生活舒缓底蕴深厚' },
+  { key: 'guanzhong', label: '西安古城', place: '西安城南老街', note: '西北交通枢纽，手艺修配与客店兴旺' },
+];
+
+export function computePropertyPrice(state) {
+  const infl = Number(state.economyLedger?.inflationIndex || 1);
+  const clampedInfl = Math.min(3.2, Math.max(0.9, infl));
+  const isMainlandRestricted = state.year >= 1950 && state.year <= 1987 && (!state.post1949Choice || state.post1949Choice === 'mainland');
+  const buy = round1(8.0 * clampedInfl);
+  const sell = round1(buy * 0.82); // 严格 82% 折价，彻底杜绝低买高卖刷现钞漏洞
+  return {
+    unitAmount: 2,
+    buy,
+    sell,
+    canBuy: !isMainlandRestricted,
+    restrictReason: isMainlandRestricted ? '1950–1987 年大陆实行公有与计划住房制度，暂不开放私人买卖田宅。' : '',
+  };
+}
 
 export const TOWN_DISTRICTS = [
   { id: 'home', icon: '⌂', defaultName: '家宅院落', role: '整顿家务、管理个人企划与照看亲人' },
@@ -24,6 +49,8 @@ export function ensureTownState(state) {
   if (!state.townState || typeof state.townState !== 'object') {
     state.townState = {
       currentDistrict: 'home',
+      customRegionKey: null,
+      lastRelocateYear: null,
       grainPrice: prices.grainBuy,
       grainSellPrice: prices.grainSell,
       goldPrice: prices.goldBuy,
@@ -35,6 +62,8 @@ export function ensureTownState(state) {
       lastTownNote: null,
     };
   }
+  if (state.townState.customRegionKey === undefined) state.townState.customRegionKey = null;
+  if (state.townState.lastRelocateYear === undefined) state.townState.lastRelocateYear = null;
   state.townState.grainPrice = prices.grainBuy;
   state.townState.grainSellPrice = prices.grainSell;
   state.townState.goldPrice = prices.goldBuy;
@@ -63,6 +92,7 @@ export function resolveTownRegionKey(state) {
   if (state.year >= 1950 && state.post1949Choice) {
     if (state.post1949Choice !== 'mainland') return `post49:${state.post1949Choice}`;
   }
+  if (state.townState?.customRegionKey) return state.townState.customRegionKey;
   const map = {
     subeipoor: 'subei',
     subeiartisans: 'subei',
@@ -139,6 +169,7 @@ export function remainingSeasonSlots(C, state) {
 export function executeFreeTownOp(C, state, op = {}) {
   if (state.over) return { ok: false, message: '此生已经落幕，不能再行买卖或变动。' };
   if (state.activeCrisis) return { ok: false, message: '眼下正处危机紧要关头，请先定夺号外危局。' };
+  if (state.storyArcs?.active) return { ok: false, message: '眼前正有一幕重要羁绊剧情待你定夺。' };
   if (state.activeEncounter) return { ok: false, message: '眼下正遇突发奇遇，请先定夺眼前这一幕。' };
   if (state.pendingDecision) return { ok: false, message: '请先定夺眼前这桩关键抉择。' };
   if (state.age < 13 && !['start-project', 'abandon-project'].includes(op.type)) {
@@ -150,7 +181,7 @@ export function executeFreeTownOp(C, state, op = {}) {
   const h = ledger.holdings;
   const prices = computeSeasonalPrices(state);
 
-  const isFinancialTrade = ['buy-grain', 'sell-grain', 'buy-gold', 'sell-gold', 'repay-debt', 'borrow-emergency'].includes(op.type);
+  const isFinancialTrade = ['buy-grain', 'sell-grain', 'buy-gold', 'sell-gold', 'buy-property', 'sell-property', 'repay-debt', 'borrow-emergency'].includes(op.type);
   if (isFinancialTrade && ts.freeOpsThisSeason >= MAX_FREE_OPS_PER_SEASON) {
     return { ok: false, message: '本季已多次进出粮行钱庄，余下账目留待下季再行打理。' };
   }
@@ -190,6 +221,25 @@ export function executeFreeTownOp(C, state, op = {}) {
     ts.freeOpsThisSeason += 1;
     ts.currentDistrict = 'bank';
     message = `在钱庄按时价（${prices.goldSell}/份）兑出 ${amt} 份硬通货，换回现钞 ${gain} 周转。`;
+  } else if (op.type === 'buy-property') {
+    const pp = computePropertyPrice(state);
+    if (!pp.canBuy) return { ok: false, message: pp.restrictReason };
+    if ((h.cash || 0) < pp.buy) return { ok: false, message: `置办田产房产需现钞 ${pp.buy}（当前仅 ${h.cash || 0}）。` };
+    h.cash = round1(h.cash - pp.buy);
+    h.property = round1((h.property || 0) + pp.unitAmount);
+    state.res.position = clamp(round1((state.res.position || 20) + 2), 0, 100);
+    ts.freeOpsThisSeason += 1;
+    ts.currentDistrict = 'bank';
+    message = `经房牙立契，花现钞 ${pp.buy} 购置 ${pp.unitAmount} 份实在田宅物业（年终可收租息），家底愈发殷实。`;
+    addFact(state, { id: `buy-prop:${state.year}:${h.property}`, kind: 'economy', text: `${state.year} 年攒资经房牙购置实在田产房产。`, source: 'town-property' });
+  } else if (op.type === 'sell-property') {
+    const pp = computePropertyPrice(state);
+    if ((h.property || 0) < pp.unitAmount) return { ok: false, message: `名下可出手的田产房产不足 ${pp.unitAmount} 份（当前 ${h.property || 0}）。` };
+    h.property = round1(h.property - pp.unitAmount);
+    h.cash = round1((h.cash || 0) + pp.sell);
+    ts.freeOpsThisSeason += 1;
+    ts.currentDistrict = 'bank';
+    message = `在房牙折价出脱 ${pp.unitAmount} 份田产房产，回笼现钞 ${pp.sell} 应急周转。`;
   } else if (op.type === 'repay-debt') {
     if ((h.debt || 0) <= 0) return { ok: false, message: '当下并无在身欠债。' };
     const payAmt = Math.min(h.debt, Math.max(0.5, Number(op.amount || 3)));
@@ -261,6 +311,7 @@ export function executeFreeTownOp(C, state, op = {}) {
 export function performDistrictVisit(C, state, districtId, opts = {}) {
   if (state.over) return { ok: false, message: '此生已经落幕。' };
   if (state.activeCrisis) return { ok: false, message: '眼下正处危机紧要关头，请先定夺号外危局。' };
+  if (state.storyArcs?.active) return { ok: false, message: '眼前正有一幕重要羁绊剧情待你定夺。' };
   if (state.activeEncounter) return { ok: false, message: '眼下正遇突发奇遇，请先定夺眼前这一幕。' };
   if (state.pendingDecision) return { ok: false, message: '请先定夺眼前这桩关键抉择。' };
   if (state.age < 6) {
@@ -404,15 +455,64 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
       } else {
         outcomeText = `${contact.label}合手婉拒了引荐之请，言明「${contact.boundary || '宁缺毋滥，不替未摸清底细的差事写保单'}」。`;
       }
+    } else if (intent === 'remarry') {
+      const rm = attemptRemarriage(C, state, contact);
+      if (!rm.ok) return rm;
+      label = `托${contact.label}说媒议亲`;
+      outcomeText = rm.message;
     }
     contact.lastWords = outcomeText.slice(0, 48);
   } else if (districtId === 'port') {
-    applyDelta(C, state, { network: 1, position: 1 });
-    addChannels(state, ['correspondence']);
-    const projOuts = advanceMatchingProjects(C, state, { projectKind: 'migration' });
-    const kinOuts = advanceMatchingProjects(C, state, { projectKind: 'search-kin' });
-    const extra = [...projOuts, ...kinOuts].join(' ');
-    outcomeText = `赴${distMeta.name}打听近日水陆船期车票、顺道托邮路寄出家书，把往来通途的价码与路条规矩摸了个明白。${extra ? ' ' + extra : ''}`;
+    if (opts.relocateCityKey) {
+      if (state.age < 16) return { ok: false, message: '年满 16 岁起方可独自买票跨埠迁徙。' };
+      if (state.year >= 1949) return { ok: false, message: '1949 年后跨区落脚由大时代去向统筹安排，此处不再办理民初自由跨埠搬迁。' };
+      if (ts.lastRelocateYear != null && (state.year - ts.lastRelocateYear) < 3) {
+        return { ok: false, message: `刚迁居不久（须间隔 3 年方可再次举家跨埠，最早 ${ts.lastRelocateYear + 3} 年）。` };
+      }
+      const target = PRE1949_RELOCATE_CITIES.find((c) => c.key === opts.relocateCityKey);
+      if (!target) return { ok: false, message: '未找到目标商埠。' };
+      if (resolveTownRegionKey(state) === target.key) {
+        return { ok: false, message: `眼下你本就在${target.label}一带，无需另购远行车船票。` };
+      }
+      const ledger = ensureEconomyLedger(state);
+      const isWartime = state.year >= 1937 && state.year <= 1945;
+      const fareCash = isWartime ? 6.5 : 4.5;
+      const fareGold = 2.0;
+      let paidDesc = '';
+      if ((ledger.holdings.cash || 0) >= fareCash) {
+        ledger.holdings.cash = round1(ledger.holdings.cash - fareCash);
+        paidDesc = `现钞 ${fareCash}`;
+      } else if ((ledger.holdings.goldOrFx || 0) >= fareGold) {
+        ledger.holdings.goldOrFx = round1(ledger.holdings.goldOrFx - fareGold);
+        paidDesc = `金银外币 ${fareGold}`;
+      } else {
+        return { ok: false, message: `跨埠车船盘缠不足（需现钞 ${fareCash} 或金银外币 ${fareGold}）。` };
+      }
+      const oldPlace = state.identity.place;
+      ts.customRegionKey = target.key;
+      ts.lastRelocateYear = state.year;
+      state.identity.place = target.place;
+      if (!Array.isArray(state.migrationHistory)) state.migrationHistory = [];
+      state.migrationHistory.push({ year: state.year, from: oldPlace, to: target.place, regionKey: target.key });
+      applyDelta(C, state, { network: 2, mind: 2 });
+      addChannels(state, ['correspondence', 'newspaper']);
+      label = `乘船车迁往${target.label}`;
+      outcomeText = `花了 ${paidDesc} 买妥车船票，收拾箱笼挥别${oldPlace}，几日颠簸后终于在${target.place}重新租屋落脚！城埠八坊风貌与市井门路随之焕然一新。`;
+      addFact(state, {
+        id: `relocate:${state.year}:${target.key}`,
+        kind: 'life',
+        text: `${state.year} 年自筹盘缠由${oldPlace}主动迁往${target.place}谋生闯荡。`,
+        source: 'town-relocate',
+        ending: true,
+      });
+    } else {
+      applyDelta(C, state, { network: 1, position: 1 });
+      addChannels(state, ['correspondence']);
+      const projOuts = advanceMatchingProjects(C, state, { projectKind: 'migration' });
+      const kinOuts = advanceMatchingProjects(C, state, { projectKind: 'search-kin' });
+      const extra = [...projOuts, ...kinOuts].join(' ');
+      outcomeText = `赴${distMeta.name}打听近日水陆船期车票、顺道托邮路寄出家书，把往来通途的价码与路条规矩摸了个明白。${extra ? ' ' + extra : ''}`;
+    }
   } else {
     return { ok: false, message: `未知的城埠坊区：${districtId}` };
   }

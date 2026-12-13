@@ -6,6 +6,8 @@ import { createEngine } from '../src/engine/index.js';
 import { setRoute } from '../src/engine/career.js';
 import { startDecisionEnterprise } from '../src/engine/economy.js';
 import { renderLeftLedger, renderCenterStage } from '../src/ui/views/stage.js';
+import { renderRightDrawer } from '../src/ui/views/drawers.js';
+import { tickSpouseAndMarriage, tickChildrenLifecycle, applyRelationshipResolution } from '../src/engine/relationships.js';
 
 let C;
 let Game;
@@ -36,10 +38,13 @@ test('adaptive seasonal clock runs annual for 0-12, 4 seasons for 13-64, annual 
 
   const y15 = s.year;
   const drainSmall = (st) => {
-    while (st.activeCrisis || st.activeEncounter || st.pendingDecision) {
+    while (st.activeCrisis || st.storyArcs?.active || st.activeEncounter || st.pendingDecision) {
       if (st.activeCrisis) {
         const opt = st.activeCrisis.currentStep.options.find((o) => o.enabled);
         Game.resolveCrisisStep(st, opt.id);
+      } else if (st.storyArcs?.active) {
+        const opt = st.storyArcs.active.options.find((o) => o.enabled);
+        Game.resolveStoryArcStep(st, opt.id);
       } else if (st.activeEncounter) {
         const opt = st.activeEncounter.options.find((o) => o.enabled);
         Game.resolveEncounter(st, opt.id);
@@ -308,9 +313,14 @@ test('repeatable actions support multi-click (x2/x3) with diminishing returns, m
   const ss = Game.createGame({ familyKey: 'shanghaigongshang', gender: '女', seed: 4404 });
   ss.year = 1928; ss.age = 20; ss.timeMode = 'seasonal'; ss.season = 0;
   const clearEnc = (st) => {
-    while (st.activeEncounter) {
-      const opt = st.activeEncounter.options.find((o) => o.enabled);
-      Game.resolveEncounter(st, opt.id);
+    while (st.activeEncounter || st.storyArcs?.active) {
+      if (st.storyArcs?.active) {
+        const opt = st.storyArcs.active.options.find((o) => o.enabled);
+        Game.resolveStoryArcStep(st, opt.id);
+      } else {
+        const opt = st.activeEncounter.options.find((o) => o.enabled);
+        Game.resolveEncounter(st, opt.id);
+      }
     }
   };
   Game.advanceSeason(ss, []);
@@ -419,8 +429,9 @@ test('fastForward pauses immediately when a sudden encounter or miracle triggers
       assert.match(res.summary?.stopReason || s.activeEncounter.badge, /突发|叩门|奇遇/);
       break;
     }
-    while (s.activeCrisis || s.pendingDecision) {
+    while (s.activeCrisis || s.storyArcs?.active || s.pendingDecision) {
       if (s.activeCrisis) Game.resolveCrisisStep(s, s.activeCrisis.currentStep.options.find((o) => o.enabled).id);
+      else if (s.storyArcs?.active) Game.resolveStoryArcStep(s, s.storyArcs.active.options.find((o) => o.enabled).id);
       else Game.choose(s, s.pendingDecision.options.find((o) => o.enabled && !o.hidden).id);
     }
   }
@@ -466,4 +477,126 @@ test('UI has zero stale slot wording, respects annual-vs-seasonal labels, disabl
   assert.match(chText, /孤本|金戒|完璧归赵/);
   const endFacts = Game.buildEndingFacts(s25).join('\n');
   assert.match(endFacts, /平生奇遇与跨年回响/);
+});
+
+test('v2.2.0 4-act Story Arcs remember prior choices across decades, render stage/drawer cards, and weave into ending chapters', () => {
+  const s = Game.createGame({ familyKey: 'shanghaigongshang', gender: '男', seed: 4801 });
+  s.year = 1926; s.age = 18; s.economyLedger.holdings.cash = 12;
+
+  // Act 1 -> bail out friend
+  const a1 = Game.checkAndTriggerStoryArc(s, { forceArcId: 'arc-childhood-oath' });
+  assert.equal(a1.actNumber, 1);
+  assert.equal(a1.totalActs, 4);
+  const stageHtml = renderCenterStage({ Game, state: s, plan: [], ffStrategy: 'steady', freshTurn: true });
+  assert.match(stageHtml, /id="storyArcFocus"/);
+  assert.match(stageHtml, /旧巷故人 · 半生分途/);
+  assert.match(stageHtml, /data-action="story-arc-choose"/);
+  Game.resolveStoryArcStep(s, 'bail-out');
+  assert.equal(s.storyArcs.progress['arc-childhood-oath'].flags.bond, 'deep');
+
+  // Act 2 remembers Act 1 & displays recap
+  s.year = 1933; s.age = 25;
+  const a2 = Game.checkAndTriggerStoryArc(s, { forceArcId: 'arc-childhood-oath' });
+  assert.equal(a2.actNumber, 2);
+  assert.match(a2.prompt, /赎债/);
+  assert.ok(a2.recaps.length === 1);
+  Game.resolveStoryArcStep(s, 'partner-risk');
+
+  // Act 3 remembers Act 2
+  s.year = 1941; s.age = 33;
+  const a3 = Game.checkAndTriggerStoryArc(s, { forceArcId: 'arc-childhood-oath' });
+  assert.equal(a3.actNumber, 3);
+  assert.match(a3.prompt, /搭伙/);
+  Game.resolveStoryArcStep(s, 'shelter-and-vow');
+
+  // Act 4 final reunion & biography weaving
+  s.year = 1966; s.age = 58;
+  const a4 = Game.checkAndTriggerStoryArc(s, { forceArcId: 'arc-childhood-oath' });
+  assert.equal(a4.actNumber, 4);
+  assert.match(a4.prompt, /河桥/);
+  const r4 = Game.resolveStoryArcStep(s, 'warm-closure');
+  assert.equal(r4.completed, true);
+  assert.ok(s.storyArcs.completedIds.includes('arc-childhood-oath'));
+
+  const drawerHtml = renderRightDrawer({ Game, C, state: s, activeTab: 'people', logPage: 0 });
+  assert.match(drawerHtml, /半生剧目 · 长线羁绊/);
+  assert.match(drawerHtml, /已落幕/);
+
+  const chapters = Game.buildLifeChapters(s).map((c) => c.text).join('\n');
+  assert.match(chapters, /旧巷故人 · 半生分途/);
+
+  // Post-1949 arc customizes across mainland / hktwmo / overseas
+  const sHk = Game.createGame({ familyKey: 'guangdongcoastal', gender: '女', seed: 4802 });
+  sHk.year = 1955; sHk.age = 45; sHk.post1949Choice = 'hong-kong'; sHk.post1949.place = '香港九龙';
+  const hkAct1 = Game.checkAndTriggerStoryArc(sHk, { forceArcId: 'arc-new-era-horizon' });
+  assert.match(hkAct1.actTitle, /木屋铁皮雨/);
+});
+
+test('v2.2.0 fixes divorce->widowed bug, supports remarriage & filial child support, town property buy/sell, pre-1949 relocation, and age-aware 1949 prompt', () => {
+  // 1. Divorced ex-spouse death must NOT flip status to widowed
+  const sDiv = Game.createGame({ familyKey: 'jiangnanshen', gender: '女', seed: 4901 });
+  sDiv.year = 1930; sDiv.age = 22;
+  sDiv.lived.relationship.status = 'married';
+  sDiv.lived.relationship.spouse = { name: '顾君白', born: 1906, occupation: '教员', status: 'alive', targetDeathYear: 1960 };
+  applyRelationshipResolution(sDiv, 'divorce');
+  assert.equal(sDiv.lived.relationship.status, 'divorced');
+  sDiv.year = 1960; sDiv.age = 52;
+  tickSpouseAndMarriage(C, sDiv);
+  assert.equal(sDiv.lived.relationship.spouse.status, 'dead');
+  assert.equal(sDiv.lived.relationship.status, 'divorced', 'divorced player must not become widowed when ex-spouse dies');
+
+  // 2. Remarriage & adult child filial support
+  sDiv.res.relation = 78;
+  const rm = Game.attemptRemarriage(sDiv, { label: '严伯修', relation: 60 });
+  assert.equal(rm.ok, true);
+  assert.equal(rm.matched, true);
+  assert.ok(['married', 'partnered-separate-homes'].includes(sDiv.lived.relationship.status));
+
+  sDiv.year = 1972; sDiv.age = 64; sDiv.res.health = 45;
+  sDiv.lived.children = [{ name: '沈知遥', born: 1934, kind: '子女', status: '成年自立', adultPath: '中学教员' }];
+  const hpBefore = sDiv.res.health;
+  const childNote = tickChildrenLifecycle(sDiv);
+  assert.ok(childNote && childNote.includes('沈知遥'));
+  assert.ok(sDiv.res.health > hpBefore, 'adult child must care for ailing senior parent');
+
+  // 3. Property buy/sell spread anti-exploit + 1950-1987 mainland restriction
+  const sProp = Game.createGame({ familyKey: 'shanghaigongshang', gender: '男', seed: 4902 });
+  sProp.year = 1932; sProp.age = 24; sProp.economyLedger.holdings.cash = 30;
+  const cash0 = sProp.economyLedger.holdings.cash;
+  const prop0 = sProp.economyLedger.holdings.property;
+  assert.equal(Game.executeFreeTownOp(sProp, { type: 'buy-property' }).ok, true);
+  assert.equal(sProp.economyLedger.holdings.property, prop0 + 2);
+  assert.equal(Game.executeFreeTownOp(sProp, { type: 'sell-property' }).ok, true);
+  assert.equal(sProp.economyLedger.holdings.property, prop0);
+  assert.ok(sProp.economyLedger.holdings.cash < cash0, 'buy+sell property must never mint free cash');
+
+  sProp.year = 1958; sProp.post1949Choice = 'mainland';
+  const blockedProp = Game.executeFreeTownOp(sProp, { type: 'buy-property' });
+  assert.equal(blockedProp.ok, false, '1950-1987 mainland must restrict private property buying');
+
+  // 4. Pre-1949 voluntary city relocation switches place & town region & enforces 3-year cooldown
+  const sMove = Game.createGame({ familyKey: 'subeipoor', gender: '男', seed: 4903 });
+  sMove.year = 1930; sMove.age = 20; sMove.spirit = 10; sMove.economyLedger.holdings.cash = 10;
+  const mv = Game.performDistrictVisit(sMove, 'port', { relocateCityKey: 'shanghai' });
+  assert.equal(mv.ok, true);
+  assert.equal(sMove.identity.place, '上海市区');
+  assert.equal(Game.getTownProfile(sMove).regionKey, 'shanghai');
+  sMove.townState.visitedThisSeason = [];
+  const mvTooSoon = Game.performDistrictVisit(sMove, 'port', { relocateCityKey: 'tianjin' });
+  assert.equal(mvTooSoon.ok, false, 'relocation must respect 3-year cooldown');
+
+  // 5. F15 born 1930 reaches 1949 at age 19 -> final-1949 prompt reflects age 19, NOT "39-41"!
+  const s15 = Game.createGame({ familyKey: 'southwestwarworkers', gender: '女', seed: 4904 });
+  s15.year = 1949; s15.age = 19; s15.completedCrises.push('crisis-zoom-1949-eve');
+  let g15 = 0;
+  while (s15.pendingDecision?.id !== 'final-1949' && s15.year === 1949 && g15 < 8) {
+    if (s15.pendingDecision) Game.choose(s15, s15.pendingDecision.options.find((o) => o.enabled && !o.hidden).id);
+    else if (s15.storyArcs?.active) Game.resolveStoryArcStep(s15, s15.storyArcs.active.options.find((o) => o.enabled).id);
+    else if (s15.activeEncounter) Game.resolveEncounter(s15, s15.activeEncounter.options.find((o) => o.enabled).id);
+    else Game.advanceYear(s15, []);
+    g15 += 1;
+  }
+  assert.equal(s15.pendingDecision?.id, 'final-1949');
+  assert.match(s15.pendingDecision.prompt, /19 岁/);
+  assert.doesNotMatch(s15.pendingDecision.prompt, /三十九至四十一岁/);
 });

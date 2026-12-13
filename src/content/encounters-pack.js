@@ -113,6 +113,7 @@ export const ENCOUNTERS_PACK = [
     tier: 'twist',
     minAge: 16,
     maxAge: 68,
+    maxYear: 1949,
     title: '假银元与伪借据风波',
     prompt: '两个油头粉面的外地汉子忽然上门，拍着一张模模糊糊的旧借据和几枚铅心假银元，一口咬定是你或家里人前月短了货款，引得门外街坊纷纷探头看热闹。',
     options: [
@@ -149,6 +150,7 @@ export const ENCOUNTERS_PACK = [
     tier: 'twist',
     minAge: 16,
     maxAge: 58,
+    condition: (state) => state.year <= 1949 || state.post1949Choice !== 'mainland' || state.year >= 1980,
     title: '码头角落的无主木箱',
     prompt: '暮色收工时分，你在码头栈桥暗角发现一只从货车颠落、未盖火漆封条的木箱，撬缝一看竟是紧俏的舶来西药与细布，四周空无一人。',
     options: [
@@ -309,6 +311,7 @@ export const ENCOUNTERS_PACK = [
     tier: 'twist',
     minAge: 18,
     maxAge: 62,
+    condition: (state) => state.year <= 1949 || state.post1949Choice !== 'mainland' || state.year >= 1980,
     title: '码头急抛的冷门货盘',
     prompt: '一位熟识的行栈跑街拉住你低声道：有艘货轮急着离港，船东愿以市价六折抛出一批棉纱与五金件。接下转手可能大赚一笔，也可能砸在手里压死现钱。',
     options: [
@@ -618,6 +621,7 @@ export const ENCOUNTERS_PACK = [
     tier: 'knock',
     minAge: 20,
     maxAge: 62,
+    condition: (state) => state.year <= 1955 || state.post1949Choice !== 'mainland' || state.year >= 1980,
     title: (s, ctx) => `登门拉伙 · ${ctx.contact?.label || '同行'}邀你合做一单`,
     prompt: (s, ctx) => `${ctx.contact?.label || '同行'}（${ctx.contact?.role || '熟人'}）提着两包点心笑吟吟登门：“我新接了一笔应季好活计，利润实在，只差一位信得过的合伙人一起出点本钱搭把手，做完三七分账，你干不干？”`,
     options: [
@@ -884,9 +888,9 @@ export const ENCOUNTERS_PACK = [
     id: 'mir-wandering-doctor',
     tier: 'miracle',
     badge: '奇遇 · 杏林回春',
-    minAge: 15,
-    condition: (state) => (state.res?.health || 80) <= 52 || state.lived?.health?.current?.status === 'active',
-    highPriority: (state) => (state.res?.health || 80) <= 38 || state.lived?.health?.current?.status === 'active',
+    minAge: 18,
+    condition: (state) => (state.res?.health || 80) <= 46 || (state.lived?.health?.current?.status === 'active' && (state.res?.health || 80) <= 56),
+    highPriority: (state) => (state.res?.health || 80) <= 36,
     title: '鬼门关回春 · 流寓名医施针',
     prompt: '你正被病痛与体虚折磨得夜不能寐、以为这一关怕是难熬过去，不料巷口客栈里竟巧遇一位避乱流落至此的杏林圣手（或教会外科名医）。老人替你搭完脉微微一笑：“旁人开反了方子，幸好今日撞见我，这病还救得回来！”',
     options: [
@@ -932,6 +936,7 @@ export const ENCOUNTERS_PACK = [
     badge: '奇遇 · 慧眼翻盘',
     minAge: 20,
     maxAge: 62,
+    condition: (state) => state.year <= 1949 || state.post1949Choice !== 'mainland' || state.year >= 1980,
     title: '逆风抄底 · 一朝翻身的稀缺行情',
     prompt: '市面谣言四起，人人恐慌抛售一批极耐存放的冷门原料/旧织机/紧缺五金，价格砸到了平日三成。你结合近来读报与跑街的见闻，隐约看出三个月后南北商路一通，这批货必成抢手香饽饽！',
     options: [
@@ -1057,6 +1062,75 @@ export const ENCOUNTERS_PACK = [
         delta: { fame: 10, mind: 8, health: 4, relation: 6 },
         fact: '晚年意外收回半生前旧诺厚报，转手大半捐助街坊义学诊所，赢得全城敬仰。',
         outcome: '石碑/芳名录落成那日，满巷孩童琅琅读书声传进院来，你端着热茶觉得这一生真是值了。',
+      },
+    ],
+  },
+  // =========================================================================
+  // 第四部：赤贫与债台高筑底层求生波澜（2 桩，补齐破产窘境真实出路，总遭遇 30 桩）
+  // =========================================================================
+  {
+    id: 'tw-destitute-relief-shed',
+    tier: 'twist',
+    minAge: 15,
+    repeatable: true,
+    condition: (state) => (state.economyLedger?.holdings?.cash || 0) <= 0.6 && (state.economyLedger?.holdings?.grain || 0) <= 0.6,
+    title: '寒冬断炊 · 街口义粥棚与短工活',
+    prompt: (s, ctx) => `米缸见了底、衣袋里连几枚铜板都摸不出来，寒风刮得人骨头缝发凉。${ctx.place}街口善堂支起热气腾腾的义粥棚，隔壁煤栈也正招连夜卸煤的急工，工钱当晚现结。`,
+    options: [
+      {
+        id: 'work-coal-yard',
+        label: '咬紧牙关去煤栈扛一夜煤袋，凭自己力气挣口饭吃',
+        hint: '伤些体力，但挣回急需的现钞与存粮并保住颜面',
+        delta: { body: 1, health: -3, fame: 2, mind: 2 },
+        economyDelta: { cash: 2.4, grain: 1 },
+        outcome: '一夜下来浑身黑灰、肩膀磨破了皮，可攥着刚发到手的热乎工钱称回一袋糙米，灶火总算重新冒起了烟。',
+        fact: '寒冬断炊之际宁肯连夜扛煤也不低头，靠双手硬撑过了最难一关。',
+      },
+      {
+        id: 'take-relief-porridge',
+        label: '拉下脸面端碗去义粥棚领两勺热粥，先把身子骨保住再图来日',
+        hint: '保住健康与性命，留得青山在不怕没柴烧',
+        delta: { health: 4, mind: 1, position: -1 },
+        economyDelta: { grain: 0.8 },
+        outcome: '滚烫的杂粮粥顺喉而下，冻僵的手脚渐渐回了暖。善堂老人宽慰你：“谁家都有个坎儿，活下去才对得起往后的日子。”',
+      },
+    ],
+  },
+
+  {
+    id: 'tw-debt-collector-door',
+    tier: 'twist',
+    minAge: 18,
+    repeatable: true,
+    condition: (state) => (state.economyLedger?.holdings?.debt || 0) >= 15,
+    title: '岁末债主堵门 · 立约展期或变产清账',
+    prompt: (s, ctx) => `眼看年关逼近，账上背着的 ${s.economyLedger?.holdings?.debt || 15} 单位旧债再也拖不下去了。债主带着账房先生堵在${ctx.place}家门口，敲着桌角要你今晚拿出一个实在办法。`,
+    options: [
+      {
+        id: 'sell-assets-cut-debt',
+        label: '狠心变卖部分家产/器具折抵，一次砍掉一大截高息本金',
+        hint: '忍痛割肉大幅减债，彻底止住利滚利恶循环',
+        delta: { mind: 3, position: -1 },
+        onResolve: (C, state) => {
+          const h = state.economyLedger.holdings;
+          const propCut = Math.min(h.property || 0, 3);
+          const stockCut = Math.min(h.toolsAndStock || 0, 2);
+          h.property = Math.max(0, Math.round(((h.property || 0) - propCut) * 10) / 10);
+          h.toolsAndStock = Math.max(0, Math.round(((h.toolsAndStock || 0) - stockCut) * 10) / 10);
+          const debtOff = Math.max(4, Math.round((propCut * 1.8 + stockCut * 1.5 + 3) * 10) / 10);
+          h.debt = Math.max(0, Math.round(((h.debt || 0) - debtOff) * 10) / 10);
+          return `折抵变产后，账面旧债一口气削去了 ${debtOff}，债主收了契据终于肯画押放人。`;
+        },
+        outcome: '虽然屋里空了一半，看着借据上划掉的红叉，你长出一口气——往后总算能睡个安稳觉了。',
+        fact: '债台高筑之际果断变产折抵削减重债，止住了利滚利绝境。',
+      },
+      {
+        id: 'labor-repay-pledge',
+        label: '请街坊体面人作保，立约用往后劳作抵息换取一年展期',
+        hint: '暂保家当不散，但耗费人情与精力',
+        delta: { relation: -2, health: -2, mind: 2 },
+        economyDelta: { debt: -2.5 },
+        outcome: '托尽老街坊的脸面说合半宿，债主才勉强同意停收本季罚息、准你分期做工清还。',
       },
     ],
   },

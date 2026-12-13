@@ -4,6 +4,7 @@ import { renderActionOrDecisionPanel } from './actions-panel.js';
 import { renderTownView } from './town-view.js';
 import { renderCrisisView } from './crisis-view.js';
 import { renderEncounterView, renderEncounterOutcomeBanner } from './encounter-view.js';
+import { renderStoryArcView } from './story-arc-view.js';
 
 export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
   const ledger = state.economyLedger || { holdings: {}, currencyRegime: 'silver' };
@@ -50,7 +51,7 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
             <strong>${esc(p.title)}</strong>
             <span style="display:flex;align-items:center;gap:5px">
               <span>${Math.round(p.progress)}%</span>
-              <button type="button" class="btn btn-sm btn-ghost" style="min-height:22px;padding:0 5px;font-size:11px" data-action="abandon-project" data-project-id="${esc(p.id)}" title="暂缓或放下此企划，腾出企划名额" ${state.activeCrisis || state.activeEncounter || state.pendingDecision ? 'disabled' : ''}>放下</button>
+              <button type="button" class="btn btn-sm btn-ghost" style="min-height:22px;padding:0 5px;font-size:11px" data-action="abandon-project" data-project-id="${esc(p.id)}" title="暂缓或放下此企划，腾出企划名额" ${state.activeCrisis || state.storyArcs?.active || state.activeEncounter || state.pendingDecision ? 'disabled' : ''}>放下</button>
             </span>
           </div>
           <div class="meta-line">${esc(p.stages[p.stageIndex] || '')}</div>
@@ -71,7 +72,7 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
       ${state.lived?.health?.current?.status === 'active' ? `<div class="meta-line" style="color:var(--seal);font-weight:700">⚠ 眼下病痛：${esc(state.lived.health.current.condition)}</div>` : ''}
       <div class="pace-row">
         <label for="pacePreferenceSelect">时序节奏</label>
-        <select id="pacePreferenceSelect" class="ff-select" style="min-height:28px;font-size:12px;padding:2px 6px" ${state.activeCrisis || state.activeEncounter || state.pendingDecision ? 'disabled' : ''}>
+        <select id="pacePreferenceSelect" class="ff-select" style="min-height:28px;font-size:12px;padding:2px 6px" ${state.activeCrisis || state.storyArcs?.active || state.activeEncounter || state.pendingDecision ? 'disabled' : ''}>
           <option value="adaptive" ${pref === 'adaptive' ? 'selected' : ''}>弹性四季（推荐）</option>
           <option value="seasonal-always" ${pref === 'seasonal-always' ? 'selected' : ''}>慢品四季（全程）</option>
           <option value="annual-fast" ${pref === 'annual-fast' ? 'selected' : ''}>畅快按年</option>
@@ -117,10 +118,15 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
   `;
 }
 
-export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, centerTab = 'tasks', activeDistrict = 'market', selectedContactId = null }) {
+export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, centerTab = 'tasks', activeDistrict = 'market', selectedContactId = null, relocateCityKey = null }) {
   // 0. 若存在激活中的「危机时间缩放（4 步微距）」，红头号外置顶接管主舞台！
   if (state.activeCrisis) {
     return renderCrisisView({ state });
+  }
+
+  // 0.3 若存在激活中的「多幕长线羁绊剧目」，羁绊专题卡接管主舞台！
+  if (state.storyArcs?.active) {
+    return renderStoryArcView({ state });
   }
 
   // 0.5 若存在激活中的「突发波澜 / 熟人叩门 / 罕见奇迹」，专题遭遇卡接管主舞台！
@@ -234,7 +240,7 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, ce
     : '';
 
   const interactiveHtml = effectiveTab === 'town'
-    ? renderTownView({ Game, state, activeDistrict, selectedContactId })
+    ? renderTownView({ Game, state, activeDistrict, selectedContactId, relocateCityKey })
     : renderActionOrDecisionPanel({ Game, state, plan, ffStrategy });
 
   return `${ffHtml}${encounterOutcomeHtml}${storyHtml}${eraHtml}${outcomesHtml}${voiceHtml}${workspaceTabsHtml}${interactiveHtml}`;

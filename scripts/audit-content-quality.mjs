@@ -17,11 +17,13 @@ const FORBIDDEN_PLAYER_TERMS = [
   '系统不设置', '系统列出', '系统保留', '系统不展示', '系统只记录', '替系统',
   '不自动生成', '道德失败', '终局标签', '不冒充真实', '游戏只记录',
   '本轮先抵达', '本轮抵达', '当前抵达新加坡', '民国分段',
-  // v4.1.0–v4.2.0 禁止策划文档腔、元规则说教与废弃槽位术语泄漏至玩家正文
+  // v4.1.0–v4.3.0 禁止策划文档腔、元规则说教、第四面墙词与废弃槽位术语泄漏至玩家正文
   '独立主体', '具体主体', '不同主体', '任何主体', '抽象数值', '关系值', '关系账',
   '补成戏剧', '档案只证明', '健康叙事', '代签决定', '不是必须获得的资源',
   '授权字段', '公开字段', '保留未知', '不等于自动', '不自动等于', '成年以后会转入',
   '0 槽', '1 槽', '行动槽', '企划槽',
+  '真实党派', '均为坊间', '不是纯粹数值', '不只是属性', '不能只看“健康”数字',
+  '等你调用', '硬插进去', '不是失败结局', '道德结论', '没有被写成', '越俎代庖',
 ];
 
 const PLAYER_VISIBLE_FIELDS = [
@@ -31,7 +33,7 @@ const PLAYER_VISIBLE_FIELDS = [
   'routeContactProfiles', 'post1949People', 'healthProfiles', 'publicOrganizations',
   'publicRouteProfiles', 'publicStatusLabels', 'publicSecrecyLabels', 'familyKnowledgeLabels',
   'employmentStatusLabels', 'relationshipStatusLabels', 'careerTransitions', 'projectTemplates',
-  'extraContacts', 'townPack', 'crisisScenarios', 'encountersPack',
+  'extraContacts', 'townPack', 'crisisScenarios', 'encountersPack', 'storyArcsPack',
 ];
 
 const SKIP_SCAN_KEYS = new Set([
@@ -204,15 +206,24 @@ async function main() {
   });
 
   const encounterList = C.encountersPack || [];
-  if (encounterList.length < 24) {
-    failures.push(`突发/叩门/奇迹动态遭遇包仅 ${encounterList.length} 桩，低于 >= 24 门槛`);
+  if (encounterList.length < 28) {
+    failures.push(`突发/叩门/奇迹动态遭遇包仅 ${encounterList.length} 桩，低于 >= 28 门槛`);
   }
   const miracleDefs = encounterList.filter((e) => e.tier === 'miracle').length;
   if (miracleDefs < 6) {
     failures.push(`罕见写实奇迹剧本仅 ${miracleDefs} 桩，低于 >= 6 门槛`);
   }
+  const arcList = C.storyArcsPack || [];
+  if (arcList.length < 6) {
+    failures.push(`多幕长线羁绊剧目仅 ${arcList.length} 部，低于 >= 6 门槛`);
+  }
+  arcList.forEach((arc) => {
+    if (!Array.isArray(arc.acts) || arc.acts.length < 4) {
+      failures.push(`长线羁绊剧目 ${arc.id} 不足 4 幕`);
+    }
+  });
 
-  console.log('=== 《民国人生》v2.1.0 内容质量审计报告 ===');
+  console.log('=== 《民国人生》v2.2.0 内容质量审计报告 ===');
   console.log(`- 出生家庭：${stats.families} / 18`);
   console.log(`- 人生领域：${stats.domains} / 48（双家庭普通可达：${48 - singleFamilyDomains.length} / 48）`);
   console.log(`- 谋生路线：${stats.routes}（全男女双变体：${Object.keys(C.routeCareerProfilesByGender || {}).length} / ${stats.routes}）`);
@@ -222,6 +233,7 @@ async function main() {
   console.log(`- 年度行动 / 关键抉择 / 具体生活场景：${stats.actions} / ${stats.decisions} / ${stats.ordinaryEvents}`);
   console.log(`- 多回合个人企划 / 跨领域转入规则：${stats.projectTemplates} / ${stats.careerTransitions}`);
   console.log(`- 城埠地域风貌包 / 4 步危机微距剧本：${townRegionCount} 套 / ${crisisList.length} 场（共 ${crisisList.reduce((n, s) => n + s.steps.length, 0)} 幕）`);
+  console.log(`- 多幕长线羁绊剧目：${arcList.length} 部（共 ${arcList.reduce((n, a) => n + a.acts.length, 0)} 幕分支剧本）`);
   console.log(`- 突发波澜 / 熟人叩门 / 罕见写实奇迹：${encounterList.filter((e) => e.tier === 'twist').length} / ${encounterList.filter((e) => e.tier === 'knock').length} / ${miracleDefs}（共 ${encounterList.length} 桩）`);
   console.log(`- 玩家正文禁忌公文/虚构词：${forbiddenHits.length} 处`);
   console.log(`- 1949 后时空泄漏风险：${leakyScenes.length} 条；假退出选项：${fakeExits.length} 处`);

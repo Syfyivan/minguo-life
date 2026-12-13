@@ -108,6 +108,15 @@ export function tickSpouseAndMarriage(C, state) {
   if (state.year >= spouseTargetDeath) {
     rel.spouse.status = 'dead';
     rel.spouse.deathYear = state.year;
+    // 若早已离异，前配偶辞世仅记旧闻，绝不将离异状态覆写为丧偶！
+    if (rel.status === 'divorced') {
+      const text = `${state.year} 年，昔年已协议离异的旧伴${rel.spouse.name}病逝（享年 ${state.year - spouseBorn} 岁），你听闻后轻叹半晌。`;
+      rel.lastInteraction = text;
+      rel.lastInteractionYear = state.year;
+      rel.history.push({ year: state.year, kind: 'ex-spouse-death', text });
+      addLog(state, `【旧伴辞世】${text}`, 'info', 'relationship');
+      return text;
+    }
     rel.status = 'widowed';
     if (state.subjects?.spouse) state.subjects.spouse.status = 'widowed';
     const text = `${state.year} 年，伴侣${rel.spouse.name}病逝（享年 ${state.year - spouseBorn} 岁），多年相伴至此画下句点。`;
@@ -120,9 +129,19 @@ export function tickSpouseAndMarriage(C, state) {
     return text;
   }
 
-  // 每 4 年触发一次真实互动或三态自主协商（接入 computeSubjectResponse，拒绝配偶机械服从）
+  // 已离异不再触发夫妻家用协商
+  if (rel.status === 'divorced') return null;
+
+  // 每 4 年触发一次真实互动或三态自主协商（动态过滤与当前有子/年代不符的议题）
   if (state.year - (rel.lastInteractionYear || 0) >= 4) {
-    const topic = SPOUSE_TOPICS[stableIndex(`${state.seed}:spouse-topic:${state.year}`, SPOUSE_TOPICS.length)];
+    const hasChildren = (state.lived?.children || []).length > 0;
+    const validTopics = SPOUSE_TOPICS.filter((t, idx) => {
+      if (idx === 3 && !hasChildren) return false;
+      if (idx === 4 && state.year > 1949) return false;
+      return true;
+    });
+    const pool = validTopics.length ? validTopics : SPOUSE_TOPICS.slice(0, 3);
+    const topic = pool[stableIndex(`${state.seed}:spouse-topic:${state.year}`, pool.length)];
     let text = '';
     if (rel.status === 'living-apart') {
       text = `今年收到${rel.spouse.name}从另一处托人转来的家信，说那边${rel.spouse.occupation}勉强糊口，叮嘱你顾好身体。`;
@@ -212,6 +231,90 @@ export function applyRelationshipResolution(state, resolution) {
   rel.history.push({ year: state.year, kind: resolution, text: rel.lastInteraction });
 }
 
+const REMARRIAGE_CANDIDATES = {
+  男: [
+    { name: '陈素芳', occupation: '在成衣铺与街坊间帮人裁补谋生', values: '通情达理，主张各自守好底钱与儿女体面' },
+    { name: '沈秋芸', occupation: '小学教员兼写代书信', values: '性情温和却有主见，愿寻知冷知热之人搭伴' },
+    { name: '梁玉珍', occupation: '经营街口熟食茶水小摊', values: '勤快利索，不图虚排场只求安稳过日子' },
+    { name: '陆明秀', occupation: '医院药房与街道记账熟手', values: '看重彼此坦诚相待、有事商量着来' },
+  ],
+  女: [
+    { name: '周敬之', occupation: '商号老账房兼代算税账', values: '性情沉稳，敬重伴侣独立营生与私房账目' },
+    { name: '林志远', occupation: '中学教员兼报馆校对', values: '温和守礼，主张家务照料两人分担' },
+    { name: '何永安', occupation: '机修铺老师傅', values: '手艺踏实、待人宽厚，不爱摆大男子架子' },
+    { name: '徐文彬', occupation: '诊所药师与街坊文书', values: '心细体贴，盼晚景有人共品一盏热茶' },
+  ],
+};
+
+// 丧偶/离异/独身者主动托媒或自由相识再婚结伴（保留过往婚姻记录与三态自主回应）
+export function attemptRemarriage(C, state, introducer = null) {
+  const rel = state.lived?.relationship;
+  if (!rel) return { ok: false, message: '尚无婚姻状态记录。' };
+  if (state.age < 24) return { ok: false, message: '年满 24 岁起方可托熟人说媒或自主再议婚事。' };
+  if (['married', 'partnered-separate-homes', 'living-apart'].includes(rel.status)) {
+    return { ok: false, message: '眼下已有在身伴侣，不必另议婚事。' };
+  }
+
+  const pool = REMARRIAGE_CANDIDATES[state.identity.gender] || REMARRIAGE_CANDIDATES['男'];
+  const idx = stableIndex(`${state.seed}:remarry:${state.year}:${(rel.previousSpouses || []).length}`, pool.length);
+  const cand = pool[idx];
+  const matcher = introducer?.label || '热心街坊';
+  const candidatePerson = {
+    relation: Math.min(85, Number(state.res.relation || 35) + Number(introducer?.relation || 20) * 0.35),
+    agency: 74,
+  };
+  const resp = computeSubjectResponse(state, candidatePerson, {
+    alignment: (state.economyLedger?.holdings?.debt || 0) >= 14 ? -12 : 12,
+  });
+
+  if (resp.decision === 'refuse') {
+    const msg = `${matcher}热心替你引见了${cand.name}（${cand.occupation}），茶馆聊过一晌，对方觉着各自家口与性情还差了点火候，礼貌拱手婉拒了。`;
+    rel.lastInteraction = msg;
+    rel.lastInteractionYear = state.year;
+    rel.history.push({ year: state.year, kind: 'remarriage-refused', text: msg });
+    addLog(state, `【说媒未成】${msg}`, 'info', 'relationship');
+    return { ok: true, matched: false, message: msg };
+  }
+
+  if (rel.spouse) {
+    if (!Array.isArray(rel.previousSpouses)) rel.previousSpouses = [];
+    rel.previousSpouses.push(Object.assign({}, rel.spouse, { endedStatus: rel.status }));
+  }
+
+  const wasRemarry = rel.status === 'widowed' || rel.status === 'divorced' || (rel.previousSpouses || []).length > 0;
+  rel.status = resp.decision === 'conditional' ? 'partnered-separate-homes' : 'married';
+  rel.startedYear = state.year;
+  rel.spouse = {
+    name: cand.name,
+    born: state.identity.born + (idx % 3) - 1,
+    occupation: cand.occupation,
+    values: cand.values,
+    status: 'alive',
+  };
+  const msg = resp.decision === 'conditional'
+    ? `经${matcher}牵线，你与${cand.name}（${cand.occupation}）相谈甚欢。两人约定各自保留原住处与旧账，往后彼此照应结伴同行。`
+    : `经${matcher}牵线，你与${cand.name}（${cand.occupation}）心意相通，简单摆了桌清酒${wasRemarry ? '再续前缘、重新成家' : '正式结为连理'}。`;
+  rel.lastInteraction = msg;
+  rel.lastInteractionYear = state.year;
+  rel.history.push({ year: state.year, kind: wasRemarry ? 'remarried' : 'married', text: msg });
+  if (state.subjects?.spouse) {
+    state.subjects.spouse.name = cand.name;
+    state.subjects.spouse.occupation = cand.occupation;
+    state.subjects.spouse.status = 'married-with-terms';
+  }
+  state.res.relation = clamp(round1((state.res.relation || 30) + 5), 0, 100);
+  state.attrs.mind = clamp(round1((state.attrs.mind || 20) + 3), 0, 100);
+  addFact(state, {
+    id: `remarry:${state.year}:${cand.name}`,
+    kind: 'life',
+    text: `${state.year} 年经${matcher}引荐，与${cand.name}（${cand.occupation}）${wasRemarry ? '再婚结伴共度余生' : '携手成家'}。`,
+    source: 'relationship-lifecycle',
+    ending: true,
+  });
+  addLog(state, `【良缘再续】${msg}`, 'good', 'relationship');
+  return { ok: true, matched: true, message: msg };
+}
+
 export function resolvePost1949Relationship(state, option) {
   const rel = state.lived.relationship;
   if (!rel || !rel.spouse || rel.spouse.status === 'dead') return;
@@ -297,6 +400,29 @@ export function tickChildrenLifecycle(state) {
       child.status = `成年自立 · ${chosenPath}`;
       child.lastUpdate = `${child.name}成年后选择「${chosenPath}」，搬去自租住处，逢年过节常寄信问安。`;
       addFact(state, { id: `child-adult:${idx}`, kind: 'life', text: `${state.year} 年，${child.name}成年自立，走上「${chosenPath}」的道路。`, source: 'children-lifecycle', ending: true });
+      notes.push(child.lastUpdate);
+    } else if (state.age >= 58 && childAge >= 23 && child.adultPath && (state.year - (child.lastSupportYear || 0)) >= 4) {
+      // 成年子女晚年真实反哺：寄赡养费、病榻照料回血、携孙辈探望
+      child.lastSupportYear = state.year;
+      const warmRelation = (state.res?.relation || 40) >= 45;
+      const needCare = state.lived?.health?.current?.status === 'active' || (state.res?.health || 70) < 55;
+      if (needCare) {
+        state.res.health = clamp(round1((state.res.health || 50) + (warmRelation ? 5 : 3)), 0, 100);
+        state.attrs.mind = clamp(round1((state.attrs.mind || 20) + 2), 0, 100);
+        child.lastUpdate = `闻知你身子抱恙，${child.name}特意向单位告假几日赶回身边煎药照料，替你把药费与杂事一并料理妥当。`;
+        addLog(state, `【子辈照料】${child.lastUpdate}`, 'good', 'family');
+      } else if (idx % 2 === 0 || (state.economyLedger?.holdings?.cash || 0) < 8) {
+        const stipend = warmRelation ? 2.0 : 1.2;
+        applyEconomyDelta(state, { cash: stipend });
+        state.res.relation = clamp(round1((state.res.relation || 40) + 2), 0, 100);
+        child.lastUpdate = `${child.name}从「${child.adultPath}」的工钱里省出一笔赡养贴补（现钞 +${stipend}）寄回家中，信里反复叮嘱天冷添衣、莫舍不得买肉吃。`;
+        addLog(state, `【子辈贴补】${child.lastUpdate}`, 'good', 'family');
+      } else {
+        state.attrs.mind = clamp(round1((state.attrs.mind || 20) + 3), 0, 100);
+        state.res.relation = clamp(round1((state.res.relation || 40) + 3), 0, 100);
+        child.lastUpdate = `年节时分，${child.name}提着点心布料携孙辈回乡探望，满院子顿时响起久违的孩童笑声。`;
+        addLog(state, `【天伦探望】${child.lastUpdate}`, 'good', 'family');
+      }
       notes.push(child.lastUpdate);
     }
   });

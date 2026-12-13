@@ -50,6 +50,13 @@ export function matchesScope(C, state, item) {
   }
   if (item.minDebt != null && (state.economyLedger?.holdings?.debt || 0) < item.minDebt) return false;
   if (item.requiresEnterprise && !(state.economicLife?.enterprises || []).some((e) => e.status === 'operating')) return false;
+  if (item.requiresSingle) {
+    const relStatus = state.lived?.relationship?.status;
+    if (relStatus && !['single', 'delayed', 'single-by-choice'].includes(relStatus)) return false;
+  }
+  if (item.excludeMainlandPlannedEra) {
+    if (state.year >= 1956 && state.year <= 1978 && (!state.post1949Choice || state.post1949Choice === 'mainland')) return false;
+  }
   return true;
 }
 
@@ -94,11 +101,12 @@ export function processOrdinaryLife(C, state) {
   const lastBucket = recentBuckets[recentBuckets.length - 1] || null;
 
   const candidates = (C.ordinaryEvents || []).filter((ev) => {
-    // 一次性回响或已触发事件：非重复事件永不重复，可重复动态事件遵守 5 年冷却
+    // 一次性回响或已触发事件：非重复事件永不重复，可重复动态事件遵守冷却（默认 5 年，企业/专项可自定义更长冷却）
     const lastFiredYear = firedMap[ev.id];
     if (lastFiredYear != null) {
       if (!ev.repeatable) return false;
-      if (state.year - lastFiredYear < 5) return false;
+      const cd = Number(ev.repeatCooldown || 5);
+      if (state.year - lastFiredYear < cd) return false;
     } else if (has(state.firedOrdinaryEvents, ev.id)) {
       return false;
     }

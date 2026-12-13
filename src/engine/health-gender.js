@@ -177,14 +177,20 @@ export function tickHealthAndBody(C, state) {
     }
   }
 
-  // 3. 触发新的具名疾病发作（包含保底关键年龄段 + 低健康/灾乱动态概率）
-  const scheduledAges = [8, 26, 44, 59, 71, 82];
-  const dynamicRisk = (state.res.health < 42 ? 0.16 : 0.04)
+  // 3. 触发新的具名疾病发作（按种子个体化抖动窗口 ±3 岁，体魄强健者可安然躲过，彻底告别“逢 8/26 岁必病”！）
+  const baseAnchors = [8, 25, 43, 58, 70, 82];
+  const personalWindows = baseAnchors.map((base, idx) => {
+    const jitter = stableIndex(`${state.seed}:ill-win:${idx}`, 7) - 3; // -3..+3
+    return clamp(base + jitter, 5, 92);
+  });
+  const dynamicRisk = (state.res.health < 42 ? 0.16 : 0.045)
     + (state.age >= 60 ? 0.05 : 0)
     + (bodyLife.chronicConditions.length * 0.03)
     + (state.economyLedger?.holdings?.debt >= 14 ? 0.05 : 0);
   const episodesCount = (health.history || []).filter((e) => e.type === 'episode' || (e.condition && e.type !== 'treatment')).length;
-  const needScheduled = scheduledAges.includes(state.age) && episodesCount < 6;
+  const hitPersonalWindow = personalWindows.includes(state.age) && episodesCount < 6;
+  const fitEvasion = (state.attrs.body || 0) >= 65 && (state.res.health || 0) >= 78 && random(state) < 0.48;
+  const needScheduled = hitPersonalWindow && !fitEvasion;
 
   if (!health.current && (needScheduled || random(state) < dynamicRisk)) {
     const picked = pickIllnessForState(state);

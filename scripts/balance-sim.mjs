@@ -40,6 +40,9 @@ async function main() {
   let livesWithMiracle = 0;
   let maxMiraclesInOneLife = 0;
   let totalDelayedPayoffsFired = 0;
+  let totalStoryArcActs = 0;
+  let totalStoryArcsCompleted = 0;
+  let livesWithStoryArc = 0;
 
   const MAJOR_YEARS = new Set([1937, 1945, 1948, 1949]);
 
@@ -56,12 +59,18 @@ async function main() {
     let guard = 0;
 
     while (!state.over && guard < 220) {
-      while (state.activeCrisis || state.activeEncounter || state.pendingDecision) {
+      while (state.activeCrisis || state.storyArcs?.active || state.activeEncounter || state.pendingDecision) {
         if (state.activeCrisis) {
           const eligible = state.activeCrisis.currentStep.options.filter((o) => o.enabled);
           if (!eligible.length) throw new Error(`No enabled options for crisis ${state.activeCrisis.id}`);
           const pick = eligible[(i + state.activeCrisis.stepIndex) % eligible.length];
           Game.resolveCrisisStep(state, pick.id);
+        } else if (state.storyArcs?.active) {
+          const eligible = state.storyArcs.active.options.filter((o) => o.enabled);
+          if (!eligible.length) throw new Error(`No enabled options for story arc ${state.storyArcs.active.arcId}`);
+          const pick = eligible[(i + state.storyArcs.active.actNumber) % eligible.length];
+          Game.resolveStoryArcStep(state, pick.id);
+          totalStoryArcActs += 1;
         } else if (state.activeEncounter) {
           const tier = state.activeEncounter.tier;
           const eligible = state.activeEncounter.options.filter((o) => o.enabled);
@@ -120,6 +129,9 @@ async function main() {
     if (mCount >= 1) livesWithMiracle += 1;
     if (mCount > maxMiraclesInOneLife) maxMiraclesInOneLife = mCount;
     totalDelayedPayoffsFired += (state.facts || []).filter((f) => f.source === 'delayed-payoff').length;
+    const completedArcs = (state.storyArcs?.completedIds || []).length;
+    totalStoryArcsCompleted += completedArcs;
+    if (Object.keys(state.storyArcs?.progress || {}).length >= 1) livesWithStoryArc += 1;
 
     if (state.over && state.life?.deathOccurredYear) {
       completed += 1;
@@ -170,7 +182,7 @@ async function main() {
     return (arr.reduce((s, v) => s + v, 0) / arr.length).toFixed(1);
   };
 
-  console.log(`=== 《民国人生》v2.1.0（弹性四季 + 危机微距 + 突发奇遇）300 种子蒙特卡洛平衡仿真报告（耗时 ${elapsedSec}s）===`);
+  console.log(`=== 《民国人生》v2.2.0（弹性四季 + 长线羁绊 + 危机微距 + 突发奇遇）300 种子蒙特卡洛平衡仿真报告（耗时 ${elapsedSec}s）===`);
   console.log(`- 完整终局完成率：${completed} / ${TOTAL_RUNS} (${((completed / TOTAL_RUNS) * 100).toFixed(1)}%)`);
   console.log(`- 寿命分布：均值 ${avgAge} 岁 | P10=${p10Age} | 中位数=${p50Age} | P90=${p90Age} | 最小=${deathAges[0]} | 最大=${deathAges[deathAges.length - 1]}`);
   console.log(`- 1949 后兜底节律占比：${post49RhythmRate}% (${post49RhythmCount}/${post49Total} 年) [门槛 <= 15%]`);
@@ -181,6 +193,7 @@ async function main() {
   console.log(`- 多回合企划落成局数：${projectCompletedRuns}/${TOTAL_RUNS} | 跨领域转入留用局数：${transitionRetainedRuns}/${TOTAL_RUNS}`);
   console.log(`- 企业经营局数：${enterpriseRuns}/${TOTAL_RUNS}（清算破产：${liquidatedRuns}）`);
   console.log(`- 危机时间缩放触发总场次：${totalCrisesCompleted} 场（分布：${JSON.stringify(crisisCounts)}）`);
+  console.log(`- 长线羁绊四幕剧目：${livesWithStoryArc}/${TOTAL_RUNS} 局亲历（均值 ${(totalStoryArcActs / TOTAL_RUNS).toFixed(1)} 幕/局，完整四幕落幕 ${totalStoryArcsCompleted} 部）`);
   console.log(`- 突发波澜 / 熟人叩门 / 罕见奇迹分布：每局均值 ${(totalEncounters / TOTAL_RUNS).toFixed(1)} 次（波澜 ${(totalTwists / TOTAL_RUNS).toFixed(1)} / 叩门 ${(totalKnocks / TOTAL_RUNS).toFixed(1)} / 奇迹 ${(totalMiracles / TOTAL_RUNS).toFixed(2)}），一生至少遇 1 次奇迹占 ${((livesWithMiracle / TOTAL_RUNS) * 100).toFixed(1)}%，单局最高奇迹 ${maxMiraclesInOneLife} 次 [<=3]，跨年因果回响 ${totalDelayedPayoffsFired} 次`);
   console.log(`- 阶层分化样本（终局净值均值）：F01 苏北贫农=${avgWorth('subeipoor')} | F04 江南沈家=${avgWorth('jiangnanshen')} | F06 上海工商=${avgWorth('shanghaigongshang')}`);
   console.log(`- 后半生去向分布：${JSON.stringify(post49DestCounts)}`);

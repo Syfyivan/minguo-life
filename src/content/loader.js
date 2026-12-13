@@ -13,6 +13,7 @@ import { DYNAMIC_LIFE_EVENTS, DYNAMIC_LIFE_DECISIONS, ensureAllGenderDomainVaria
 import { TOWN_PACK } from './town-pack.js';
 import { CRISIS_SCENARIOS } from './crises-pack.js';
 import { ENCOUNTERS_PACK } from './encounters-pack.js';
+import { STORY_ARCS_PACK } from './story-arcs-pack.js';
 
 const LEGACY_HANDCRAFTED_FILES = [
   'game-content',
@@ -118,8 +119,8 @@ function buildContentRegistries(C) {
   });
 
   C.contentRegistries = {
-    version: '2.0.0',
-    designVersion: 'design-v4.0.0',
+    version: '2.2.0',
+    designVersion: 'design-v4.3.0',
     scenes,
     people,
     histories,
@@ -142,6 +143,7 @@ function buildContentRegistries(C) {
       townRegions: Object.keys(C.townPack?.regions || {}).length,
       crisisScenarios: (C.crisisScenarios || []).length,
       encounters: (C.encountersPack || []).length,
+      storyArcs: (C.storyArcsPack || []).length,
     },
   };
 }
@@ -169,6 +171,7 @@ export async function loadContent() {
   C.townPack = TOWN_PACK;
   C.crisisScenarios = CRISIS_SCENARIOS.slice();
   C.encountersPack = ENCOUNTERS_PACK.slice();
+  C.storyArcsPack = STORY_ARCS_PACK.slice();
 
   appendUniqueById(C.decisions, WORK_ARRANGEMENT_DECISIONS);
   appendUniqueById(C.decisions, POST1949_DECISIONS);

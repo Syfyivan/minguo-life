@@ -1,13 +1,15 @@
 // 统一引擎工厂与标准导出 API（浏览器 ES Modules 与 Node.js 回归共用同一套代码，schema 8 / v2.0.0）
 import { createGame, exportGame, importGame, saveSummary, setPacePreference, computeTimeMode, SAVE_SCHEMA_VERSION, ENGINE_VERSION } from './state.js';
 import { stageOf, selectTurnActions, allAvailableActions, recommendedActions, describeActionEffects, describeEffects, ACTION_CATEGORY_LABELS, effectiveActionSpirit, evaluatePlanSpirit, nextSpiritRecoveryOf, isSingleUseAction } from './actions.js';
-import { advanceSeason, advanceYear, choose, resolveCrisisStep, resolveEncounter, fastForwardToNextEvent } from './loop.js';
+import { advanceSeason, advanceYear, choose, resolveCrisisStep, resolveStoryArcStep, resolveEncounter, fastForwardToNextEvent } from './loop.js';
 import { checkAndTriggerEncounter, processDelayedPayoffs, ENCOUNTER_TIER_META } from './encounters.js';
+import { checkAndTriggerStoryArc } from './story-arcs.js';
+import { attemptRemarriage } from './relationships.js';
 import { buildLifeChapters, buildLifePortrait, buildEndingFacts, buildEndingNarrative, buildAtlasRecord } from './ending.js';
 import { startProject, pauseOrAbandonProject, availableProjectTemplates } from './projects.js';
 import { beginWorkArrangement, submitCareerApplication, eligibleCareerTransitions, routeCareerProfileFor, routeLabelFor, effectiveWorkStatus } from './career.js';
 import { CURRENCY_REGIME_LABELS, SEASON_NAMES, computeSeasonalPrices, computeClassPosition } from './economy.js';
-import { TOWN_DISTRICTS, getTownProfile, executeFreeTownOp, performDistrictVisit, remainingSeasonSlots, seasonSlotCap } from './town.js';
+import { TOWN_DISTRICTS, PRE1949_RELOCATE_CITIES, computePropertyPrice, getTownProfile, executeFreeTownOp, performDistrictVisit, remainingSeasonSlots, seasonSlotCap } from './town.js';
 import { checkAndTriggerCrisis } from './crisis.js';
 import { exposureSummaryText } from './public-life.js';
 
@@ -22,6 +24,7 @@ export function createEngine(C) {
     CURRENCY_REGIME_LABELS,
     SEASON_NAMES,
     TOWN_DISTRICTS,
+    PRE1949_RELOCATE_CITIES,
     ENCOUNTER_TIER_META,
 
     createGame: (options) => createGame(C, options),
@@ -49,13 +52,17 @@ export function createEngine(C) {
     choose: (state, optionId) => choose(C, state, optionId),
     resolveCrisisStep: (state, optionId) => resolveCrisisStep(C, state, optionId),
     checkAndTriggerCrisis: (state, opts) => checkAndTriggerCrisis(C, state, opts),
+    resolveStoryArcStep: (state, optionId) => resolveStoryArcStep(C, state, optionId),
+    checkAndTriggerStoryArc: (state, opts) => checkAndTriggerStoryArc(C, state, opts),
     resolveEncounter: (state, optionId) => resolveEncounter(C, state, optionId),
     checkAndTriggerEncounter: (state, opts) => checkAndTriggerEncounter(C, state, opts),
     processDelayedPayoffs: (state) => processDelayedPayoffs(C, state),
+    attemptRemarriage: (state, introducer) => attemptRemarriage(C, state, introducer),
     fastForward: (state, strategy, maxYears) => fastForwardToNextEvent(C, state, strategy, maxYears),
 
     getTownProfile: (state) => getTownProfile(C, state),
     computeSeasonalPrices,
+    computePropertyPrice,
     executeFreeTownOp: (state, op) => executeFreeTownOp(C, state, op),
     performDistrictVisit: (state, districtId, opts) => performDistrictVisit(C, state, districtId, opts),
 

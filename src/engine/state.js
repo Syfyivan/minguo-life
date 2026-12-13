@@ -8,11 +8,12 @@ import { ensureProjects } from './projects.js';
 import { ensureTownState } from './town.js';
 import { ensureCrisisFields, markPastHistoricalCrises } from './crisis.js';
 import { ensureEncounterFields } from './encounters.js';
+import { ensureStoryArcs } from './story-arcs.js';
 import { buildEndingFacts, buildEndingNarrative } from './ending.js';
 
 export const SAVE_SCHEMA_VERSION = 8;
-export const ENGINE_VERSION = '2.1.0';
-export const REGISTRY_VERSION = 'design-v4.2.0';
+export const ENGINE_VERSION = '2.2.0';
+export const REGISTRY_VERSION = 'design-v4.3.0';
 
 export function computeTimeMode(age, pacePreference = 'adaptive') {
   if (pacePreference === 'annual-fast') return 'annual';
@@ -244,6 +245,7 @@ export function createGame(C, options = {}) {
   ensureTownState(state);
   ensureCrisisFields(state);
   ensureEncounterFields(state);
+  ensureStoryArcs(state);
   buildGenderContext(C, state);
   syncMoneyFromLedger(state);
   state.classPosition = computeClassPosition(state);
@@ -327,6 +329,7 @@ export function importGame(C, payload) {
   ensureTownState(state);
   ensureCrisisFields(state);
   ensureEncounterFields(state);
+  ensureStoryArcs(state);
 
   // 兼容旧版 v0.4 在 1949 年即结束的存档，无缝续接到 1950 年后半生
   if (!state.life.deathOccurredYear && state.over && state.year <= 1949) {

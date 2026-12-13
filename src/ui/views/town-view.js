@@ -2,7 +2,7 @@
 import { esc, domainNameOf } from './shared.js';
 import { ADULT_ONLY_DISTRICTS } from '../../engine/town.js';
 
-export function renderTownView({ Game, state, activeDistrict, selectedContactId }) {
+export function renderTownView({ Game, state, activeDistrict, selectedContactId, relocateCityKey }) {
   const profile = Game.getTownProfile(state);
   const currentId = activeDistrict || state.townState?.currentDistrict || 'market';
   const dist = profile.districts.find((d) => d.id === currentId) || profile.districts[0];
@@ -47,6 +47,7 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
       </div>
     `;
   } else if (dist.id === 'bank') {
+    const pp = Game.computePropertyPrice(state);
     detailControlsHtml = `
       <div class="town-counter">
         <div class="town-counter-head">
@@ -59,6 +60,17 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
           <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="sell-gold" data-amount="1" ${canFreeTrade && (h.goldOrFx || 0) >= 1 ? '' : 'disabled'}>变现 1 份硬通货（+${prices.goldSell}钞）</button>
           <button type="button" class="btn btn-sm btn-pine" data-action="town-free-op" data-op-type="repay-debt" data-amount="3" ${canFreeTrade && (h.debt || 0) > 0 && ((h.cash || 0) >= 0.5 || (h.goldOrFx || 0) >= 0.5) ? '' : 'disabled'}>偿还旧债（最多 3.0）</button>
           <button type="button" class="btn btn-sm btn-ghost" data-action="town-free-op" data-op-type="borrow-emergency" ${canFreeTrade && !state.townState?.emergencyBorrowedThisSeason && (h.debt || 0) < 24 ? '' : 'disabled'}>急难典当借 3 钞（记债 3.8）</button>
+        </div>
+      </div>
+      <div class="town-counter" style="margin-top:8px">
+        <div class="town-counter-head">
+          <strong>房牙置产与变产（不耗精神 · 名下田宅 <b>${h.property ?? 0}</b>）</strong>
+          <span>置办 ${pp.unitAmount} 份需 <b>${pp.buy}</b> 钞 · 变现回笼 <b>${pp.sell}</b> 钞</span>
+        </div>
+        ${!pp.canBuy ? `<div class="meta-line" style="margin-bottom:6px">${esc(pp.restrictReason)}</div>` : ''}
+        <div class="town-btn-row">
+          <button type="button" class="btn btn-sm btn-pine" data-action="town-free-op" data-op-type="buy-property" ${canFreeTrade && pp.canBuy && (h.cash || 0) >= pp.buy ? '' : 'disabled'}>置办 ${pp.unitAmount} 份田产房产（-${pp.buy}钞）</button>
+          <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="sell-property" ${canFreeTrade && (h.property || 0) >= pp.unitAmount ? '' : 'disabled'}>变卖 ${pp.unitAmount} 份田产房产（+${pp.sell}钞）</button>
         </div>
       </div>
     `;
@@ -128,6 +140,8 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
   } else if (dist.id === 'contacts') {
     const living = Object.values(state.contacts || {}).filter((c) => c.status !== 'deceased' && c.status !== 'missing');
     const chosen = living.find((c) => c.id === selectedContactId) || living[0] || null;
+    const relStatus = state.lived?.relationship?.status || 'single';
+    const canRemarry = state.age >= 24 && ['single', 'delayed', 'single-by-choice', 'widowed', 'divorced'].includes(relStatus);
     detailControlsHtml = `
       <div class="town-counter">
         <div class="town-counter-head">
@@ -148,11 +162,38 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
                 <button type="button" class="btn btn-sm btn-pine" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="chat" ${state.spirit >= 1 ? '' : 'disabled'}>提茶登门叙旧（精神 -1）</button>
                 <button type="button" class="btn btn-sm" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="ask-help" ${state.spirit >= 1 && state.age >= 15 ? '' : 'disabled'}>开口借钱周转（精神 -1）</button>
                 <button type="button" class="btn btn-sm" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="ask-intro" ${state.spirit >= 1 && state.age >= 15 ? '' : 'disabled'}>托写跨行荐信（精神 -1）</button>
+                ${canRemarry ? `<button type="button" class="btn btn-sm btn-primary" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="remarry" ${state.spirit >= 1 ? '' : 'disabled'}>托其说媒议亲（精神 -1）</button>` : ''}
               </div>
             </div>`
           : `<div class="meta-line">眼下暂无可当面登门的在世熟人。</div>`}
       </div>
     `;
+  } else if (dist.id === 'port' && state.year <= 1948 && state.age >= 16) {
+    const cities = (Game.PRE1949_RELOCATE_CITIES || []).filter((c) => c.key !== profile.regionKey);
+    const chosenCity = cities.find((c) => c.key === relocateCityKey) || cities[0] || null;
+    const isWartime = state.year >= 1937 && state.year <= 1945;
+    const fareCash = isWartime ? 6.5 : 4.5;
+    const canAffordFare = (h.cash || 0) >= fareCash || (h.goldOrFx || 0) >= 2.0;
+    const lastRel = state.townState?.lastRelocateYear;
+    const coolOk = lastRel == null || (state.year - lastRel) >= 3;
+    detailControlsHtml = chosenCity
+      ? `<div class="town-counter">
+          <div class="town-counter-head">
+            <strong>民国自主跨埠闯荡（1949 年前 · 耗精神 2 · 盘缠 ${fareCash} 钞或 2 金）</strong>
+            <span>当前所在：<b>${esc(profile.placeName)}</b></span>
+          </div>
+          <div style="margin:8px 0">
+            <label for="townRelocateSelect" style="font-size:12.5px;color:var(--muted);display:block;margin-bottom:4px">选择迁往商埠：</label>
+            <select class="ff-select" id="townRelocateSelect" style="width:100%;max-width:420px">
+              ${cities.map((c) => `<option value="${esc(c.key)}" ${c.key === chosenCity.key ? 'selected' : ''}>${esc(c.label)} — ${esc(c.note)}</option>`).join('')}
+            </select>
+            ${!coolOk ? `<div class="meta-line" style="margin-top:4px;color:var(--seal)">刚迁居不久，须至 ${lastRel + 3} 年方可再次举家跨埠。</div>` : ''}
+            <div class="town-btn-row" style="margin-top:8px">
+              <button type="button" class="btn btn-sm btn-primary" data-action="town-relocate" data-city-key="${esc(chosenCity.key)}" ${!dist.visited && coolOk && canAffordFare && state.spirit >= 2 ? '' : 'disabled'}>购票迁往${esc(chosenCity.label)}（精神 -2）</button>
+            </div>
+          </div>
+        </div>`
+      : '';
   }
 
   const visitBtnLabels = {

@@ -152,7 +152,7 @@ function matchesEncounterDef(state, def) {
 
 export function checkAndTriggerEncounter(C, state, opts = {}) {
   ensureEncounterFields(state);
-  if (state.over || state.activeCrisis || state.pendingDecision || state.activeEncounter) return null;
+  if (state.over || state.activeCrisis || state.pendingDecision || state.activeEncounter || state.storyArcs?.active) return null;
   if (state.age < 6) return null;
 
   state.encounterStepCounter += 1;

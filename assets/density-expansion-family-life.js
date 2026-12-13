@@ -202,6 +202,10 @@
     C.ordinaryEvents.push(event);
   }
 
+  function cleanPersonName(raw) {
+    return String(raw || '一位熟人').replace(/（[^）]*）|\([^)]*\)/g, '').trim() || '一位熟人';
+  }
+
   Object.keys(profiles).forEach(function (familyKey) {
     var p = profiles[familyKey];
     var mother = parent(familyKey, 'mother');
@@ -209,44 +213,46 @@
     var people = contacts(familyKey);
     var friendA = people[0] || { name: p.coworker, role: '邻人' };
     var friendB = people[1] || people[0] || { name: p.customer, role: '熟人' };
+    var friendAName = cleanPersonName(friendA.name);
+    var friendBName = cleanPersonName(friendB.name);
 
-    install(familyKey, p, 'parent-mother', 'parent', mother.name + '把自己的营生和家用分开',
-      '在' + p.place + '，' + mother.name + '没有只等孩子替她安排生活。她先' + mother.activities[0] + '，再把' + p.object + '、当日收入和不能挪用的一份药钱分开。家里希望她把钱全并进公账，她拒绝后亲自说明：“' + String(mother.words[0]).replace(/[“”]/g, '') + '” 当年少还一笔旧账，下一年却能查清她自己的劳动、身体和选择。',
+    install(familyKey, p, 'parent-mother', 'parent', mother.name + '的灯下小账',
+      '夜深油灯如豆，在' + p.place + '，' + mother.name + '刚忙完手头活计，又俯身' + mother.activities[0] + '，把' + p.object + '、零碎进项和压箱底的药钱分门别类码进布包。家里有人想把那点零钱先挪去补公账，她轻轻按住包袱叹了口气：“' + String(mother.words[0]).replace(/[“”]/g, '') + '”那晚虽少还了一笔旧债，一家人却头一回晓得母亲心里藏着多少精细打算。',
       { minAge: 5, maxAge: 22 });
-    install(familyKey, p, 'parent-father', 'parent', father.name + '带回一份没有被夸大的工作答复',
-      '傍晚回到' + p.place + '，' + father.name + '说清自己' + father.occupation + '，并' + father.activities[0] + '。家里原以为这次门路能立刻解决' + p.expense + '，他却拿出' + p.object + '逐项说明已经结算、仍欠和根本没有答应的部分。当天只补上一处缺口；以后再谈工作时，全家不再把介绍、试工和正式留用混成一件事。',
+    install(familyKey, p, 'parent-father', 'parent', father.name + '带回来的实诚口信',
+      '傍晚收工回到' + p.place + '，' + father.name + '抖落一身灰土，' + father.activities[0] + '。家里原本指望这次门路能一口气填平' + p.expense + '，他却拿出' + p.object + '一笔笔算给大家听：哪些已现结、哪些还得等秋后、哪些东家压根没松口。这回虽只补上一小截缺口，你却记住了父亲那份不吹嘘、不糊弄的实在劲。',
       { minAge: 9, maxAge: 28 });
-    install(familyKey, p, 'friend-shared-object', 'friend', friendA.name + '不肯让一次帮忙变成长期欠情',
-      '在' + p.place + '，' + friendA.name + '以' + friendA.role + '的身份借走' + p.object + '，答应两日后归还。第二日对方因自家急事无法赴约，却没有消失，而是托人送来一张新日期和半份补偿。你可以生气，也必须决定是否续借；物件最终归还，关系少了一点想当然，后来共同做事时双方都会先写清时间和责任。',
+    install(familyKey, p, 'friend-shared-object', 'friend', friendAName + '登门归还旧物',
+      '在' + p.place + '，' + friendAName + '前日急借走' + p.object + '，原说两天便还。到了日子偏赶上对方家里出了急事脱不开身，却仍托街坊捎了口信和一小包点心过来致歉，第三天清早就把物件擦洗干净原样送回。人情往来贵在有交代，自那回起，你们俩往后搭手做事反而更信得过彼此。',
       { minAge: 11, maxAge: 35 });
-    install(familyKey, p, 'friend-separate-choice', 'friend', friendB.name + '选择了与你不同的去向',
-      friendB.name + '在' + p.place + '告诉你，自己作为' + friendB.role + '，决定先处理家里的住处和收入，不参加你计划中的' + p.move + '。你们为谁先失约争了几句，最后把已经共同垫付的钱、' + p.object + '和下一次联系地点分别记下。当年这项计划缩小了；几年后重逢时，他有自己的工作和亲属消息，而不是一直停在原地等你调用。',
+    install(familyKey, p, 'friend-separate-choice', 'friend', friendBName + '各自奔前程',
+      '在' + p.place + '的巷口茶棚里，' + friendBName + '端着粗瓷碗同你深谈了半晌，坦言家里老小实在走不开，这回没法随你一道谋划「' + p.move + '」。临别前两人拌了几句嘴，转头又各自软下口气，把共摊过的零钱与' + p.object + '清点明白，互留了往后捎信的铺号。山高水长，同路一程已是缘分，往后各有各的奔头。',
       { minAge: 16, maxAge: 43 });
-    install(familyKey, p, 'spouse-household-ledger', 'spouse', '婚后第一次把爱意、家用和个人工资分开谈',
+    install(familyKey, p, 'spouse-household-ledger', 'spouse', '油灯下的家用三本账',
       spouseText(familyKey, function (spouse) {
-        return '在' + p.place + '，' + spouse.name + '结束一天“' + spouse.occupation + '”的工作后，发现家里准备未经商量就从其工资拿钱支付' + p.expense + '。两人为“成婚后是不是所有钱都该合并”争吵。' + spouse.name + '坚持' + spouse.values + '。当晚两人重做共同家用、个人储备和两边亲属支出三栏账；关系没有自动变好，但下一年谁能动哪笔钱已经有可追查的约定。';
+        return '在' + p.place + '，' + spouse.name + '下工回来见家里还没商量就打算挪其工钱去贴补' + p.expense + '，一时委屈与火气一齐涌上来。两人隔着油灯争到半夜，最后各自冷静下来，摊开纸笔把日常米面、应急余钱与两边老人孝敬分成三栏记明。话虽说得直接，心里那股闷气倒散了大半。';
       }), { minAge: 21, maxAge: 48, requiresSubjectNotStatus: { spouse: 'not-met' } });
-    install(familyKey, p, 'spouse-work-move', 'spouse', '一份新工作让夫妻必须决定谁迁、谁留',
+    install(familyKey, p, 'spouse-work-move', 'spouse', '去留之间的深夜长谈',
       spouseText(familyKey, function (spouse) {
-        return spouse.name + '在' + p.place + '收到一份有岗位、工钱和报到日的工作答复，恰好与你计划的“' + p.move + '”冲突。你担心分居，' + spouse.name + '则不接受自己的职业被当成可随时放弃。两人把住处、路费、探亲、双方父母与工作期限逐项谈完，先试行半年异地并保留各自收入；半年后可以团聚、续分居或结束关系，没有由性别替任何人预定牺牲。';
+        return spouse.name + '在' + p.place + '拿回一纸难得的新岗位复信，偏巧同你盘算的「' + p.move + '」撞了车。谁都不愿轻易丢掉辛苦挣来的体面营生，又不舍得分隔两地。两人把房租、路费与双方老亲的照应一条条摆上桌，终究定下先试着两头奔走半年，届时再看光景重新打算。';
       }), { minAge: 24, maxAge: 52, requiresSubjectNotStatus: { spouse: 'not-met' } });
-    install(familyKey, p, 'health-acute', 'health', p.symptom1 + '让这一年真正停下来',
-      '在' + p.place + '，你先出现' + p.symptom1 + '，仍撑着去' + p.worksite + '，结果半日后无法继续。' + p.doctor + '只记录能看见和问到的症状，说明暂时处理、危险征象与何时复诊，没有保证治愈。家里为两日停工、药费和谁来照料发生争执；当年收入减少，复诊后症状缓解，但这次停工和欠下的人情会留到下一年。',
+    install(familyKey, p, 'health-acute', 'health', p.symptom1 + '绊住了脚步',
+      '在' + p.place + '连日奔波，你先觉' + p.symptom1 + '，咬牙撑着赶到' + p.worksite + '，不到半日便眼前发黑再也站不住。' + p.doctor + '把过脉摇了摇头，嘱咐这回绝不能硬顶，须抓药卧床静养。家里为这两天停工、药钱和照料人手忙得团团转，虽服药后渐缓，身子骨到底薄了一层。',
       { minAge: 8, maxAge: 38 });
-    install(familyKey, p, 'health-chronic', 'health', p.symptom2 + '不是一句自然衰老',
-      '多年后在' + p.worksite + '，你因' + p.symptom2 + '漏做一项工序。' + p.coworker + '先替你接住当日工作，' + p.doctor + '随后询问发作时间、旧伤与劳动强度，只给出减量、复查和可能无法恢复的边界。你支付一笔检查费并与雇主重排班次；疼痛没有神奇消失，晚年能做的活、收入和是否需要别人帮助都因此改变。',
+    install(familyKey, p, 'health-chronic', 'health', '落下的老毛病 · ' + p.symptom2,
+      '年岁渐长，这日在' + p.worksite + '正忙着，旧日攒下的' + p.symptom2 + '忽然发作，手上一抖差点误了活计。多亏' + p.coworker + '眼疾手快替你接了半晌班，' + p.doctor + '诊过也叹这是常年劳损落下的病根，只能减活慢养。你花钱抓了调理汤药、跟东家商量挪换轻省活，头一回真切感到岁月不饶人。',
       { minAge: 39, maxAge: 72 });
-    install(familyKey, p, 'work-boss-order', 'work', p.boss + '交来一项有期限也有权限边界的工作',
-      '在' + p.worksite + '，' + p.boss + '要求你当天处理' + p.product + '，却没有说清损耗由谁承担。你与' + p.coworker + '用' + p.object + '核对数量、成色、经手人和交付时辰，只接下自己有权确认的一段。当天少完成一批，却避免把未知损失记到普通工钱里；次月结算时，这份记录决定了谁补货、谁返工以及你是否继续留任。',
+    install(familyKey, p, 'work-boss-order', 'work', p.boss + '压下来的急活',
+      '在' + p.worksite + '，' + p.boss + '临近收工忽然丢来一批' + p.product + '催着连夜赶完，却含糊不提损耗算谁的。你拉上' + p.coworker + '，按' + p.object + '逐件清点成色与数目，先把本分能保的那一截漂漂亮亮干完交差。虽少挣了点赶工赏钱，次月盘账查出坏货时，却稳稳保住了自己的清白饭碗。',
       { minAge: 17, maxAge: 55 });
-    install(familyKey, p, 'work-colleague-error', 'work', p.coworker + '犯错以后没有凭关系消失',
-      p.coworker + '在' + p.worksite + '把' + p.product + '的一处编号抄错，' + p.customer + '已经按旧号来取。你没有替同事掩掉，也没有把整批损失全推给他，而是拿出' + p.object + '复核谁抄写、谁批准和哪部分还能补救。当日双方加班改正并各自留下责任；后来考核既记录错误，也记录主管未复核和你实际补救的范围。',
+    install(familyKey, p, 'work-colleague-error', 'work', p.coworker + '出岔子的那个傍晚',
+      p.coworker + '在' + p.worksite + '一时忙乱抄错了' + p.product + '的批号，偏巧' + p.customer + '已经上门催取。你没落井下石，也没替对方糊里糊涂背黑锅，而是翻出' + p.object + '陪着核清错处，两人掌灯加班连夜补救。虽然各自扣了点工钱，可这一回处事公道，连主顾都暗暗竖起大拇指。',
       { minAge: 20, maxAge: 59 });
-    install(familyKey, p, 'customer-complaint', 'customer', p.customer + '带着具体问题回来要求答复',
-      p.customer + '来到' + p.worksite + '，指出收到的' + p.product + '与先前约定不符，并把' + p.object + '放在桌上作证。你不能用“老顾客通融”打发，只能当面选择返工、退掉问题部分、补偿或停止交易。双方最终退回一段款并重写交期；当年少赚的钱换来一份清楚结果，下一次成交也不再靠模糊口头情面。',
+    install(familyKey, p, 'customer-complaint', 'customer', p.customer + '提着旧单找上门',
+      p.customer + '大步跨进' + p.worksite + '，把' + p.object + '往桌上一拍，气冲冲指出收到的' + p.product + '跟原先说好的成色对不上。你没拿熟客情面敷衍，当场拆检核实，痛快退还了差价并重定了交期。这一单虽少赚了几个钱，反倒把这位挑剔主顾的心留得死死的。',
       { minAge: 21, maxAge: 63 });
-    install(familyKey, p, 'customer-credit', 'customer', p.supplier + '拒绝继续把赊欠当成人情',
-      '在' + p.place + '，' + p.supplier + '送来下一批' + p.product + '，同时拿出旧账，要求先说明上次欠款、这次货权和最迟付款日。家里有人希望再拖一季，你则把' + p.object + '、现钱、不能担保的个人财物和可能卖不出的部分逐项列开。双方只成交原计划的一半；生意缩小了，但供应者、顾客与家人终于知道失败时各自能收回什么。',
+    install(familyKey, p, 'customer-credit', 'customer', p.supplier + '先清旧账再发新货',
+      '在' + p.place + '，' + p.supplier + '拉来新一批' + p.product + '，却先掏出泛黄的旧折子要求结清前欠、写明货期才肯卸车。你没死撑面子硬赊，把' + p.object + '、现钞底数和滞销风险一五一十摆上台面，最终只进了一半急需的货。买卖虽收小了一圈，晚上关上门却睡得格外踏实。',
       { minAge: 25, maxAge: 67 });
   });
 

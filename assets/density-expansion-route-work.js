@@ -45,25 +45,25 @@
   }
 
   function passage(profile, category) {
-    var role = profile.role || '具名岗位劳动者';
-    var workplace = profile.workplace || '具名工作地点';
-    var employer = profile.employer || '承担结算责任的雇主';
-    var supervisor = profile.supervisor || '负责答复的经手人';
-    var colleague = profile.colleague || '有自己工资和去留的同事';
-    var publicPerson = profile.publicPerson || '等待具体答复的服务对象';
-    var terms = profile.terms || '工作范围、结算和退出分别记录';
-    var duties = profile.duties || '完成有范围的工作并留下交接记录';
+    var role = profile.role || '行当伙计';
+    var workplace = profile.workplace || '所在处所';
+    var employer = profile.employer || '东家';
+    var supervisor = profile.supervisor || '管事';
+    var colleague = profile.colleague || '同班伙伴';
+    var publicPerson = profile.publicPerson || '老主顾';
+    var terms = profile.terms || '工钱按约结清';
+    var duties = profile.duties || '当日分内活计';
 
     if (category === 'first-shift') {
-      return '第一次以“' + role + '”的身份完整上工，你在' + workplace + '先由' + supervisor + '逐项说明今天能做什么、不能替谁决定以及出错后交给谁。你实际完成了' + duties + '；午间再和' + colleague + '核过领用物、工时与交接页。' + employer + '只确认本次工作，不把试做说成永久职位；当日结果是任务交清、漏项补记，下一次是否继续仍按“' + terms + '”另行答复。';
+      return '天刚蒙蒙亮，你头一回以「' + role + '」的身份踏进' + workplace + '。' + supervisor + '背着手把规矩交代得一清二楚，领着你上手干完' + duties + '。午歇时' + colleague + '悄悄递来半碗温茶，教你盯紧交接折子别吃闷亏；收工时' + employer + '验过活计点点头，按「' + terms + '」给你记了头一笔实在工分。';
     }
     if (category === 'authority-conflict') {
-      return '在' + workplace + '，' + supervisor + '临时要求你把“' + duties + '”之外的一项差错也签在自己名下，并说以后再补手续。你没有只用服从或辞工两种办法处理，而是请' + colleague + '带来当班记录，把本人经手、主管批准和尚未确认三部分拆开。' + employer + '最后只让你补做有权限的一段，另两段留给原经手人；当年少了一次加钱机会，后来复核时却能查清责任，没有把关系压力改写成自愿承担。';
+      return '在' + workplace + '赶活到半夜，' + supervisor + '忽然拿来一笔明显不在你手上的错账，板着脸要你先签字顶下来“回头再补”。你心里明白这口黑锅背不得，沉住气请来' + colleague + '对照当日台账，把经手前后理得清清楚楚。' + employer + '最终没再强压，虽少赚了点迎合的赏钱，腰杆倒挺得笔直。';
     }
     if (category === 'colleague-change') {
-      return colleague + '在' + workplace + '告诉你，自己的工资、身体或家口已不能继续照旧排班，准备换岗、停工或离开。你们先把共同做过的“' + duties + '”、尚未交清的物件和最后一笔结算逐项写下，再由' + supervisor + '确认谁接下一班。你必须重新学习一段原先由同事承担的工作，但' + colleague + '没有因为与你熟识就被永久留下；当年工作速度变慢，下一年这段交接会决定新人、返工与欠薪分别由谁答复。';
+      return '收工路上，' + colleague + '闷头走了半条街才叹气告诉你：家里老亲病重加上工钱吃紧，准备辞去' + workplace + '的差事另谋活路。临走前你们俩把共经手的物件与手头活计交接利索，' + supervisor + '顺势把空出的那一截担子也压到了你肩上。人走茶凉是常事，独独心里空落落了好些天。';
     }
-    return publicPerson + '来到' + workplace + '，拿着先前留下的凭据追问一项尚未完成的服务。你先说明自己作为“' + role + '”究竟负责哪一段，再按“' + terms + '”核对本人请求、已经完成、需要返工和无法保证的部分；' + supervisor + '不能只让你用一句“再等等”打发。最后' + publicPerson + '得到具名答复、费用或交期更正，也保留停止、拒绝或继续申诉的选择；这次少赚或多做的成本进入当年工作账，下一次往来不再依赖模糊人情。';
+    return publicPerson + '一大早揣着旧凭据找进' + workplace + '，连声追问先前的托付为何迟迟没着落。你没拿敷衍话打发，先替对方倒杯热茶，再按「' + terms + '」把已办妥、待返工和实在难办之处一条条讲明白。虽然折腾了一整晌多费了不少口舌，临走时' + publicPerson + '脸色缓了下来，连称这处铺面办事到底还有个准谱。';
   }
 
   function genderTexts(routeKey, category) {

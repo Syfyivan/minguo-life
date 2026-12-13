@@ -45,8 +45,21 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
     const activeContacts = contacts.filter((c) => c.status !== 'deceased').slice(0, 6);
     const moreContacts = contacts.filter((c) => c.status !== 'deceased').slice(6);
     const deceasedContacts = contacts.filter((c) => c.status === 'deceased');
+    const storyArcsList = Object.values(state.storyArcs?.progress || {});
 
     bodyHtml = `
+      ${storyArcsList.length ? `
+        <div class="drawer-section">
+          <h4>半生剧目 · 长线羁绊（${storyArcsList.length}）</h4>
+          ${storyArcsList.map((arc) => `
+            <div class="person-item">
+              <b>《${esc(arc.title)}》<span style="font-weight:400;color:var(--seal);font-size:11.5px;margin-left:4px">${arc.completed ? '已落幕' : `第 ${Math.min(4, (arc.actIndex || 0) + 1)}/4 幕`}</span></b>
+              ${arc.recaps?.length ? `<small>${esc(arc.recaps[arc.recaps.length - 1])}</small>` : '<small>前尘已启，静待后文。</small>'}
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+
       <div class="drawer-section">
         <h4>父母与家门</h4>
         ${parents.length ? parents.map((p) => `
@@ -120,7 +133,7 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
                   <b>${esc(tpl.title)}</b>
                   <button type="button" class="btn btn-sm" style="min-height:26px;padding:2px 8px;font-size:11.5px"
                     data-action="start-project-direct" data-project-id="${esc(tpl.id)}"
-                    ${activeProjs.length >= 2 || state.pendingDecision || state.activeCrisis || state.activeEncounter ? 'disabled' : ''}>立项</button>
+                    ${activeProjs.length >= 2 || state.pendingDecision || state.activeCrisis || state.storyArcs?.active || state.activeEncounter ? 'disabled' : ''}>立项</button>
                 </div>
                 <small>${esc(tpl.summary)}</small>
               </div>
