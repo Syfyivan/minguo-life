@@ -81,13 +81,19 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
           ${rel.spouse ? `<small>${esc(rel.spouse.name)}（${esc(rel.spouse.occupation)}）</small>` : ''}
           <small>${esc(rel.lastInteraction || '')}</small>
         </div>
-        ${children.length ? children.map((ch) => `
+        ${children.length ? children.map((ch) => {
+          const cAge = Math.max(0, state.year - (ch.born || state.year));
+          const gcList = (ch.grandchildren || []).map((g) => `${g.name}（${Math.max(0, state.year - g.born)}岁）`).join('、');
+          return `
           <div class="person-item">
-            <b>${esc(ch.name)}（${esc(ch.kind)}）</b>
-            <small>${esc(ch.status)}</small>
+            <b>${esc(ch.name)}（${cAge} 岁 · ${esc(ch.kind)}）</b>
+            <small>${esc(ch.status)}${ch.spouseName ? ` · 伴侣：${esc(ch.spouseName)}` : ''}</small>
+            ${ch.aptitude ? `<small>资质：书香 ${ch.aptitude.book} · 手艺 ${ch.aptitude.craft} · 处世 ${ch.aptitude.social}</small>` : ''}
+            ${gcList ? `<small style="color:var(--pine);font-weight:700">孙辈：${esc(gcList)}</small>` : ''}
             <small>${esc(ch.lastUpdate || '')}</small>
           </div>
-        `).join('') : '<div class="meta-line">尚无子女或照料晚辈记录。</div>'}
+        `;
+        }).join('') : '<div class="meta-line">尚无子女或照料晚辈记录。</div>'}
       </div>
 
       <div class="drawer-section">

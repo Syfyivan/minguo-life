@@ -78,6 +78,8 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers, attrsOpen =
       <div class="meta-line">营生：${esc(roleLine)}</div>
       ${operatingBiz.length ? `<div class="meta-line" style="color:var(--pine)">在营字号：${operatingBiz.map((e) => `${esc(e.name)}（${esc(SCALE_TIER_LABELS[e.scaleTier] || '小铺')}）`).join('、')}</div>` : ''}
       ${state.lived?.health?.current?.status === 'active' ? `<div class="meta-line" style="color:var(--seal);font-weight:700">⚠ 眼下病痛：${esc(state.lived.health.current.condition)}</div>` : ''}
+      ${state.lived?.health?.current?.status === 'recovering' ? `<div class="meta-line" style="color:var(--amber);font-weight:700">✚ 恢复静养：${esc(state.lived.health.current.condition)}（宜复诊忌透支）</div>` : ''}
+      ${(state.bodyLife?.chronicConditions || []).length ? `<div class="meta-line" style="color:var(--muted)">常年旧疾：${esc(state.bodyLife.chronicConditions.join('、'))}${state.bodyLife.chronicControlledYear === state.year ? '（今年已调理平稳）' : ''}</div>` : ''}
       <div class="pace-row">
         <label for="pacePreferenceSelect">时序节奏</label>
         <select id="pacePreferenceSelect" class="ff-select" style="min-height:28px;font-size:12px;padding:2px 6px" ${state.activeCrisis || state.storyArcs?.active || state.activeEncounter || state.pendingDecision ? 'disabled' : ''}>

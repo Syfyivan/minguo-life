@@ -120,6 +120,7 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
   } else if (dist.id === 'home') {
     const templates = Game.availableProjectTemplates(state);
     const activeCount = (state.projects || []).filter((p) => p.status === 'active').length;
+    const kids = state.lived?.children || [];
     detailControlsHtml = `
       <div class="town-counter">
         <div class="town-counter-head">
@@ -139,12 +140,36 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
             </div>`
           : `<div class="meta-line">${activeCount >= 2 ? '当前两项企划名额已满，可在左栏放下旧企划后再立新项。' : '尚在少年或暂未达立项门槛，长成后可在此谋划创业、考证、还债或远行。'}</div>`}
       </div>
+      ${kids.length ? `
+        <div class="town-counter" style="margin-top:8px">
+          <div class="town-counter-head">
+            <strong>膝下子辈与孙辈（不耗精神 · 随时替孩子定名）</strong>
+          </div>
+          <div class="town-list-rows">
+            ${kids.map((ch, idx) => {
+              const cAge = Math.max(0, state.year - (ch.born || state.year));
+              const gcStr = (ch.grandchildren || []).length ? ` · 孙辈：${ch.grandchildren.map((g) => g.name).join('、')}` : '';
+              return `
+                <div class="town-list-item">
+                  <div>
+                    <strong>${esc(ch.name)}（${cAge} 岁 · ${esc(ch.status)}）</strong>
+                    <div class="meta-line">书香 ${ch.aptitude?.book ?? 20} · 手艺 ${ch.aptitude?.craft ?? 20} · 处世 ${ch.aptitude?.social ?? 20}${esc(gcStr)}</div>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-ghost" data-action="rename-child-prompt" data-child-idx="${idx}" data-child-name="${esc(ch.name)}">改名</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      ` : ''}
     `;
   } else if (dist.id === 'contacts') {
     const living = Object.values(state.contacts || {}).filter((c) => isContactMet(state, c));
     const chosen = living.find((c) => c.id === selectedContactId) || living[0] || null;
     const relStatus = state.lived?.relationship?.status || 'single';
     const canRemarry = state.age >= 24 && ['single', 'delayed', 'single-by-choice', 'widowed', 'divorced'].includes(relStatus);
+    const canRomance = Boolean(chosen && Game.isContactRomanceEligible && Game.isContactRomanceEligible(state, chosen));
+    const canPropose = canRomance && ((chosen.relation || 0) >= 48 || (chosen.courtingProgress || 0) >= 2);
     detailControlsHtml = `
       <div class="town-counter">
         <div class="town-counter-head">
@@ -165,7 +190,9 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
                 <button type="button" class="btn btn-sm btn-pine" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="chat" ${state.spirit >= 1 ? '' : 'disabled'}>提茶登门叙旧（精神 -1）</button>
                 <button type="button" class="btn btn-sm" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="ask-help" ${state.spirit >= 1 && state.age >= 15 ? '' : 'disabled'}>开口借钱周转（精神 -1）</button>
                 <button type="button" class="btn btn-sm" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="ask-intro" ${state.spirit >= 1 && state.age >= 15 ? '' : 'disabled'}>托写跨行荐信（精神 -1）</button>
-                ${canRemarry ? `<button type="button" class="btn btn-sm btn-primary" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="remarry" ${state.spirit >= 1 ? '' : 'disabled'}>托其说媒议亲（精神 -1）</button>` : ''}
+                ${canRomance ? `<button type="button" class="btn btn-sm" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="court" ${state.spirit >= 1 ? '' : 'disabled'}>约茶散步示好（精神 -1）</button>` : ''}
+                ${canRomance ? `<button type="button" class="btn btn-sm btn-primary" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="propose" ${state.spirit >= 1 && canPropose ? '' : 'disabled'}>${canPropose ? '表白议亲结伴（精神 -1）' : '表白议亲（需交情≥48）'}</button>` : ''}
+                ${canRemarry ? `<button type="button" class="btn btn-sm btn-ghost" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="remarry" ${state.spirit >= 1 ? '' : 'disabled'}>托其说媒议亲（精神 -1）</button>` : ''}
               </div>
             </div>`
           : `<div class="meta-line">眼下暂无可当面登门的在世熟人。</div>`}
@@ -199,19 +226,20 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
       : '';
   }
 
+  const medInfo = Game.computeMedicalFee ? Game.computeMedicalFee(state) : { fee: 1.2, stageLabel: '挂号把脉抓药调理', tag: '' };
   const visitBtnLabels = {
     home: '留在宅中整顿家务陪家人（休整 +1 · 限 1 次）',
     workplace: '在处所加班盘账挣零用（精神 -2）',
     market: '逛遍米市摊位打听行情（精神 -1）',
     bank: '向老账房探询银根与风声（精神 -1）',
     teahouse: '喝茶读报听满城风声（精神 -1）',
-    clinic: '挂号把脉抓药调理（现钞 -1.2 · 精神 -1）',
+    clinic: `${medInfo.stageLabel}（现钞 -${medInfo.fee}${medInfo.tag ? ` · ${medInfo.tag}` : ''} · 精神 -1）`,
     port: '赴码头车站查船期寄家书（精神 -2）',
   };
   const visitNeedSpirit = { home: -1, workplace: 2, market: 1, bank: 1, teahouse: 1, clinic: 1, port: 2 }[dist.id] ?? 1;
   const ageLockedDistrict = state.age < 13 && ADULT_ONLY_DISTRICTS.has(dist.id);
   const retiredWorkplace = dist.id === 'workplace' && Boolean(state.lived?.career?.retiredYear || state.post1949?.employment?.status === 'retired');
-  const clinicShortCash = dist.id === 'clinic' && (h.cash || 0) < 1.2;
+  const clinicShortCash = dist.id === 'clinic' && (h.cash || 0) < medInfo.fee;
   const visitBlocked = dist.visited
     || ageLockedDistrict
     || retiredWorkplace
@@ -231,7 +259,7 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
               : (dist.visited
               ? `${periodWord}已实地走访过此处`
               : (clinicShortCash
-                ? '手头现钞不足 1.2（暂无法挂号抓药）'
+                ? `手头现钞不足 ${medInfo.fee}（暂无法${esc(medInfo.stageLabel)}）`
                 : (visitNeedSpirit < 0 && recoveryUsed ? `${periodWord}已休整过一次` : esc(visitBtnLabels[dist.id] || '实地走动')))))}
         </button>
       </div>`

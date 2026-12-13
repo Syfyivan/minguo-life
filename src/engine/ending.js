@@ -50,7 +50,10 @@ export function buildLifePortrait(C, state) {
 
   const children = lived.children || [];
   const childrenText = children.length
-    ? children.map((c) => `${c.name}（${c.status}）`).join('；') + '。'
+    ? children.map((c) => {
+        const gc = (c.grandchildren || []).length ? `，并添孙辈${c.grandchildren.map((g) => g.name).join('、')}` : '';
+        return `${c.name}（${c.status}${c.spouseName ? `，与${c.spouseName}成家` : ''}${gc}）`;
+      }).join('；') + '。'
     : '此生未养育子女，财产与照料悉依自身与亲友安排。';
 
   const contacts = Object.values(state.contacts || {});

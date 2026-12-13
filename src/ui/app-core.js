@@ -468,6 +468,16 @@ export async function bootAppWithLoader(loadContentFn) {
       ui.centerTab = 'town';
       ui.activeDistrict = 'home';
       render();
+    } else if (act === 'rename-child-prompt' && !isModalLocked()) {
+      const idx = Number(target.dataset.childIdx || 0);
+      const curName = target.dataset.childName || '';
+      const next = typeof window !== 'undefined' ? window.prompt(`替孩子「${curName}」定一个新名字（1–8字）：`, curName) : null;
+      if (next && next.trim() && next.trim() !== curName) {
+        const res = Game.executeFreeTownOp(ui.state, { type: 'rename-child', childIndex: idx, newName: next.trim() });
+        if (res.ok) scheduleAutoSave(Game, ui.state);
+        else if (ui.state.townState) ui.state.townState.lastTownNote = res.message;
+        render();
+      }
     } else if (act === 'close-drawers') {
       ui.leftDrawerOpen = false;
       ui.rightDrawerOpen = false;

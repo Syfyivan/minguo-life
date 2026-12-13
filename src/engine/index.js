@@ -5,7 +5,8 @@ import { advanceSeason, advanceYear, choose, resolveCrisisStep, resolveStoryArcS
 import { checkAndTriggerEncounter, processDelayedPayoffs, ENCOUNTER_TIER_META } from './encounters.js';
 import { checkAndTriggerStoryArc } from './story-arcs.js';
 import { getActiveMilestones, evaluateMilestones } from './milestones.js';
-import { attemptRemarriage } from './relationships.js';
+import { attemptRemarriage, isContactRomanceEligible, courtContact, renameChild } from './relationships.js';
+import { computeMedicalFee } from './health-gender.js';
 import { buildLifeChapters, buildLifePortrait, buildEndingFacts, buildEndingNarrative, buildAtlasRecord } from './ending.js';
 import { startProject, pauseOrAbandonProject, availableProjectTemplates } from './projects.js';
 import { beginWorkArrangement, submitCareerApplication, eligibleCareerTransitions, routeCareerProfileFor, routeLabelFor, effectiveWorkStatus, retireFromWork } from './career.js';
@@ -59,6 +60,10 @@ export function createEngine(C) {
     checkAndTriggerEncounter: (state, opts) => checkAndTriggerEncounter(C, state, opts),
     processDelayedPayoffs: (state) => processDelayedPayoffs(C, state),
     attemptRemarriage: (state, introducer) => attemptRemarriage(C, state, introducer),
+    isContactRomanceEligible: (state, contact) => isContactRomanceEligible(state, contact),
+    courtContact: (state, contactId, mode) => courtContact(C, state, contactId, mode),
+    renameChild: (state, childIndex, newName) => renameChild(state, childIndex, newName),
+    computeMedicalFee: (state, cond) => computeMedicalFee(state, cond),
     fastForward: (state, strategy, maxYears) => fastForwardToNextEvent(C, state, strategy, maxYears),
 
     getTownProfile: (state) => getTownProfile(C, state),

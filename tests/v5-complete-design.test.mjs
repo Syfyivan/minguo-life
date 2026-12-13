@@ -5,6 +5,7 @@ import { loadContent } from '../src/content/loader.js';
 import { createEngine } from '../src/engine/index.js';
 import { renderLeftLedger, renderCenterStage } from '../src/ui/views/stage.js';
 import { renderTownView } from '../src/ui/views/town-view.js';
+import { renderRightDrawer } from '../src/ui/views/drawers.js';
 
 let C;
 let Game;
@@ -135,4 +136,90 @@ test('Phase 1: formal age-60 voluntary retirement, age-65 automatic retirement, 
   assert.ok(s.economyLedger.holdings.cash < 18, '晚年捐资应真实扣减现钞并入流水');
   const chs = Game.buildLifeChapters(s);
   assert.ok(chs[5].text.includes('口述回忆录') && chs[5].text.includes('捐资'), '晚年回忆录与善举应织入终局第六章');
+});
+
+test('Phase 2: free courtship from real contacts, spouse co-life, child rearing/decisions/grandchildren, and 2-stage wartime medical care', () => {
+  // 1. 通讯录具名熟人自由追求与成婚
+  const s = Game.createGame({ familyKey: 'subeipoor', gender: '女', name: '李秀禾', seed: 31 });
+  s.year = 1930;
+  s.age = 20;
+  s.spirit = 12;
+  const peer = s.contacts.ding_youshun;
+  assert.ok(peer, '应存在同龄熟人丁友顺');
+  peer.born = 1909;
+  peer.relation = 72;
+  peer.agency = 55;
+  assert.equal(Game.isContactRomanceEligible(s, peer), true, '同龄未婚熟人应支持自由追求');
+  const townC = renderTownView({ Game, state: s, activeDistrict: 'contacts', selectedContactId: peer.id });
+  assert.ok(townC.includes('约茶散步示好') && townC.includes('表白议亲结伴'), '亲友坊应显示约茶示好与表白议亲按钮');
+
+  const courtRes = Game.performDistrictVisit(s, 'contacts', { contactId: peer.id, intent: 'court' });
+  assert.equal(courtRes.ok, true);
+  // 下一回合正式表白议亲成婚
+  s.townState.visitedThisSeason = [];
+  s.spirit = 12;
+  peer.relation = 85;
+  const propRes = Game.performDistrictVisit(s, 'contacts', { contactId: peer.id, intent: 'propose' });
+  assert.equal(propRes.ok, true);
+  assert.equal(s.lived.relationship.spouse?.name, peer.label, '自由表白成功后，该熟人应直接带着真名成为伴侣');
+
+  // 婚后解锁伴侣日常互动
+  const marriedActs = Game.allAvailableActions(s);
+  assert.ok(marriedActs.some((a) => a.id === 'dyn-spouse-date') && marriedActs.some((a) => a.id === 'dyn-spouse-ledger'), '婚后应解锁伴侣同游与灯下核账日常');
+
+  // 2. 子女改名、教导、7/15/22 岁关键抉择与添孙
+  s.lived.children.push({
+    name: '李小宝', born: 1923, kind: '子女', status: '幼年成长中',
+    aptitude: { book: 25, craft: 20, social: 20 }, grandchildren: [], relationship: 60, milestonesTriggered: {},
+  });
+  const rn = Game.executeFreeTownOp(s, { type: 'rename-child', childIndex: 0, newName: '李念书' });
+  assert.equal(rn.ok, true);
+  assert.equal(s.lived.children[0].name, '李念书');
+
+  // 触发 7 岁启蒙择校抉择
+  s.economyLedger.holdings.cash = 15;
+  s.timeMode = 'annual';
+  s.lastEncounterStep = 0;
+  s.storyArcs.lastFiredStep = 0;
+  Game.advanceYear(s, ['dyn-child-teach']);
+  assert.ok(s.lived.children[0].aptitude.book >= 33, '灯下教孩子认字应显著提升书香资质');
+  // 找到并处理 child-edu-7:0
+  while (s.activeCrisis || s.storyArcs?.active || s.activeEncounter) resolveAllBlockingModals(s);
+  if (s.pendingDecision && s.pendingDecision.id === 'child-edu-7:0') {
+    Game.choose(s, 'modern-school');
+    assert.equal(s.lived.children[0].educationChoice, 'modern-school');
+  }
+
+  // 验证 22 岁婚嫁与喜添孙辈
+  s.lived.children[0].adultPath = '在中学教书育人';
+  s.lived.children[0].marriedYear = 1944;
+  s.lived.children[0].spouseName = '林婉清';
+  s.year = 1947;
+  s.age = 37;
+  s.pacePreference = 'annual-fast';
+  s.timeMode = 'annual';
+  resolveAllBlockingModals(s);
+  Game.advanceYear(s, ['rest']);
+  assert.ok((s.lived.children[0].grandchildren || []).length >= 1, '子辈成婚 2–3 年后应自然喜添孙辈');
+  const drawerPeopleHtml = renderRightDrawer({ Game, C, state: s, activeTab: 'people', logPage: 0 });
+  assert.ok(drawerPeopleHtml.includes('孙辈：'), '右栏家口抽屉应展示孙辈名录');
+
+  // 3. 写实两阶段急重症治疗与战时缺药涨价
+  const med = Game.createGame({ familyKey: 'subeipoor', gender: '男', seed: 55 });
+  med.year = 1940;
+  med.age = 30;
+  med.economyLedger.holdings.cash = 10;
+  med.lived.health.current = {
+    type: 'episode', year: 1940, condition: '劳顿吐血与肺弱', severity: 'severe', status: 'active',
+  };
+  const feeWar = Game.computeMedicalFee(med, med.lived.health.current);
+  assert.ok(feeWar.wartimeShortage && feeWar.fee > 3.5, `抗战期无医界熟人时急重症应体现缺药加价（实际 ${feeWar.fee}）`);
+  const stage1 = Game.performDistrictVisit(med, 'clinic');
+  assert.equal(stage1.ok, true);
+  assert.equal(med.lived.health.current?.status, 'recovering', '急重症首次诊治后应转入恢复静养期而非当场秒愈');
+  med.townState.visitedThisSeason = [];
+  med.spirit = 12;
+  const stage2 = Game.performDistrictVisit(med, 'clinic');
+  assert.equal(stage2.ok, true);
+  assert.equal(med.lived.health.current, null, '恢复期再次复诊调理后应彻底断根康复');
 });

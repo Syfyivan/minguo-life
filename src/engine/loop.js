@@ -3,7 +3,7 @@ import { clone, clamp, has, addUnique, applyDelta, applySubjectEffects, applyCon
 import { settleSeasonalEconomy, settleAnnualEconomy, applyEconomyDelta, startDecisionEnterprise, SEASON_NAMES } from './economy.js';
 import { buildGenderContext, tickHealthAndBody, shouldDieThisYear } from './health-gender.js';
 import { setRoute, beginWorkArrangement, processWorkArrangement, processCareerApplications, submitCareerApplication, resolveEmployment, resolveLaterLifeEmployment, recordAnnualCareerWork, routeCareerProfileFor, syncCareerSeniorityAndRetirement, retireFromWork } from './career.js';
-import { tickParentsLifecycle, tickSpouseAndMarriage, tickChildrenLifecycle, tickAutonomousPeople, applyRelationshipEntry, applyRelationshipResolution, resolvePost1949Relationship, applyFamilyFuture } from './relationships.js';
+import { tickParentsLifecycle, tickSpouseAndMarriage, tickChildrenLifecycle, tickAutonomousPeople, applyRelationshipEntry, applyRelationshipResolution, resolvePost1949Relationship, applyFamilyFuture, buildChildMilestoneDecisions, applyChildMilestoneChoice } from './relationships.js';
 import { applyPublicEffect, tickPublicLifeDynamics, publicConditionResult } from './public-life.js';
 import { startProject } from './projects.js';
 import { matchesScope, processOrdinaryLife, processEraEvents, resolveSceneText, composeSeasonalStory } from './events.js';
@@ -56,6 +56,10 @@ export function optionAvailability(C, state, option) {
 }
 
 export function presentDecision(C, state, decision) {
+  // 动态子女择校/分流/婚嫁抉择已自带完整 options 与可用性
+  if (String(decision.id || '').startsWith('child-')) {
+    return Object.assign({ year: state.year }, decision);
+  }
   const promptByGender = decision.promptByGender?.[state.identity.gender];
   let rawPrompt = String(promptByGender || decision.prompt || '');
   // 动态按真实年龄生成 1949 与 1982 时代转折文案，彻底杜绝 19 岁被叫“三十九至四十一岁”、52 岁被叫“垂暮之年”的年龄穿帮！
@@ -106,20 +110,24 @@ export function collectDecisions(C, state) {
     return matchesScope(C, state, dec);
   });
 
+  const childDecs = buildChildMilestoneDecisions(state);
+  const allMatched = [...matched, ...childDecs];
+
   const priorityOf = (dec) => {
     if (dec.id === 'final-1949' || dec.id === 'post49-arrival') return 100;
     if (dec.urgency === 'critical' || dec.year === 1937 || dec.year === 1948) return 85;
     if (has(deferredIds, dec.id)) return 75;
+    if (String(dec.id || '').startsWith('child-')) return 70;
     if (dec.families && dec.families.length) return 65;
     return 50;
   };
-  matched.sort((a, b) => priorityOf(b) - priorityOf(a));
+  allMatched.sort((a, b) => priorityOf(b) - priorityOf(a));
 
   const cap = MAJOR_TURNING_YEARS.has(state.year) ? 3 : 2;
-  const thisYear = matched.slice(0, cap);
-  const overflow = matched.slice(cap);
+  const thisYear = allMatched.slice(0, cap);
+  const overflow = allMatched.slice(cap);
 
-  state.deferredDecisions = overflow.map((d) => d.id);
+  state.deferredDecisions = overflow.filter((d) => !String(d.id || '').startsWith('child-')).map((d) => d.id);
   thisYear.forEach((d) => {
     const idx = state.deferredDecisions.indexOf(d.id);
     if (idx >= 0) state.deferredDecisions.splice(idx, 1);
@@ -459,6 +467,7 @@ export function choose(C, state, optionId) {
   if (option.relationshipEntry) applyRelationshipEntry(C, state, option.relationshipEntry);
   if (option.relationshipResolution) applyRelationshipResolution(state, option.relationshipResolution);
   if (decision.id === 'family-future') applyFamilyFuture(C, state, option.id);
+  if (String(decision.id || '').startsWith('child-')) applyChildMilestoneChoice(C, state, decision.id, option.id);
   if (option.enterpriseStart) startDecisionEnterprise(C, state, option.enterpriseStart, `decision:${decision.id}:${option.id}`);
   if (option.spouseStatus && state.subjects?.spouse) state.subjects.spouse.status = option.spouseStatus;
 

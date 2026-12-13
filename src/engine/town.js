@@ -3,7 +3,8 @@ import { clamp, round1, addUnique, applyDelta, addChannels, addLog, addFact, syn
 import { ensureEconomyLedger, computeSeasonalPrices, applyEconomyDelta, computeClassPosition, SEASON_NAMES, recordLedgerTransaction } from './economy.js';
 import { beginWorkArrangement, submitCareerApplication, eligibleCareerTransitions, effectiveWorkStatus, retireFromWork } from './career.js';
 import { startProject, pauseOrAbandonProject, advanceMatchingProjects } from './projects.js';
-import { computeSubjectResponse, attemptRemarriage } from './relationships.js';
+import { computeSubjectResponse, attemptRemarriage, courtContact, renameChild } from './relationships.js';
+import { applyMedicalTreatment } from './health-gender.js';
 import { evaluateMilestones } from './milestones.js';
 
 export const PRE1949_RELOCATE_CITIES = [
@@ -298,6 +299,11 @@ export function executeFreeTownOp(C, state, op = {}) {
     if (!res.ok) return res;
     ts.currentDistrict = 'workplace';
     message = res.message;
+  } else if (op.type === 'rename-child') {
+    const res = renameChild(state, Number(op.childIndex || 0), op.newName);
+    if (!res.ok) return res;
+    ts.currentDistrict = 'home';
+    message = res.message;
   } else if (op.type === 'apply-transition') {
     const res = submitCareerApplication(C, state, op.transitionId);
     if (!res.ok) return { ok: false, message: res.reason || '当前不满足跨行申请条件。' };
@@ -402,24 +408,9 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
       : '茶客们正传阅新印的日报，谈论各地战讯与物价起落。';
     outcomeText = `花一壶茶钱在${distMeta.name}从头翻完今日报纸，听街坊细谈时局。${transHint}`;
   } else if (districtId === 'clinic') {
-    const ledger = ensureEconomyLedger(state);
-    if ((ledger.holdings.cash || 0) < 1.2) {
-      return { ok: false, message: '看诊抓药至少需现钞 1.2，手头现钞不足。' };
-    }
-    applyEconomyDelta(state, { cash: -1.2 }, { kind: 'town', title: `${distMeta.name}看诊抓药` });
-    applyDelta(C, state, { health: 6, mind: 1 });
-    if (state.lived?.health?.current?.status === 'active') {
-      const cur = state.lived.health.current;
-      cur.status = 'treated';
-      const treatTime = state.timeMode === 'seasonal' ? `${state.year} 年${profile.seasonName}` : `${state.year} 年`;
-      cur.result = `${treatTime}赴${distMeta.name}延医服药，${cur.condition}得以缓解。`;
-      state.lived.health.treatedCount = (state.lived.health.treatedCount || 0) + 1;
-      state.lived.health.history.push({ type: 'treatment', year: state.year, condition: cur.condition, text: cur.result });
-      state.lived.health.current = null;
-      outcomeText = `赴${distMeta.name}花 1.2 现钞把脉抓药，「${cur.condition}」渐得压制，大夫叮嘱近几月切莫透支。`;
-    } else {
-      outcomeText = `在${distMeta.name}花 1.2 现钞请大夫把脉开了两帖固本汤药，连日劳顿的身子舒展了不少。`;
-    }
+    const res = applyMedicalTreatment(C, state, distMeta.name);
+    if (!res.ok) return res;
+    outcomeText = res.message;
   } else if (districtId === 'contacts') {
     const contactId = opts.contactId;
     const contact = contactId ? state.contacts?.[contactId] : Object.values(state.contacts || {}).find((c) => isContactMet(state, c));
@@ -473,6 +464,11 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
       } else {
         outcomeText = `${contact.label}合手婉拒了引荐之请，言明「${contact.boundary || '宁缺毋滥，不替未摸清底细的差事写保单'}」。`;
       }
+    } else if (intent === 'court' || intent === 'propose') {
+      const res = courtContact(C, state, contact.id, intent === 'propose' ? 'propose' : 'date');
+      if (!res.ok) return res;
+      label = intent === 'propose' ? `向${contact.label}表白议亲` : `约${contact.label}品茗散步`;
+      outcomeText = res.message;
     } else if (intent === 'remarry') {
       const rm = attemptRemarriage(C, state, contact);
       if (!rm.ok) return rm;

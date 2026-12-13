@@ -1,5 +1,6 @@
-// 8 维动态性别处境（genderContext）、身体生活（bodyLife）、疾病演进、年龄曲线与写实死亡窗口
-import { clamp, round1, random, stableIndex, addFact, addLog } from './utils.js';
+// 8 维动态性别处境（genderContext）、身体生活（bodyLife）、写实分级疾病与战时缺药、年龄曲线与写实死亡窗口
+import { clamp, round1, random, stableIndex, addFact, addLog, isContactMet } from './utils.js';
+import { ensureEconomyLedger, applyEconomyDelta } from './economy.js';
 
 export function buildGenderContext(C, state) {
   const isFemale = state.identity.gender === '女';
@@ -134,6 +135,97 @@ export function pickIllnessForState(state) {
   return pool[idx];
 }
 
+// 动态计算看诊药费：区分急重症两阶段治疗、战时/金圆券缺药加价、以及医界熟人平价留药折扣
+export function computeMedicalFee(state, conditionObj = null) {
+  const cur = conditionObj || state.lived?.health?.current || null;
+  let base = 1.2;
+  let stageLabel = '固本调理';
+  if (cur && cur.status === 'recovering') {
+    base = 1.0;
+    stageLabel = '复诊巩固';
+  } else if (cur && cur.status === 'active') {
+    if (cur.severity === 'severe') { base = 2.8; stageLabel = '急重诊治（首诊）'; }
+    else if (cur.severity === 'acute') { base = 2.0; stageLabel = '急症诊治（首诊）'; }
+    else { base = 1.4; stageLabel = '对症抓药'; }
+  }
+  const wartimeShortage = (state.year >= 1937 && state.year <= 1945) || state.year === 1948 || state.year === 1949;
+  const medFriend = Object.values(state.contacts || {}).find((c) => isContactMet(state, c) && (c.relation || 0) >= 42 && /大夫|医师|药铺|医馆|护士|产婆|郎中|药行|医/.test(String(c.role || '')));
+  let fee = base;
+  let tag = '';
+  if (wartimeShortage) {
+    if (medFriend) {
+      fee = round1(base * 1.05);
+      tag = `战时紧药·获${medFriend.label}平价留药`;
+    } else {
+      fee = round1(base * 1.6);
+      tag = '战时缺药加价';
+    }
+  } else if (medFriend) {
+    fee = Math.max(0.8, round1(base * 0.85));
+    tag = `熟人${medFriend.label}诊金从宽`;
+  }
+  return { fee, base, stageLabel, tag, wartimeShortage, medFriendName: medFriend?.label || null };
+}
+
+// 统一写实分级医疗处理（轻症一次断根；急重症分两阶段：首诊压症 -> 恢复期复诊/静养断根；慢性旧疾按年压症调理）
+export function applyMedicalTreatment(C, state, placeName = '街口诊所') {
+  const ledger = ensureEconomyLedger(state);
+  const health = state.lived.health;
+  const bodyLife = ensureBodyLife(state);
+  const cur = health.current;
+  const info = computeMedicalFee(state, cur);
+
+  if ((ledger.holdings.cash || 0) < info.fee) {
+    return { ok: false, message: `${info.stageLabel}需现钞 ${info.fee}${info.tag ? `（${info.tag}）` : ''}，眼下手头现钞不足（当前 ${ledger.holdings.cash || 0}）。` };
+  }
+
+  applyEconomyDelta(state, { cash: -info.fee }, { kind: 'medical', title: `${placeName}${info.stageLabel}`, note: info.tag || '' });
+  health.treatedCount = (health.treatedCount || 0) + 1;
+  const noteSuffix = info.tag ? `（${info.tag}）` : '';
+
+  if (cur && cur.status === 'active') {
+    if (cur.severity === 'severe' || cur.severity === 'acute') {
+      cur.status = 'recovering';
+      cur.recoveringSinceYear = state.year;
+      cur.result = `${state.year} 年在${placeName}首诊压住「${cur.condition}」，转入静养恢复期，仍须复诊巩固且切忌透支。`;
+      state.res.health = clamp(round1((state.res.health || 50) + (cur.severity === 'severe' ? 6 : 7)), 0, 100);
+      state.attrs.mind = clamp(round1((state.attrs.mind || 20) + 1), 0, 100);
+      health.history.push({ type: 'treatment', year: state.year, condition: cur.condition, text: cur.result });
+      addLog(state, `【首诊稳势】花现钞 ${info.fee}${noteSuffix}在${placeName}诊治「${cur.condition}」，急势暂压转入恢复静养期。`, 'info', 'health');
+      return { ok: true, fee: info.fee, message: `在${placeName}花现钞 ${info.fee}${noteSuffix}问诊抓药，「${cur.condition}」急势已压住，转入恢复期——下回合复诊巩固且切莫熬夜透支方可彻底断根。` };
+    }
+    cur.status = 'treated';
+    cur.result = `${state.year} 年及时在${placeName}对症服药，「${cur.condition}」顺利痊愈。`;
+    state.res.health = clamp(round1((state.res.health || 50) + 8), 0, 100);
+    state.attrs.mind = clamp(round1((state.attrs.mind || 20) + 2), 0, 100);
+    health.history.push({ type: 'treatment', year: state.year, condition: cur.condition, text: cur.result });
+    health.current = null;
+    addLog(state, `【诊治康复】花现钞 ${info.fee}${noteSuffix}在${placeName}治妥「${cur.condition}」。`, 'good', 'health');
+    return { ok: true, fee: info.fee, message: `在${placeName}花现钞 ${info.fee}${noteSuffix}对症抓药休养，「${cur.condition}」已见大好断根。` };
+  }
+
+  if (cur && cur.status === 'recovering') {
+    const condName = cur.condition;
+    cur.status = 'treated';
+    cur.result = `${state.year} 年按期赴${placeName}复诊巩固，「${condName}」彻底断根痊愈。`;
+    state.res.health = clamp(round1((state.res.health || 50) + 8), 0, 100);
+    state.attrs.mind = clamp(round1((state.attrs.mind || 20) + 2), 0, 100);
+    health.history.push({ type: 'treatment', year: state.year, condition: condName, text: cur.result });
+    health.current = null;
+    addLog(state, `【复诊断根】花现钞 ${info.fee}${noteSuffix}在${placeName}复诊调理，「${condName}」彻底康复。`, 'good', 'health');
+    return { ok: true, fee: info.fee, message: `按期赴${placeName}花现钞 ${info.fee}${noteSuffix}复诊调理，「${condName}」终于彻底断根、元气回升。` };
+  }
+
+  // 无急性病症时：若有慢性旧疾则今年压症平稳，否则固本汤药养身
+  state.res.health = clamp(round1((state.res.health || 50) + 6), 0, 100);
+  state.attrs.mind = clamp(round1((state.attrs.mind || 20) + 1), 0, 100);
+  if ((bodyLife.chronicConditions || []).length > 0) {
+    bodyLife.chronicControlledYear = state.year;
+    return { ok: true, fee: info.fee, message: `在${placeName}花现钞 ${info.fee}${noteSuffix}按方抓药调理「${bodyLife.chronicConditions[0]}」，今年旧疾平稳不作祟。` };
+  }
+  return { ok: true, fee: info.fee, message: `在${placeName}花现钞 ${info.fee}${noteSuffix}请大夫把脉开了两帖固本汤药，连日劳顿的身子舒展了不少。` };
+}
+
 export function tickHealthAndBody(C, state) {
   const health = state.lived.health;
   const bodyLife = ensureBodyLife(state);
@@ -149,8 +241,22 @@ export function tickHealthAndBody(C, state) {
     }
   }
 
-  // 2. 处理旧病未治的真实后果（不再 2 年自动白给痊愈！）
-  if (health.current && health.current.status === 'active') {
+  // 2. 处理旧病未治及恢复期静养/透支复发的真实后果（不再 2 年自动白给痊愈！）
+  if (health.current && health.current.status === 'recovering') {
+    const recYears = state.year - (health.current.recoveringSinceYear || state.year);
+    if (state.spirit <= 2 && random(state) < 0.48) {
+      health.current.status = 'active';
+      health.current.year = state.year;
+      state.res.health = clamp(round1(state.res.health - 5), 0, 100);
+      addLog(state, `【静养透支复发】「${health.current.condition}」恢复期强撑劳累导致病情反复，须重新诊治休养。`, 'bad', 'health');
+    } else if (recYears >= 1) {
+      const curedName = health.current.condition;
+      health.current.status = 'treated';
+      health.current.result = '经过静养调理未再透支，元气渐复、病情彻底平息。';
+      health.current = null;
+      addLog(state, `【静养痊愈】「${curedName}」经过仔细将养已彻底平复。`, 'good', 'health');
+    }
+  } else if (health.current && health.current.status === 'active') {
     const untreatedYears = state.year - (health.current.year || state.year);
     if (untreatedYears >= 1) {
       if (health.current.severity === 'severe' || health.current.severity === 'acute') {
@@ -175,6 +281,10 @@ export function tickHealthAndBody(C, state) {
         health.current = null;
       }
     }
+  }
+  // 慢性旧疾若本年未曾调理压症，岁末隐微耗损元气
+  if ((bodyLife.chronicConditions || []).length > 0 && bodyLife.chronicControlledYear !== state.year && state.age >= 35 && state.year % 2 === 0) {
+    state.res.health = clamp(round1(state.res.health - 1.5), 0, 100);
   }
 
   // 3. 触发新的具名疾病发作（按种子个体化抖动窗口 ±3 岁，体魄强健者可安然躲过，彻底告别“逢 8/26 岁必病”！）

@@ -4,7 +4,8 @@ import { ensureEconomyLedger, convertHolding, applyEconomyDelta } from './econom
 import { ensureEmployment, effectiveWorkStatus, resolveEmployment, recordAnnualCareerWork, eligibleCareerTransitions, submitCareerApplication } from './career.js';
 import { ensurePublicLife, applyPublicEffect, publicConditionResult } from './public-life.js';
 import { activeProjects, advanceMatchingProjects, availableProjectTemplates, startProject } from './projects.js';
-import { computeSubjectResponse } from './relationships.js';
+import { computeSubjectResponse, ensureChildFields } from './relationships.js';
+import { computeMedicalFee, applyMedicalTreatment } from './health-gender.js';
 import { ensureTownState } from './town.js';
 
 export function effectiveActionSpirit(state, rawSpirit) {
@@ -271,17 +272,21 @@ export function buildDynamicTurnActions(C, state) {
     });
   }
 
-  // 1. 急务：生病求医
-  if (state.lived?.health?.current?.status === 'active') {
+  // 1. 急务：生病求医（支持急性首诊与恢复期复诊两阶段，自动折算战时缺药或医界熟人折扣）
+  const curIll = state.lived?.health?.current;
+  if (curIll && (curIll.status === 'active' || curIll.status === 'recovering')) {
+    const med = computeMedicalFee(state, curIll);
+    const isRec = curIll.status === 'recovering';
     dynamic.push({
       id: 'dyn-urgent-treat',
-      name: `请大夫诊治「${state.lived.health.current.condition}」`,
+      name: isRec ? `复诊调理「${curIll.condition}」彻底断根（${med.fee}钞）` : `请大夫诊治「${curIll.condition}」（${med.fee}钞）`,
       category: 'urgent',
-      spirit: 2,
+      spirit: isRec ? 1 : 2,
       urgentAction: true,
-      delta: { health: 8, mind: 2 },
-      economyDelta: { cash: -1.4 },
-      note: '趁病势未深及早抓药休养，花一笔药钱免得拖成常年旧疾。',
+      delta: { health: isRec ? 7 : 6, mind: 1 },
+      note: isRec
+        ? `当前处于恢复静养期，花 ${med.fee} 现钞复诊抓药可彻底断根${med.tag ? `（${med.tag}）` : ''}，切莫熬夜透支防复发。`
+        : `${curIll.severity === 'severe' || curIll.severity === 'acute' ? '急重病势须分首诊稳势与下季复诊两步将养' : '趁病势未深及早抓药休养'}，本次诊费 ${med.fee} 现钞${med.tag ? `（${med.tag}）` : ''}。`,
       _handler: 'treat-active-illness',
     });
   }
@@ -492,6 +497,59 @@ export function buildDynamicTurnActions(C, state) {
         _contactId: target.id,
       });
     }
+  }
+
+  // 6.5 婚后伴侣日常共度 & 亲子养育教导（让伴侣和孩子不再只是抽屉里的静态文字！）
+  const relInfo = state.lived?.relationship;
+  if (relInfo?.spouse && relInfo.spouse.status !== 'dead' && ['married', 'partnered-separate-homes'].includes(relInfo.status)) {
+    const spName = relInfo.spouse.name;
+    dynamic.push(
+      {
+        id: 'dyn-spouse-date',
+        name: `同伴侣「${spName}」逛戏园茶楼叙旧`,
+        category: 'people',
+        spirit: 1,
+        delta: { relation: 3, mind: 2 },
+        note: `忙里偷闲同${spName}喝一壶清茶、看半折戏，把柴米烦忧暂搁一旁，增进彼此默契。`,
+        _handler: 'spouse-date',
+      },
+      {
+        id: 'dyn-spouse-ledger',
+        name: `与「${spName}」灯下核账、商量家计与分工`,
+        category: 'people',
+        spirit: 1,
+        delta: { mind: 2, relation: 2, position: 1 },
+        note: `把双方工钱、家务与长远打算摊开商量妥帖，减少往后积怨与冷战。`,
+        _handler: 'spouse-ledger',
+      },
+    );
+  }
+  const raisingChild = (state.lived?.children || []).find((c) => {
+    const cAge = state.year - (c.born || state.year);
+    return cAge >= 3 && cAge <= 18;
+  });
+  if (raisingChild) {
+    ensureChildFields(raisingChild);
+    dynamic.push(
+      {
+        id: 'dyn-child-teach',
+        name: `灯下教「${raisingChild.name}」认字算账与道理`,
+        category: 'people',
+        spirit: 1,
+        delta: { relation: 2, mind: 2, knowledge: 1 },
+        note: `趁晚间教${raisingChild.name}读写算盘、讲世道人情（提升孩子书香资质与亲子情谊，影响日后成年去向）。`,
+        _handler: 'child-teach',
+      },
+      {
+        id: 'dyn-child-craft',
+        name: `带「${raisingChild.name}」学手艺、逛集市见世面`,
+        category: 'people',
+        spirit: 1,
+        delta: { relation: 2, craft: 1, network: 1 },
+        note: `领着${raisingChild.name}认行情、学立身手艺（提升孩子手艺与处世资质，为少年分流打底）。`,
+        _handler: 'child-craft',
+      },
+    );
   }
 
   // 7. 才艺、文艺、音乐、戏曲、武术、外文、厨艺、摄影与演剧社（满足年龄与属性条件即解锁，人生不止埋头苦干！）
@@ -986,13 +1044,42 @@ export function processActions(C, state, actionIds) {
     if (times === 0 && scale > 0) {
       // 处理动态专项动作
       if (action._handler === 'treat-active-illness' && state.lived.health.current) {
-        const cur = state.lived.health.current;
-        cur.status = 'treated';
-        cur.result = `${state.year} 年及时延医服药，${cur.condition}得以控制，但仍需几月避劳。`;
-        state.lived.health.treatedCount = (state.lived.health.treatedCount || 0) + 1;
-        state.lived.health.history.push({ type: 'treatment', year: state.year, condition: cur.condition, text: cur.result });
-        state.lived.health.current = null;
-        outcomes.push(cur.result);
+        const res = applyMedicalTreatment(C, state, '医馆药铺');
+        outcomes.push(res.message);
+      } else if (action._handler === 'spouse-date') {
+        const rel = state.lived?.relationship;
+        if (rel?.spouse) {
+          rel.lastInteractionYear = state.year;
+          rel.lastInteraction = `${state.year} 年同${rel.spouse.name}偷闲逛了茶楼戏园，彼此心头暖融融的。`;
+          if ((rel.conflictCount || 0) > 0) rel.conflictCount -= 1;
+          outcomes.push(`趁闲暇拉着${rel.spouse.name}在茶楼听了一折好戏、沿街买了两包糖炒栗子，连日劳累与小隔阂一扫而空。`);
+        }
+      } else if (action._handler === 'spouse-ledger') {
+        const rel = state.lived?.relationship;
+        if (rel?.spouse) {
+          rel.lastInteractionYear = state.year;
+          rel.lastInteraction = `${state.year} 年同${rel.spouse.name}摊开家计账本商定分工与储蓄，日子越过越有章法。`;
+          outcomes.push(`灯下同${rel.spouse.name}把柴米账、旧债与往后打算一一对齐，夫妻同心家计愈稳。`);
+        }
+      } else if (action._handler === 'child-teach') {
+        const ch = (state.lived?.children || []).find((c) => { const a = state.year - (c.born || state.year); return a >= 3 && a <= 18; });
+        if (ch) {
+          ensureChildFields(ch);
+          ch.aptitude.book = clamp(ch.aptitude.book + 8, 0, 100);
+          ch.relationship = clamp(ch.relationship + 5, 0, 100);
+          ch.lastUpdate = `${state.year} 年灯下跟你习字算账，书香资质大长（书香 ${ch.aptitude.book}）。`;
+          outcomes.push(`煤油灯下耐着性子教${ch.name}写字拨算盘，孩子记性极好，书香资质长进明显（书香 ${ch.aptitude.book}）。`);
+        }
+      } else if (action._handler === 'child-craft') {
+        const ch = (state.lived?.children || []).find((c) => { const a = state.year - (c.born || state.year); return a >= 3 && a <= 18; });
+        if (ch) {
+          ensureChildFields(ch);
+          ch.aptitude.craft = clamp(ch.aptitude.craft + 8, 0, 100);
+          ch.aptitude.social = clamp(ch.aptitude.social + 6, 0, 100);
+          ch.relationship = clamp(ch.relationship + 5, 0, 100);
+          ch.lastUpdate = `${state.year} 年随你逛集市学手艺，手脚越发利落（手艺 ${ch.aptitude.craft} · 处世 ${ch.aptitude.social}）。`;
+          outcomes.push(`带${ch.name}在集市与工坊间认货色、学规矩，孩子眼界开阔不少（手艺 ${ch.aptitude.craft} · 处世 ${ch.aptitude.social}）。`);
+        }
       } else if (action._handler === 'hedge-grain') {
         const res = convertHolding(state, 'cash', 'grain', Math.min(4, state.economyLedger.holdings.cash * 0.5));
         if (res.ok) outcomes.push(`赶在粮价再跳前，用 ${res.moved} 单位现钞换回一批糙米与日用棉布入仓。`);
