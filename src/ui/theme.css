@@ -1,6 +1,6 @@
 /* 《民国人生》v1.0.0 民国纸张 / 账本 / 报刊风格三栏沉浸式主题 */
-@font-face { font-family: Lora; src: url('../../_shared/fonts/Lora-Regular.ttf') format('truetype'); font-display: swap; }
-@font-face { font-family: Lora; src: url('../../_shared/fonts/Lora-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+@font-face { font-family: Lora; src: url('../../legacy/_shared/fonts/Lora-Regular.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: Lora; src: url('../../legacy/_shared/fonts/Lora-Bold.ttf') format('truetype'); font-weight: 700; font-display: swap; }
 
 :root {
   --paper: #f4ebd9;
@@ -24,7 +24,8 @@
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; }
+/* 使用 overflow-x: clip 防止横向溢出且不破坏内部 position: sticky 吸附 */
+html, body { margin: 0; padding: 0; max-width: 100%; overflow-x: clip; }
 body {
   color: var(--ink);
   background: var(--paper);
@@ -170,13 +171,18 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   align-items: start;
 }
 
-/* 左栏：身世与家计账本 */
+/* 左栏：身世与家计账本（定住随屏吸附，超出视口高度时栏内独立轻滚） */
 .sidebar-left {
   position: sticky; top: 14px;
-  display: flex; flex-direction: column; gap: 12px;
+  max-height: calc(100vh - 28px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding-right: 4px;
+  display: flex; flex-direction: column; gap: 10px;
 }
 .ledger-box {
-  padding: 13px 14px; background: var(--paper-card);
+  padding: 11px 13px; background: var(--paper-card);
   border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--shadow);
 }
 .ledger-box h3 {
@@ -342,6 +348,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 /* 右栏：可切换档案抽屉 */
 .sidebar-right {
   position: sticky; top: 14px;
+  max-height: calc(100vh - 28px);
+  display: flex; flex-direction: column;
   background: var(--paper-card); border: 1px solid var(--rule);
   border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden;
 }
@@ -685,8 +693,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 /* ======================== 响应式适配（Tablet <= 1024px & Mobile <= 760px / 390×844） ======================== */
 @media (max-width: 1060px) {
   .play-grid { grid-template-columns: 245px minmax(0, 1fr); }
+  .sidebar-left { top: 68px; max-height: calc(100vh - 82px); }
   .sidebar-right {
     position: fixed; right: 0; top: 0; bottom: 0; z-index: 50; width: min(340px, 90vw);
+    max-height: none;
     border-radius: 0; transform: translateX(102%); transition: transform .22s ease;
   }
   .sidebar-right.open { transform: translateX(0); }
@@ -700,6 +710,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .play-grid { grid-template-columns: 1fr; }
   .sidebar-left {
     position: fixed; left: 0; top: 0; bottom: 0; z-index: 50; width: min(320px, 88vw);
+    max-height: none;
     padding: 12px; background: var(--paper); overflow-y: auto;
     transform: translateX(-102%); transition: transform .22s ease;
     box-shadow: 4px 0 18px rgba(0,0,0,0.2);

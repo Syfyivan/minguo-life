@@ -26,7 +26,8 @@ test('demo.html uses zero-build native ES Modules, clean responsive CSS, and zer
   assert.doesNotMatch(html, /density-expansion-route-life|density-expansion-route-agency|demo-engine\.js/);
 
   const css = fs.readFileSync(new URL('../src/ui/theme.css', import.meta.url), 'utf8');
-  assert.match(css, /overflow-x:\s*hidden/, 'must enforce zero horizontal overflow for mobile 390x844');
+  assert.match(css, /overflow-x:\s*clip/, 'must enforce zero horizontal overflow via clip without breaking position:sticky');
+  assert.match(css, /\.sidebar-left\s*\{[^}]*position:\s*sticky/s, 'left ledger sidebar must stay sticky while scrolling center stage');
   assert.match(css, /prefers-reduced-motion/, 'must respect prefers-reduced-motion');
   assert.match(css, /min-height:\s*40px/, 'must preserve >= 40px accessible touch target height');
 });
