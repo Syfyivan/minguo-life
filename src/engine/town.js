@@ -29,6 +29,7 @@ export function ensureTownState(state) {
       goldSellPrice: prices.goldSell,
       visitedThisSeason: [],
       freeOpsThisSeason: 0,
+      recoveryUsedThisTurn: false,
       emergencyBorrowedThisSeason: false,
       lastTownNote: null,
     };
@@ -39,6 +40,7 @@ export function ensureTownState(state) {
   state.townState.goldSellPrice = prices.goldSell;
   if (!Array.isArray(state.townState.visitedThisSeason)) state.townState.visitedThisSeason = [];
   if (!Number.isFinite(state.townState.freeOpsThisSeason)) state.townState.freeOpsThisSeason = 0;
+  if (typeof state.townState.recoveryUsedThisTurn !== 'boolean') state.townState.recoveryUsedThisTurn = false;
   return state.townState;
 }
 
@@ -46,6 +48,7 @@ export function resetTownSeasonCounters(state) {
   const ts = ensureTownState(state);
   ts.visitedThisSeason = [];
   ts.freeOpsThisSeason = 0;
+  ts.recoveryUsedThisTurn = false;
   ts.emergencyBorrowedThisSeason = false;
   const prices = computeSeasonalPrices(state);
   ts.grainPrice = prices.grainBuy;
@@ -122,19 +125,13 @@ export function getTownProfile(C, state) {
   };
 }
 
+// v4.1.0 纯精力预算制：不再硬卡 2/3 格槽位，导出兼容助手统一返回当前精力预算
 export function seasonSlotCap(C, state) {
-  if (state.timeMode === 'seasonal') {
-    if (state.age >= 65) return 1;
-    return 2;
-  }
-  let stage = C.stages?.[0] || { slots: 2 };
-  (C.stages || []).forEach((s) => { if (state.age >= s.minAge) stage = s; });
-  return stage.slots || 2;
+  return state?.spiritMax || 12;
 }
 
 export function remainingSeasonSlots(C, state) {
-  const ts = ensureTownState(state);
-  return Math.max(0, seasonSlotCap(C, state) - ts.visitedThisSeason.length);
+  return Math.max(0, Number(state?.spirit || 0));
 }
 
 // 0 槽即时打理（买/卖粮、买/卖金银、还债、应急典当借贷、主动告假/调班/离岗、投递跨行申请、企划管理）
@@ -258,19 +255,16 @@ export function executeFreeTownOp(C, state, op = {}) {
   return { ok: true, message, state };
 }
 
-// 1 槽实地走动（消耗本季 1 个行动槽与相应精神，可与「本季要务」自由混搭！）
+// 耗精力实地走动（纯精力预算制：只要剩余精神够即可走访各坊区，同坊区每季限实地走访 1 次，休养类限每回合 1 次）
 export function performDistrictVisit(C, state, districtId, opts = {}) {
   if (state.over) return { ok: false, message: '此生已经落幕。' };
   if (state.activeCrisis) return { ok: false, message: '眼下正处危机紧要关头，请先定夺号外危局。' };
   if (state.pendingDecision) return { ok: false, message: '请先定夺眼前这桩关键抉择。' };
 
   const ts = ensureTownState(state);
-  if (remainingSeasonSlots(C, state) <= 0) {
-    return { ok: false, message: '本季时间槽已排满，请先过完本季再出门走动。' };
-  }
   const visitKey = districtId === 'contacts' ? `contacts:${opts.contactId || 'any'}` : districtId;
   if (ts.visitedThisSeason.some((v) => v.visitKey === visitKey)) {
-    return { ok: false, message: '本季刚去过这处，换个坊区走动或留到下季再来吧。' };
+    return { ok: false, message: '本回合刚去过这处，换个坊区走动或留待下回合再来吧。' };
   }
 
   const spiritCosts = {
@@ -284,8 +278,11 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
     port: 2,
   };
   const spiritCost = spiritCosts[districtId] ?? 1;
+  if (spiritCost < 0 && ts.recoveryUsedThisTurn) {
+    return { ok: false, message: '本回合已经休整过一次了，不必再重复宅中歇息。' };
+  }
   if (spiritCost > 0 && state.spirit < spiritCost) {
-    return { ok: false, message: `精神不足（需 ${spiritCost}，当前 ${state.spirit}），先回宅休整或过完本季再出门。` };
+    return { ok: false, message: `剩余精神不足（需 ${spiritCost} 点，当前仅余 ${state.spirit} 点），先过完本回合或稍作休养再出门。` };
   }
 
   const profile = getTownProfile(C, state);
@@ -407,6 +404,7 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
     return { ok: false, message: `未知的城埠坊区：${districtId}` };
   }
 
+  if (spiritCost < 0) ts.recoveryUsedThisTurn = true;
   state.spirit = clamp(state.spirit - spiritCost, 0, state.spiritMax);
   ts.currentDistrict = districtId;
   ts.visitedThisSeason.push({

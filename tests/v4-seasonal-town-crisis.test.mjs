@@ -87,18 +87,18 @@ test('seasonal grain/gold market prices reflect Spring peak & Autumn dip, and bi
   assert.ok(s.economyLedger.holdings.cash < cashBefore, 'same-season buy+sell cannot print free cash');
 });
 
-test('open town sandbox supports all 0-slot free management ops and 1-slot visits + 3-state contact negotiation', () => {
+test('open town sandbox supports 0-spirit free management ops and pure-spirit district visits + 3-state contact negotiation', () => {
   const s = Game.createGame({ familyKey: 'shanghailabor', gender: '女', seed: 4003 });
   s.year = 1930;
   s.age = 20;
   s.timeMode = 'seasonal';
   s.season = 0;
+  s.spirit = 5;
   s.economyLedger.holdings.cash = 15;
   s.economyLedger.holdings.debt = 5;
   setRoute(C, s, 'shanghai-textile-worker', 'test-setup');
 
-  // 0-slot ops do not consume season action slots
-  const slots0 = Game.remainingSeasonSlots(s);
+  // 0-spirit ops do not consume spirit
   assert.equal(Game.executeFreeTownOp(s, { type: 'buy-grain', amount: 2 }).ok, true);
   assert.equal(Game.executeFreeTownOp(s, { type: 'buy-gold', amount: 1 }).ok, true);
   assert.equal(Game.executeFreeTownOp(s, { type: 'repay-debt', amount: 2 }).ok, true);
@@ -106,21 +106,20 @@ test('open town sandbox supports all 0-slot free management ops and 1-slot visit
   assert.equal(Game.executeFreeTownOp(s, { type: 'borrow-emergency' }).ok, false, 'only 1 emergency borrow per season');
   assert.equal(Game.executeFreeTownOp(s, { type: 'work-arrangement', mode: 'on-leave' }).ok, true);
   assert.equal(Game.effectiveWorkStatus(s), 'on-leave');
-  assert.equal(Game.remainingSeasonSlots(s), slots0, '0-slot town ops must not consume seasonal action slots');
+  assert.equal(s.spirit, 5, '0-spirit town ops must not consume spirit');
 
-  // 1-slot timed visit consumes 1 slot and prevents duplicate same-district visit
-  const v1 = Game.performDistrictVisit(s, 'teahouse');
-  assert.equal(v1.ok, true);
-  assert.equal(Game.remainingSeasonSlots(s), slots0 - 1);
-  assert.equal(Game.performDistrictVisit(s, 'teahouse').ok, false, 'cannot spam same district twice in one season');
+  // Spirit-funded district visits allow 3+ visits if spirit suffices (no artificial 2-slot cap!)
+  assert.equal(Game.performDistrictVisit(s, 'teahouse').ok, true);
+  assert.equal(s.spirit, 4);
+  assert.equal(Game.performDistrictVisit(s, 'teahouse').ok, false, 'cannot spam same district twice in one turn');
 
-  // 1-slot contact visit with explicit contactId & intent
   const living = Object.values(s.contacts).find((c) => c.status !== 'deceased');
   assert.ok(living);
-  const v2 = Game.performDistrictVisit(s, 'contacts', { contactId: living.id, intent: 'ask-help' });
-  assert.equal(v2.ok, true);
-  assert.equal(Game.remainingSeasonSlots(s), 0, '2 timed visits exhaust the 2 seasonal slots');
-  assert.equal(Game.performDistrictVisit(s, 'port').ok, false, '0 slots left blocks further timed visits');
+  assert.equal(Game.performDistrictVisit(s, 'contacts', { contactId: living.id, intent: 'ask-help' }).ok, true);
+  assert.equal(s.spirit, 3);
+  assert.equal(Game.performDistrictVisit(s, 'port').ok, true, '3rd visit succeeds freely while spirit >= 2');
+  assert.equal(s.spirit, 1);
+  assert.equal(Game.performDistrictVisit(s, 'workplace').ok, false, 'visit costing 2 spirit blocked when only 1 spirit left');
 
   // Regional profile localization switches for post-1949 destinations
   s.year = 1955;

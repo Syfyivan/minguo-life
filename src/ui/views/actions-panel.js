@@ -1,4 +1,4 @@
-// 决策与 5 分类内联行动面板（支持弹性四季统一槽位与城埠走访联动，单回合精选 8–14 项行动）
+// 决策与 5 分类内联行动面板（v4.1.0 纯精力预算制：无死板 2/3 槽上限，凭剩余精神自由排程 + 休养限 1 次 + 透支预警）
 import { esc, renderEffectChips } from './shared.js';
 
 export function renderActionOrDecisionPanel({ Game, state, plan, ffStrategy }) {
@@ -31,48 +31,48 @@ export function renderActionOrDecisionPanel({ Game, state, plan, ffStrategy }) {
   const stage = Game.stageOf(state.age);
   const isSeasonal = state.timeMode === 'seasonal';
   const seasonName = Game.SEASON_NAMES?.[state.season || 0] || '春';
-  const totalSlots = Game.seasonSlotCap(state);
   const townVisited = state.townState?.visitedThisSeason || [];
-  const availSlots = Game.remainingSeasonSlots(state);
   const pack = Game.selectTurnActions(state, { includeLockedPreview: true });
   const curated = pack.actions || [];
   const locked = pack.locked || [];
 
   const actionMap = new Map(curated.map((a) => [a.id, a]));
-  const counts = {};
-  let plannedSpirit = 0;
-  plan.slice(0, availSlots).forEach((id) => {
+  const evalRes = Game.evaluatePlanSpirit(state, plan, actionMap);
+
+  // 可视化 12 格精力条（已留存 / 本回合将消耗 / 已耗空）
+  const spiritPips = Array.from({ length: state.spiritMax }, (_, i) => {
+    const idx = i + 1;
+    let cls = 'empty';
+    if (idx <= evalRes.projectedEndSpirit) cls = evalRes.willOverwork ? 'low' : 'remain';
+    else if (idx <= state.spirit) cls = 'spending';
+    return `<span class="spirit-pip ${cls}" aria-hidden="true"></span>`;
+  }).join('');
+
+  // 灵活日程胶囊行（彻底告别死板空槽位！）
+  const schedulePills = [];
+  townVisited.forEach((v) => {
+    schedulePills.push(`<div class="slot-pill town-used"><span>[城埠] ${esc(v.label)}</span></div>`);
+  });
+  plan.forEach((id, idx) => {
     const act = actionMap.get(id);
     if (!act) return;
-    const t = counts[id] || 0;
-    let cost = Game.effectiveActionSpirit(state, act.spirit);
-    if (cost < 0) cost = t >= 2 ? 0 : t === 1 ? Math.ceil(cost * 0.5) : cost;
-    plannedSpirit += cost;
-    counts[id] = t + 1;
+    const cost = Game.effectiveActionSpirit(state, act.spirit);
+    const tag = cost < 0 ? `+${Math.abs(cost)}` : `-${cost}`;
+    schedulePills.push(`
+      <div class="slot-pill filled">
+        <span>${idx + 1}. ${esc(act.name)}（${tag}）</span>
+        <button type="button" class="slot-clear" data-action="remove-slot" data-slot-idx="${idx}" aria-label="撤下此项安排">×</button>
+      </div>
+    `);
   });
-  const remainingSpirit = state.spirit - plannedSpirit;
 
-  // 行动槽行（先显示本季已在城埠消耗的实地走访槽，再显示本季要务槽）
-  const slotPills = [];
-  townVisited.forEach((v, idx) => {
-    slotPills.push(`<div class="slot-pill town-used"><span>${idx + 1}. [城埠] ${esc(v.label)}</span></div>`);
-  });
-  for (let i = 0; i < availSlots; i += 1) {
-    const slotNum = townVisited.length + i + 1;
-    const id = plan[i];
-    const act = id ? actionMap.get(id) : null;
-    if (act) {
-      slotPills.push(`
-        <div class="slot-pill filled">
-          <span>${slotNum}. ${esc(act.name)}</span>
-          <button type="button" class="slot-clear" data-action="remove-slot" data-slot-idx="${i}" aria-label="撤下此项安排">×</button>
-        </div>
-      `);
-    } else {
-      slotPills.push(`<div class="slot-pill"><span>${slotNum}. 留空喘息（+1 精神）</span></div>`);
-    }
-  }
-  const slotsHtml = slotPills.join('');
+  const scheduleHtml = schedulePills.length
+    ? `<div class="slots-row">${schedulePills.join('')}</div>`
+    : `<div class="schedule-empty-hint">尚未安排要务：只要剩余精神足够，点击下方任意行动即可加入日程（未耗完的精神会留存到下回合）。</div>`;
+
+  const overworkHtml = evalRes.willOverwork
+    ? `<div class="overwork-warn" role="alert">⚠ 日程排得太满：本回合结束后仅余 <b>${evalRes.projectedEndSpirit} / ${state.spiritMax}</b> 精神，强撑会暗损健康（${isSeasonal ? '-1' : '-2'}），且下回合起手只剩 <b>${evalRes.nextTurnSpirit}</b> 点精神。</div>`
+    : '';
 
   const catOrder = ['urgent', 'livelihood', 'people', 'growth', 'project'];
   const catLabels = Game.ACTION_CATEGORY_LABELS || {};
@@ -86,9 +86,14 @@ export function renderActionOrDecisionPanel({ Game, state, plan, ffStrategy }) {
           ${items.map((act) => {
             const pickedTimes = plan.filter((id) => id === act.id).length;
             const cost = Game.effectiveActionSpirit(state, act.spirit);
-            const effCost = cost < 0 ? (pickedTimes >= 2 ? 0 : pickedTimes === 1 ? Math.ceil(cost * 0.5) : cost) : cost;
-            const cantAdd = plan.length >= availSlots || (effCost > 0 && effCost > remainingSpirit);
+            const isRecovery = cost < 0;
+            const cantAdd = isRecovery
+              ? evalRes.recoveryUsed
+              : (cost > evalRes.spendableRemaining);
             const preview = Game.describeActionEffects(state, act);
+            const disabledReason = cantAdd && pickedTimes === 0
+              ? (isRecovery ? '本回合已排休养' : '剩余精神不足')
+              : '';
             return `
               <button type="button"
                 class="action-tile ${pickedTimes > 0 ? 'selected' : ''} ${cat === 'urgent' ? 'urgent' : ''}"
@@ -97,9 +102,10 @@ export function renderActionOrDecisionPanel({ Game, state, plan, ffStrategy }) {
                 <div>
                   <div class="action-tile-top">
                     <b>${esc(act.name)}${pickedTimes > 1 ? ` ×${pickedTimes}` : ''}</b>
-                    <span class="action-cost ${cost < 0 ? 'recover' : ''}">${cost < 0 ? `休养 +${Math.abs(cost)}` : `精神 -${cost}`}</span>
+                    <span class="action-cost ${isRecovery ? 'recover' : ''}">${isRecovery ? `休养 +${Math.abs(cost)}` : `精神 -${cost}`}</span>
                   </div>
                   <div class="action-note">${esc(act.note || '')}</div>
+                  ${disabledReason ? `<div class="tile-limit-hint">${esc(disabledReason)}</div>` : ''}
                 </div>
                 ${renderEffectChips(preview, false)}
               </button>
@@ -115,8 +121,8 @@ export function renderActionOrDecisionPanel({ Game, state, plan, ffStrategy }) {
     : '';
 
   const heading = isSeasonal
-    ? `${state.year} 年 · ${seasonName}季安排（${state.age} 岁 · 共 ${totalSlots} 槽，余 ${availSlots} 槽）`
-    : `${state.year} 年安排（${state.age} 岁 · ${esc(stage.name)}，可选 ${totalSlots} 项）`;
+    ? `${state.year} 年 · ${seasonName}季日程（${state.age} 岁 · 凭精神自由安排）`
+    : `${state.year} 年日程（${state.age} 岁 · ${esc(stage.name)} · 凭精神自由安排）`;
 
   const primaryAdvanceText = isSeasonal
     ? `过完 ${state.year} 年${seasonName} ▸`
@@ -126,9 +132,16 @@ export function renderActionOrDecisionPanel({ Game, state, plan, ffStrategy }) {
     <section class="planner-card" id="turnPlanner">
       <div class="planner-head">
         <h3>${esc(heading)}</h3>
-        <span class="spirit-pill">剩余精神 ${remainingSpirit} / ${state.spiritMax}</span>
+        <span class="spirit-pill ${evalRes.willOverwork ? 'warn' : ''}">可耗精神 ${evalRes.spendableRemaining} / ${state.spirit}</span>
       </div>
-      <div class="slots-row">${slotsHtml}</div>
+      <div class="spirit-meter-box">
+        <div class="spirit-pips">${spiritPips}</div>
+        <div class="spirit-forecast">
+          已排 <b>${plan.length}</b> 项（耗神 <b>${evalRes.positiveSpent}</b>${evalRes.recoveryGain > 0 ? `，休养回 <b>+${evalRes.recoveryGain}</b>` : ''}）· 结余 <b>${evalRes.projectedEndSpirit}/${state.spiritMax}</b> · 下回合自然回 +${evalRes.nextRecovery}（预计起手 <b>${evalRes.nextTurnSpirit}</b>）
+        </div>
+      </div>
+      ${overworkHtml}
+      ${scheduleHtml}
       ${groupedHtml}
       ${lockedHint}
       <div class="turn-controls">

@@ -7,8 +7,7 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
   const dist = profile.districts.find((d) => d.id === currentId) || profile.districts[0];
   const h = state.economyLedger?.holdings || {};
   const prices = profile.prices;
-  const slotsLeft = Game.remainingSeasonSlots(state);
-  const slotCap = Game.seasonSlotCap(state);
+  const recoveryUsed = Boolean(state.townState?.recoveryUsedThisTurn);
   const canFreeTrade = state.age >= 13 && profile.freeOpsThisSeason < profile.maxFreeOps;
 
   const districtCardsHtml = profile.districts.map((d) => `
@@ -126,7 +125,7 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
     detailControlsHtml = `
       <div class="town-counter">
         <div class="town-counter-head">
-          <strong>挑一位健在熟人登门面谈（耗 1 个本季行动槽 · 精神 -1）</strong>
+          <strong>挑一位健在熟人登门面谈（耗精神 1 点）</strong>
           <span>可联络：<b>${living.length}</b> 人</span>
         </div>
         ${living.length && chosen
@@ -140,9 +139,9 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
                 <div>做人底线：${esc(chosen.boundary || '公私分明')}</div>
               </div>
               <div class="town-btn-row" style="margin-top:8px">
-                <button type="button" class="btn btn-sm btn-pine" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="chat" ${slotsLeft > 0 && state.spirit >= 1 ? '' : 'disabled'}>提茶登门叙旧（1 槽）</button>
-                <button type="button" class="btn btn-sm" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="ask-help" ${slotsLeft > 0 && state.spirit >= 1 && state.age >= 15 ? '' : 'disabled'}>开口借钱周转（1 槽）</button>
-                <button type="button" class="btn btn-sm" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="ask-intro" ${slotsLeft > 0 && state.spirit >= 1 && state.age >= 15 ? '' : 'disabled'}>托写跨行荐信（1 槽）</button>
+                <button type="button" class="btn btn-sm btn-pine" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="chat" ${state.spirit >= 1 ? '' : 'disabled'}>提茶登门叙旧（精神 -1）</button>
+                <button type="button" class="btn btn-sm" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="ask-help" ${state.spirit >= 1 && state.age >= 15 ? '' : 'disabled'}>开口借钱周转（精神 -1）</button>
+                <button type="button" class="btn btn-sm" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="ask-intro" ${state.spirit >= 1 && state.age >= 15 ? '' : 'disabled'}>托写跨行荐信（精神 -1）</button>
               </div>
             </div>`
           : `<div class="meta-line">眼下暂无可当面登门的在世熟人。</div>`}
@@ -151,21 +150,25 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
   }
 
   const visitBtnLabels = {
-    home: '留在宅中整顿家务陪家人（1 槽 · 精神 +1）',
-    workplace: '在处所加班盘账挣零用（1 槽 · 精神 -2）',
-    market: '逛遍米市摊位打听行情（1 槽 · 精神 -1）',
-    bank: '向老账房探询银根与风声（1 槽 · 精神 -1）',
-    teahouse: '喝茶读报听满城风声（1 槽 · 精神 -1）',
-    clinic: '挂号把脉抓药调理（1 槽 · 现钞 -1.2 · 精神 -1）',
-    port: '赴码头车站查船期寄家书（1 槽 · 精神 -2）',
+    home: '留在宅中整顿家务陪家人（休整 +1 · 限 1 次）',
+    workplace: '在处所加班盘账挣零用（精神 -2）',
+    market: '逛遍米市摊位打听行情（精神 -1）',
+    bank: '向老账房探询银根与风声（精神 -1）',
+    teahouse: '喝茶读报听满城风声（精神 -1）',
+    clinic: '挂号把脉抓药调理（现钞 -1.2 · 精神 -1）',
+    port: '赴码头车站查船期寄家书（精神 -2）',
   };
+  const visitNeedSpirit = { home: -1, workplace: 2, market: 1, bank: 1, teahouse: 1, clinic: 1, port: 2 }[dist.id] ?? 1;
+  const visitBlocked = dist.visited
+    || (visitNeedSpirit < 0 && recoveryUsed)
+    || (visitNeedSpirit > 0 && state.spirit < visitNeedSpirit);
 
   const singleVisitBtn = dist.id !== 'contacts'
     ? `<div style="margin-top:10px">
         <button type="button" class="btn btn-pine btn-sm"
           data-action="town-visit" data-district-id="${esc(dist.id)}"
-          ${slotsLeft > 0 && !dist.visited ? '' : 'disabled'}>
-          ${dist.visited ? '本季已实地走访过此处' : esc(visitBtnLabels[dist.id] || '实地走动（1 槽）')}
+          ${visitBlocked ? 'disabled' : ''}>
+          ${dist.visited ? '本回合已实地走访过此处' : (visitNeedSpirit < 0 && recoveryUsed ? '本回合已休整过一次' : esc(visitBtnLabels[dist.id] || '实地走动'))}
         </button>
       </div>`
     : '';
@@ -183,7 +186,7 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
           <div class="town-vignette">${esc(profile.seasonVignette)}</div>
         </div>
         <div class="town-quota-badges">
-          <span class="spirit-pill">本季余槽 ${slotsLeft} / ${slotCap}</span>
+          <span class="spirit-pill">剩余精神 ${state.spirit} / ${state.spiritMax}</span>
           <span class="spirit-pill">即时打理 ${profile.freeOpsThisSeason} / ${profile.maxFreeOps}</span>
         </div>
       </div>

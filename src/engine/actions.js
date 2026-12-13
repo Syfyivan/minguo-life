@@ -5,7 +5,7 @@ import { ensureEmployment, effectiveWorkStatus, resolveEmployment, recordAnnualC
 import { ensurePublicLife, applyPublicEffect, publicConditionResult } from './public-life.js';
 import { activeProjects, advanceMatchingProjects, availableProjectTemplates, startProject } from './projects.js';
 import { computeSubjectResponse } from './relationships.js';
-import { remainingSeasonSlots, seasonSlotCap } from './town.js';
+import { ensureTownState } from './town.js';
 
 export function effectiveActionSpirit(state, rawSpirit) {
   const n = Number(rawSpirit || 0);
@@ -13,6 +13,65 @@ export function effectiveActionSpirit(state, rawSpirit) {
   if (n > 0) return Math.max(1, Math.round(n * 0.7));
   if (n < 0) return Math.min(-1, Math.round(n * 0.7));
   return 0;
+}
+
+export function nextSpiritRecoveryOf(C, state) {
+  if (state?.timeMode === 'seasonal') {
+    return (state.season || 0) >= 3 ? 5 : 4;
+  }
+  return C?.yearlySpiritRecovery || 6;
+}
+
+// 统一纯精力预算评估器（引擎结算与前端日程栏共用同一套计算，彻底杜绝双口径！）
+export function evaluatePlanSpirit(C, state, actionIds = [], actionLookup = null) {
+  const map = actionLookup || new Map(allAvailableActions(C, state, { includeDisabled: true, includeHidden: true }).map((a) => [a.id, a]));
+  const ts = ensureTownState(state);
+  let positiveSpent = 0;
+  let recoveryGain = 0;
+  let recoveryUsed = Boolean(ts.recoveryUsedThisTurn);
+  let valid = true;
+  let error = '';
+
+  (actionIds || []).forEach((id) => {
+    const act = map.get(id);
+    if (!act) return;
+    const cost = effectiveActionSpirit(state, act.spirit);
+    if (cost < 0) {
+      if (recoveryUsed) {
+        valid = false;
+        error = '每回合最多安排 1 次休养回神行动';
+      } else {
+        recoveryUsed = true;
+        recoveryGain += Math.abs(cost);
+      }
+    } else if (cost > 0) {
+      positiveSpent += cost;
+    }
+  });
+
+  if (positiveSpent > state.spirit) {
+    valid = false;
+    error = '安排耗神超过当前可用精神';
+  }
+
+  const spendableRemaining = Math.max(0, state.spirit - positiveSpent);
+  const projectedEndSpirit = clamp(state.spirit - positiveSpent + recoveryGain, 0, state.spiritMax);
+  const nextRecovery = nextSpiritRecoveryOf(C, state);
+  const nextTurnSpirit = clamp(projectedEndSpirit + nextRecovery, 0, state.spiritMax);
+  const willOverwork = projectedEndSpirit <= 2;
+
+  return {
+    valid,
+    error,
+    positiveSpent,
+    recoveryGain,
+    recoveryUsed,
+    spendableRemaining,
+    projectedEndSpirit,
+    nextRecovery,
+    nextTurnSpirit,
+    willOverwork,
+  };
 }
 
 export const ACTION_CATEGORY_LABELS = {
@@ -85,16 +144,25 @@ export function describeActionEffects(C, state, action) {
 
 export function classifyAction(action) {
   if (action.category) return action.category;
-  if (action.id === 'seek-treatment' || action.urgentAction) return 'urgent';
+  if (action.urgentAction) return 'urgent';
   if (action.projectId || action.projectKind || action.publicEffect || action.id === 'start-project') return 'project';
   if (action.careerAction || action.livelihoodAction || action.economyAction || action.transitionId) return 'livelihood';
-  if (action.requiresSpouse || action.contactEffects || action.subjectDelta || /care|family|neighbor|correspondence|visit|talk/i.test(action.id)) return 'people';
+  if (action.id === 'chores' || action.requiresSpouse || action.contactEffects || action.subjectDelta || /care|family|neighbor|correspondence|visit|talk/i.test(action.id)) return 'people';
   return 'growth';
 }
 
 export function decorateDynamicAction(C, state, action) {
   const copy = Object.assign({}, action);
   copy.category = classifyAction(copy);
+  if (copy.id === 'seek-treatment') {
+    copy.name = '抓两帖固本汤药调理';
+    copy.note = '近来身子偏弱倦怠，去药铺抓两帖温补汤药缓一缓元气。';
+    copy.category = 'growth';
+  }
+  if (copy.id === 'rest' && state.age <= 2) {
+    copy.name = '安睡吃奶养足精神';
+    copy.note = '襁褓幼童睡饱吃足，最是长身骨的时候。';
+  }
   if (copy.livelihoodAction && state.year >= 1950 && state.post1949Choice) {
     const emp = ensureEmployment(state);
     if (emp.status === 'trial') {
@@ -291,6 +359,13 @@ export function actionAvailability(C, state, action) {
   if (action.livelihoodAction && ensureEmployment(state).status === 'retired') {
     return { ok: false, hidden: true, reason: '已办妥晚年交接，不再重返固定全职。' };
   }
+  if (action.id === 'seek-treatment') {
+    if (state.lived?.health?.current?.status === 'active') return { ok: false, hidden: true, reason: '已有对应病症急诊安排' };
+    if (state.res.health >= 58) return { ok: false, hidden: true, reason: '眼下身子骨尚康健，无须破费抓药' };
+  }
+  if (action.id === 'learn-characters' && state.age > 14) {
+    return { ok: false, hidden: true, reason: '年长后已转入夜校读书与看报' };
+  }
   if (action.minYear != null && state.year < action.minYear) return { ok: false, hidden: true, reason: `需到 ${action.minYear} 年后方出现。` };
   if (action.maxYear != null && state.year > action.maxYear) return { ok: false, hidden: true, reason: `仅适用于 ${action.maxYear} 年前。` };
   if (action.minAge != null && state.age < action.minAge) return { ok: false, hidden: action.minAge - state.age > 3, reason: `需年满 ${action.minAge} 岁（当前 ${state.age} 岁）。` };
@@ -412,31 +487,44 @@ export function recommendedActions(C, state, strategy = 'steady') {
     return s(b) - s(a);
   });
 
-  const slots = remainingSeasonSlots(C, state);
-  let remaining = state.spirit;
+  // 纯精力预算制下的智能配班：稳健留出余神缓冲（默认保留 3 点不盲目透支），最多 1 次休养，无硬性 2/3 槽死锁
+  const targetReserve = strategy === 'recover' ? 5 : (state.timeMode === 'seasonal' ? 4 : 3);
+  const maxSpend = Math.max(0, state.spirit - targetReserve);
+  const softCount = state.timeMode === 'seasonal' ? 3 : 4;
+  let spent = 0;
+  let usedRecovery = Boolean(ensureTownState(state).recoveryUsedThisTurn);
   const chosen = [];
   scored.forEach((act) => {
-    if (chosen.length >= slots) return;
+    if (chosen.length >= softCount) return;
     const cost = effectiveActionSpirit(state, act.spirit);
-    if (cost > remaining) return;
-    if (cost < 0 && remaining > 5 && state.res.health >= 55 && strategy !== 'recover') return;
+    if (cost < 0) {
+      if (usedRecovery) return;
+      if (state.spirit >= 7 && state.res.health >= 55 && strategy !== 'recover') return;
+      usedRecovery = true;
+      chosen.push(act.id);
+      return;
+    }
+    const allowOverReserve = act.category === 'urgent' && spent + cost <= state.spirit;
+    if (spent + cost > maxSpend && !allowOverReserve) return;
     chosen.push(act.id);
-    remaining -= cost;
+    spent += cost;
   });
   return chosen;
 }
 
 export function processActions(C, state, actionIds) {
   const isSeasonal = state.timeMode === 'seasonal';
-  const availSlots = remainingSeasonSlots(C, state);
-  const chosenIds = (actionIds || []).slice(0, availSlots);
+  const chosenIds = Array.isArray(actionIds) ? actionIds.slice() : [];
   const pool = allAvailableActions(C, state, { includeDisabled: true, includeHidden: true });
+  const ts = ensureTownState(state);
   const counts = {};
-  let spent = 0;
+  let positiveSpent = 0;
+  let recoveryGain = 0;
+  let recoveryUsed = Boolean(ts.recoveryUsedThisTurn);
   const performed = [];
   const effects = { gains: [], risks: [], affectedPeople: [], channels: [] };
   const outcomes = [];
-  const seasonalDeltaFactor = isSeasonal ? 0.48 : 1.0;
+  const seasonalDeltaFactor = isSeasonal ? 0.46 : 1.0;
 
   chosenIds.forEach((actionId) => {
     const action = pool.find((item) => item.id === actionId);
@@ -444,38 +532,40 @@ export function processActions(C, state, actionIds) {
     if (!action.enabled) throw new Error(`Action ${actionId} is unavailable: ${action.disabledReason}`);
 
     const times = counts[actionId] || 0;
-    // 休息类动作同回合最多生效 2 次（第 2 次减半，第 3 次无效）
+    const spiritCost = effectiveActionSpirit(state, action.spirit);
     let scale = (1 / (1 + times * 0.35)) * seasonalDeltaFactor;
-    let spiritCost = effectiveActionSpirit(state, action.spirit);
+
     if (spiritCost < 0) {
-      if (times >= 2) {
+      // 纯精力预算核心防刷规则：每回合最多 1 次休养回神动作，超出静默忽略或阻断，杜绝永动机！
+      if (recoveryUsed) {
         scale = 0;
-        spiritCost = 0;
-      } else if (times === 1) {
-        scale = 0.5 * seasonalDeltaFactor;
-        spiritCost = Math.ceil(spiritCost * 0.5);
-      }
-    }
-
-    if (spent + spiritCost > state.spirit) throw new Error('Action plan exceeds available spirit');
-    spent += spiritCost;
-
-    applyDelta(C, state, action.delta, scale);
-    if (action.economyDelta) {
-      if (isSeasonal) {
-        const scaledEcon = {};
-        Object.keys(action.economyDelta).forEach((k) => {
-          const val = Number(action.economyDelta[k] || 0);
-          scaledEcon[k] = val > 0 ? round1(val * 0.55) : val;
-        });
-        applyEconomyDelta(state, scaledEcon);
       } else {
-        applyEconomyDelta(state, action.economyDelta);
+        recoveryUsed = true;
+        recoveryGain += Math.abs(spiritCost);
       }
+    } else {
+      if (positiveSpent + spiritCost > state.spirit) throw new Error('Action plan exceeds available spirit');
+      positiveSpent += spiritCost;
     }
-    applySubjectEffects(state, action.subjectDelta);
-    applyContactEffects(state, action.contactEffects);
-    addChannels(state, action.channels);
+
+    if (scale > 0) {
+      applyDelta(C, state, action.delta, scale);
+      if (action.economyDelta) {
+        if (isSeasonal) {
+          const scaledEcon = {};
+          Object.keys(action.economyDelta).forEach((k) => {
+            const val = Number(action.economyDelta[k] || 0);
+            scaledEcon[k] = val > 0 ? round1(val * 0.55) : val;
+          });
+          applyEconomyDelta(state, scaledEcon);
+        } else {
+          applyEconomyDelta(state, action.economyDelta);
+        }
+      }
+      applySubjectEffects(state, action.subjectDelta);
+      applyContactEffects(state, action.contactEffects);
+      addChannels(state, action.channels);
+    }
 
     const preview = describeEffects(C, state, action);
     preview.gains.forEach((g) => addUnique(effects.gains, g));
@@ -484,9 +574,9 @@ export function processActions(C, state, actionIds) {
     preview.channels.forEach((ch) => addUnique(effects.channels, ch));
 
     counts[actionId] = times + 1;
-    performed.push(action.name);
+    if (scale > 0) performed.push(action.name);
 
-    if (times === 0) {
+    if (times === 0 && scale > 0) {
       // 处理动态专项动作
       if (action._handler === 'treat-active-illness' && state.lived.health.current) {
         const cur = state.lived.health.current;
@@ -553,22 +643,22 @@ export function processActions(C, state, actionIds) {
     }
   });
 
-  // 留空行动槽奖励 +1 精神喘息
-  const emptySlots = Math.max(0, availSlots - chosenIds.length);
-  state.spirit = clamp(state.spirit - spent + Math.min(2, emptySlots), 0, state.spiritMax);
+  // 纯精力预算结算：直接扣减正耗神、叠加至多 1 次休养回神；余神 <= 2 真实透支伤身
+  ts.recoveryUsedThisTurn = recoveryUsed;
+  state.spirit = clamp(state.spirit - positiveSpent + recoveryGain, 0, state.spiritMax);
   if (!isSeasonal && state.spirit <= 2) {
     applyDelta(C, state, { health: -2 });
-    addLog(state, '这一年连轴转透支过甚，精神见底，身子骨受了暗损。', 'bad', 'action');
-  } else if (isSeasonal && state.spirit <= 1) {
+    addLog(state, '这一年日程排得太满，精神见底透支过甚，身子骨受了暗损。', 'bad', 'action');
+  } else if (isSeasonal && state.spirit <= 2) {
     applyDelta(C, state, { health: -1 });
-    addLog(state, '这一季连日奔忙精神见底，身子骨隐隐吃紧。', 'bad', 'action');
+    addLog(state, '这一季连日奔忙精神透支见底，身子骨隐隐吃紧。', 'bad', 'action');
   }
 
   const periodWord = isSeasonal ? '本季' : '本年';
   const townVisited = (state.townState?.visitedThisSeason || []).map((v) => v.label);
   const allPerformed = [...townVisited, ...performed];
   if (performed.length) addLog(state, `${periodWord}安排：${performed.join('、')}。`, '', 'action');
-  else if (!townVisited.length) addLog(state, `${periodWord}未额外折腾，留出几分精力安稳度日。`, '', 'action');
+  else if (!townVisited.length) addLog(state, `${periodWord}未额外折腾，留出充沛精神安稳度日。`, '', 'action');
 
   state.actionHistory.push({ year: state.year, season: state.season || 0, actionIds: chosenIds });
   const prevTownOutcomes = (state.lastActionFeedback?.year === state.year && state.lastActionFeedback?.season === state.season)
@@ -583,7 +673,7 @@ export function processActions(C, state, actionIds) {
     risks: effects.risks,
     affectedPeople: effects.affectedPeople,
     channels: effects.channels,
-    spirit: spent,
+    spirit: positiveSpent,
     outcomes: [...prevTownOutcomes, ...outcomes],
   };
 }

@@ -81,8 +81,10 @@ export async function bootApp() {
       ui.planYear = ui.state.year;
       ui.planSeason = ui.state.season || 0;
     }
-    const maxSlots = Game.remainingSeasonSlots(ui.state);
-    if (ui.plan.length > maxSlots) ui.plan = ui.plan.slice(0, maxSlots);
+    // 若在城埠走访消耗了精神或用掉了休养次，自动裁剪末尾超支项以保持日程合法
+    while (ui.plan.length > 0 && !Game.evaluatePlanSpirit(ui.state, ui.plan).valid) {
+      ui.plan.pop();
+    }
   }
 
   function render() {
@@ -212,12 +214,14 @@ export async function bootApp() {
 
   function togglePlanAction(actionId) {
     if (!ui.state || ui.state.pendingDecision || ui.state.activeCrisis) return;
-    const availSlots = Game.remainingSeasonSlots(ui.state);
     const existingIdx = ui.plan.lastIndexOf(actionId);
     if (existingIdx >= 0) {
       ui.plan.splice(existingIdx, 1);
-    } else if (ui.plan.length < availSlots) {
-      ui.plan.push(actionId);
+    } else {
+      const candidate = [...ui.plan, actionId];
+      if (Game.evaluatePlanSpirit(ui.state, candidate).valid) {
+        ui.plan = candidate;
+      }
     }
     render();
   }

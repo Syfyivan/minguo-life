@@ -216,7 +216,7 @@ export const CRISIS_SCENARIOS = [
           {
             id: 'propose-move-together',
             label: '郑重劝说亲友收拾细软，一起往后方或安全租界暂避',
-            hint: '与独立主体正面协商，对方可能赞同、附条件或拒绝',
+            hint: '当面与家人商议去留——对方可能点头同行、提出折中条件，也可能执意留守',
             delta: { relation: 2, mind: 1 },
             negotiateWith: 'spouse-or-parent',
             negotiateAlign: 6,
@@ -561,7 +561,7 @@ export const CRISIS_SCENARIOS = [
           {
             id: 'persuade-leave',
             label: '恳切劝说家人同赴港澳台或海外另起炉灶',
-            hint: '触发独立主体三态回应——对方可能同行、缓行或执意留守',
+            hint: '当面与亲人商议南下或远行——对方可能同行、缓行，也可能执意留守',
             delta: { relation: 1, mind: 1 },
             negotiateWith: 'spouse-or-parent',
             negotiateAlign: 4,
@@ -572,7 +572,7 @@ export const CRISIS_SCENARIOS = [
           {
             id: 'persuade-stay',
             label: '与家人坦诚商议留在故土，静观新世道安身立命',
-            hint: '触发独立主体三态回应——凝聚留守共识或面对不同意见',
+            hint: '当面与家人推心置腹——或凝成留守共识，或各自坦白难处',
             delta: { relation: 2 },
             negotiateWith: 'spouse-or-parent',
             negotiateAlign: 14,

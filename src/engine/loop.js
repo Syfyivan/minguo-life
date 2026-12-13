@@ -119,12 +119,14 @@ export function finishYear(C, state) {
     finalizeDeath(C, state);
     return;
   }
+  const wasSeasonal = state.timeMode === 'seasonal';
   state.year += 1;
   state.age = state.year - state.identity.born;
   state.timeMode = computeTimeMode(state.age, state.pacePreference || 'adaptive');
   state.season = 0;
   state.chapter = chapterOf(state);
-  state.spirit = clamp(state.spirit + (C.yearlySpiritRecovery || 6), 0, state.spiritMax);
+  const recovery = wasSeasonal ? 5 : (C.yearlySpiritRecovery || 6);
+  state.spirit = clamp(state.spirit + recovery, 0, state.spiritMax);
   resetTownSeasonCounters(state);
 
   // 跨入新一年（如 1949 春）时立即检查是否有春季/年度危机微距

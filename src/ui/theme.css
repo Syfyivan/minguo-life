@@ -452,6 +452,30 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   font-weight: 700;
 }
 
+/* 纯精力预算 12 格精力条与透支预警 */
+.spirit-pill.warn { background: var(--seal); color: #fff; border-color: var(--seal-dark); }
+.spirit-meter-box {
+  margin: 6px 0 10px; padding: 8px 11px;
+  background: var(--paper); border: 1px solid var(--rule-soft); border-radius: 6px;
+}
+.spirit-pips { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; margin-bottom: 6px; }
+.spirit-pip { height: 8px; border-radius: 3px; background: rgba(47, 36, 28, 0.12); transition: background .15s; }
+.spirit-pip.remain { background: var(--pine); }
+.spirit-pip.low { background: var(--seal); }
+.spirit-pip.spending { background: var(--amber); opacity: 0.65; }
+.spirit-forecast { font-size: 12px; color: var(--ink-soft); }
+.schedule-empty-hint {
+  margin: 8px 0 12px; padding: 8px 11px;
+  border: 1px dashed var(--rule); border-radius: 6px;
+  font-size: 12.5px; color: var(--muted); background: rgba(255, 255, 255, 0.3);
+}
+.overwork-warn {
+  margin: 0 0 10px; padding: 9px 12px;
+  background: rgba(157, 47, 39, 0.09); border: 1px solid var(--seal); border-left: 4px solid var(--seal);
+  border-radius: 0 6px 6px 0; font-size: 12.5px; color: var(--seal-dark);
+}
+.tile-limit-hint { font-size: 11px; color: var(--seal); margin-top: 3px; font-weight: 700; }
+
 /* 城埠八坊面板 */
 .town-panel {
   padding: 16px 18px; background: var(--paper-card);

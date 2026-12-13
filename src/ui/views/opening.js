@@ -42,7 +42,7 @@ export function renderOpeningView({ C, activeRegion, autoSummary, atlasCount }) 
       <article class="family-card" data-family-card="${esc(fk)}">
         <div>
           <div class="family-head">
-            <h3>${esc(designId ? `${designId} · ` : '')}${esc(fam.name)}</h3>
+            <h3>${esc(fam.name)}</h3>
             <span class="family-born">${fam.born} 年生</span>
           </div>
           <div class="family-place">${esc(fam.place)}</div>
@@ -83,8 +83,8 @@ export function renderOpeningView({ C, activeRegion, autoSummary, atlasCount }) 
   return `
     <div class="opening-banner">
       <div>
-        <strong>一回合一年，从出生走到人生终章</strong>
-        <p>跨越清末民初、战火通胀与 1949 后八方去向。你的每一步谋生、立项、理财、人情与退让，都将留作一生实录。</p>
+        <strong>弹性四季与城埠百态，从出生走到人生终章</strong>
+        <p>跨越清末民初、战火通胀与 1949 后八方去向。凭精力自由排程、随时逛城埠买卖访友、亲历六大危机微距，每一步抉择都将留作一生实录。</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="button" class="btn" data-action="open-atlas">民国众生图鉴（已录 ${atlasCount} 生）</button>

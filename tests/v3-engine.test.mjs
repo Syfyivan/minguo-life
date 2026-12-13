@@ -58,29 +58,35 @@ test('same family + seed + actions produces bit-identical deterministic runs', (
   assert.deepEqual(a.decisionHistory, b.decisionHistory);
 });
 
-test('empty action slots grant spirit recovery and rest action caps at 2 effective uses per year', () => {
+test('pure spirit budget lets players schedule freely within spirit, caps recovery at 1/turn, and carries spirit across turns', () => {
   const s = Game.createGame({ familyKey: 'subeipoor', gender: '男', seed: 17 });
-  s.year = 1930;
-  s.age = 20;
-  s.spirit = 5;
-  Game.advanceYear(s, []);
-  // Empty slots give +2 spirit bonus + 6 yearly recovery -> capped at spiritMax
-  assert.ok(s.spirit >= 10, 'empty slots should replenish spirit');
+  s.year = 1917;
+  s.age = 7;
+  s.spirit = 12;
+  // Healthy 7yo must NOT see fake urgent seek-treatment!
+  const acts7 = Game.selectTurnActions(s);
+  assert.equal(acts7.some((a) => a.id === 'seek-treatment'), false, 'healthy 7yo must not see seek-treatment');
 
+  // Schedule 4+ actions freely within 12 spirit (no artificial 3-slot wall!)
+  const plan4 = ['care-mother', 'learn-characters', 'listen-story', 'chores'];
+  const ev = Game.evaluatePlanSpirit(s, plan4);
+  assert.equal(ev.valid, true, '4 actions totaling 7 spirit must be allowed under pure spirit budget');
+  assert.equal(ev.positiveSpent, 7);
+  assert.equal(ev.spendableRemaining, 5);
+  Game.advanceYear(s, plan4);
+  assert.equal(s.lastActionFeedback.actions.length, 4, 'all 4 actions must execute cleanly');
+
+  // Recovery action caps at 1 per turn (no infinite rest loop)
   const s2 = Game.createGame({ familyKey: 'subeipoor', gender: '男', seed: 18, pacePreference: 'annual-fast' });
   s2.year = 1930;
   s2.age = 20;
   s2.spirit = 2;
-  const h0 = s2.res.health;
-  // Rest repeated 3 times in one year: 3rd use has 0 effect
-  const restAction = Game.allAvailableActions(s2).find((a) => a.id === 'rest');
-  if (restAction) {
-    const sSingle = Game.importGame(Game.exportGame(s2));
-    Game.advanceYear(s2, ['rest', 'rest', 'rest']);
-    Game.advanceYear(sSingle, ['rest', 'rest']);
-    assert.equal(s2.spirit, sSingle.spirit, '3rd rest in same year should have zero additional spirit gain');
-    assert.ok(s2.res.health >= h0 - 15);
-  }
+  const evDoubleRest = Game.evaluatePlanSpirit(s2, ['rest', 'rest']);
+  assert.equal(evDoubleRest.valid, false, '2nd rest in same turn must be rejected');
+  const sSingle = Game.importGame(Game.exportGame(s2));
+  Game.advanceYear(s2, ['rest', 'rest', 'rest']);
+  Game.advanceYear(sSingle, ['rest']);
+  assert.equal(s2.spirit, sSingle.spirit, 'extra rests beyond 1/turn must have zero extra spirit gain');
 });
 
 test('fastForward skips up to 5 years, pauses on decisions/turning points, and builds 数载纪略 summary', () => {
