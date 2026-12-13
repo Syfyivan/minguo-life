@@ -294,6 +294,60 @@ function computePropertyAnnualYield(state, h) {
   return 0;
 }
 
+// 父母与同住伴侣真实共同分担家计与清偿旧债（告别“全家旧债只压玩家一人”的假账！）
+function settleFamilySharedSupport(state, h, opts = {}) {
+  const isQuarter = Boolean(opts.quarterOnlyForWage);
+  const notes = [];
+  let spouseIncome = 0;
+  let annualSpouseIncome = 0;
+  let sharedDebtPaid = 0;
+  const tier = FAMILY_ECONOMY_PRESETS[state.familyKey]?.tier || 'artisan';
+  const isPoorTier = tier === 'rural-poor' || tier === 'urban-poor';
+
+  // 1. 在世且尚具劳作能力的父母（未逢 1937–1949 极端战乱/崩盘年）每年共同分担削减家中旧债
+  const parents = Object.values(state.lived?.parents || {});
+  const workingParents = parents.filter((p) => p && !p.deathYear && (state.year - (p.born || 1878)) <= 62);
+  const harshEra = (state.year >= 1937 && state.year <= 1945) || state.year === 1948 || state.year === 1949;
+  if (workingParents.length > 0 && h.debt > 0 && !harshEra) {
+    // 婴幼期家中开销大微幅缓还，学龄少年期稳定共担，贫寒家慢磨、中产及以上家清偿更快
+    const perParent = state.age < 5
+      ? 0.1
+      : (state.age < 18 ? (isPoorTier ? 0.15 : 0.25) : 0.15);
+    const rawPay = round1(workingParents.length * perParent);
+    const actualPay = Math.min(h.debt, rawPay);
+    if (actualPay >= 0.1) {
+      h.debt = Math.max(0, round1(h.debt - actualPay));
+      sharedDebtPaid = round1(sharedDebtPaid + actualPay);
+      const who = workingParents.length >= 2 ? '父母二人' : (workingParents[0].name || '家中长辈');
+      notes.push(`${who}靠自家营生省吃俭用，替家里共同还掉了 ${actualPay} 旧债（余债 ${h.debt}）`);
+    }
+  }
+
+  // 2. 在世且同住的伴侣（62 岁前）同样拥有正当营生，为家用贡献实在收入并在有债时一同清偿
+  const rel = state.lived?.relationship;
+  const spouse = rel?.spouse;
+  if (spouse && spouse.status !== 'dead' && rel.status === 'married') {
+    const spouseAge = state.year - (spouse.born || state.identity.born);
+    if (spouseAge >= 16 && spouseAge <= 62) {
+      annualSpouseIncome = (tier === 'capitalist' || tier === 'merchant' || tier === 'gentry' || tier === 'qiaoxiang')
+        ? 1.5
+        : (tier === 'clerk' || tier === 'artisan' || tier === 'worker' ? 1.15 : 0.85);
+      spouseIncome = round1(annualSpouseIncome * (isQuarter ? 0.25 : 1.0));
+      if (h.debt > 0) {
+        const spouseDebtHelp = Math.min(h.debt, 0.35);
+        h.debt = Math.max(0, round1(h.debt - spouseDebtHelp));
+        sharedDebtPaid = round1(sharedDebtPaid + spouseDebtHelp);
+        notes.push(`伴侣${spouse.name}将工钱贴补家用并一同清掉 ${spouseDebtHelp} 旧债（余债 ${h.debt}）`);
+      }
+    }
+  }
+
+  if (notes.length) {
+    addLog(state, `【家计共担】${notes.join('；')}。`, 'good', 'economy');
+  }
+  return { spouseIncome, annualSpouseIncome, sharedDebtPaid, note: notes.join('；') || null };
+}
+
 // 春 / 夏 / 秋三季轻结算：仅结算当年 1/4 工资与刚性开销 + 时令生态（严防通胀与衰老被重复跑 4 次）
 export function settleSeasonalEconomy(C, state) {
   const ledger = ensureEconomyLedger(state);
@@ -304,7 +358,15 @@ export function settleSeasonalEconomy(C, state) {
 
   const roleIncome = baseRoleAnnualIncome(C, state);
   const skillFactor = 1 + Math.min(0.32, ((state.attrs.craft || 25) + (state.attrs.knowledge || 25)) / 420);
-  const quarterIncome = state.age < 15 ? 0 : round1((roleIncome * skillFactor) * 0.25);
+  const rel = state.lived?.relationship;
+  const spouse = rel?.spouse;
+  let spouseQuarterIncome = 0;
+  if (spouse && spouse.status !== 'dead' && rel.status === 'married' && (state.year - (spouse.born || state.identity.born)) <= 62) {
+    const tier = FAMILY_ECONOMY_PRESETS[state.familyKey]?.tier || 'artisan';
+    const annualSpousePay = (tier === 'capitalist' || tier === 'merchant' || tier === 'gentry' || tier === 'qiaoxiang') ? 1.5 : (tier === 'clerk' || tier === 'artisan' || tier === 'worker' ? 1.15 : 0.85);
+    spouseQuarterIncome = round1(annualSpousePay * 0.25);
+  }
+  const quarterIncome = state.age < 15 ? 0 : round1((roleIncome * skillFactor) * 0.25 + spouseQuarterIncome);
   const quarterExpense = state.age < 15 ? 0 : round1(computeFixedAnnualExpense(state, h) * 0.25);
 
   let seasonalNote = null;
@@ -413,8 +475,9 @@ export function settleAnnualEconomy(C, state, opts = {}) {
     h.grain = round1(h.grain * 0.96);
   }
 
-  // 2. 年度收入与固定开支（四季模式下前三季已结算 3/4，冬末仅结最后 1/4 工资与刚性支出 + 全年企业年报与田产物业租息！）
+  // 2. 年度收入与固定开支（四季模式下前三季已结算 3/4，冬末仅结最后 1/4 工资与刚性支出 + 全年企业年报、田产租息与父母/伴侣共同分担！）
   const wageScale = opts.quarterOnlyForWage ? 0.25 : 1.0;
+  const shared = settleFamilySharedSupport(state, h, opts);
   const enterpriseNet = settleEnterprises(C, state, ledger);
   const propertyYield = computePropertyAnnualYield(state, h);
   const roleIncome = baseRoleAnnualIncome(C, state);
@@ -423,12 +486,12 @@ export function settleAnnualEconomy(C, state, opts = {}) {
   const settledWage = round1(fullYearWage * wageScale);
   // 冬季在职年关小花红（非停工、非失业时微添 0.35，烘托年关感）
   const winterBonus = (opts.quarterOnlyForWage && state.age >= 16 && roleIncome >= 2.5) ? 0.35 : 0;
-  const totalIncome = round1(settledWage + enterpriseNet + propertyYield + winterBonus);
+  const totalIncome = round1(settledWage + shared.spouseIncome + enterpriseNet + propertyYield + winterBonus);
 
   const fullFixedExpense = computeFixedAnnualExpense(state, h);
   const fixedExpense = round1(fullFixedExpense * wageScale);
 
-  ledger.annualIncome = round1(fullYearWage + enterpriseNet + propertyYield + winterBonus);
+  ledger.annualIncome = round1(fullYearWage + (shared.annualSpouseIncome || 0) + enterpriseNet + propertyYield + winterBonus);
   ledger.annualFixedExpense = fullFixedExpense;
 
   const netCash = round1(totalIncome - fixedExpense);
@@ -484,7 +547,7 @@ export function settleAnnualEconomy(C, state, opts = {}) {
   if (ledger.history.length > 90) ledger.history.shift();
 
   syncMoneyFromLedger(state);
-  return { totalIncome, fixedExpense, netCash, shock: ledger.lastShockNote };
+  return { totalIncome, fixedExpense, netCash, shock: ledger.lastShockNote, sharedNote: shared.note };
 }
 
 export function computeClassPosition(state) {

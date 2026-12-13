@@ -230,6 +230,9 @@ function executeFullAnnualRollover(C, state, actionIds, quarterOnlyForWage) {
   // Step 4: 家计现金流、历史币制通胀与 B0–B6 企业年度经营（四季冬末仅结最后 1/4 工资，通胀与企业年报全年唯一结算一次！）
   const econSummary = settleAnnualEconomy(C, state, { quarterOnlyForWage });
   if (econSummary.shock) addLog(state, `【币制物价】${econSummary.shock}`, 'bad', 'economy');
+  if (econSummary.sharedNote && state.lastActionFeedback) {
+    state.lastActionFeedback.outcomes.push(`${econSummary.sharedNote}。`);
+  }
 
   // Step 5: 通用岗位安排答复与跨领域试做队列
   processWorkArrangement(C, state);

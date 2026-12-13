@@ -83,6 +83,21 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers, attrsOpen =
     <div class="ledger-box">
       <h3>家计账本 <span style="font-weight:400;font-size:11.5px;color:var(--muted)">${esc(regimeLabel)}</span></h3>
       ${holdingsHtml}
+      ${(() => {
+        const workingParents = Object.values(state.lived?.parents || {}).filter((p) => p && !p.deathYear && (state.year - (p.born || 1878)) <= 62);
+        const rel = state.lived?.relationship;
+        const marriedWorking = rel?.spouse && rel.spouse.status !== 'dead' && rel.status === 'married' && (state.year - (rel.spouse.born || state.identity.born)) <= 62;
+        if (state.age < 18 && workingParents.length) {
+          return `<div class="meta-line" style="color:var(--pine)">全家共用账本：父母仍在做工，每年会一同分担家用与旧债。</div>`;
+        }
+        if (marriedWorking) {
+          return `<div class="meta-line" style="color:var(--pine)">与伴侣${esc(rel.spouse.name)}共同持家，双方营生同入家用、共扛旧债。</div>`;
+        }
+        if ((h.debt || 0) > 0 && workingParents.length) {
+          return `<div class="meta-line">家中旧债由在世父母与你共同分担清偿。</div>`;
+        }
+        return '';
+      })()}
       <div class="meta-line">${state.timeMode === 'seasonal' ? '本季市价' : '当年市价'}：粮 <b>${prices.grainBuy}</b> · 金汇 <b>${prices.goldBuy}</b>${ledger.inflationIndex >= 1.25 ? ` · <span style="color:var(--seal)">物价 ×${ledger.inflationIndex}</span>` : ''}</div>
       ${ledger.lastShockNote ? `<div class="meta-line" style="color:var(--seal)">${esc(ledger.lastShockNote)}</div>` : ''}
     </div>

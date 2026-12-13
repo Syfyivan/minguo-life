@@ -881,8 +881,12 @@ export function processActions(C, state, actionIds) {
       } else if (action._handler === 'remit-home') {
         state.remittedHomeCount = (state.remittedHomeCount || 0) + 1;
         if ((state.economyLedger?.holdings?.cash || 0) >= 2.5) {
-          applyEconomyDelta(state, { cash: -1.0 });
-          outcomes.push('你省下 1.0 现钞连同平安家书托顺路同乡捎回老家，父母收到后心里踏实了不少。');
+          const curDebt = state.economyLedger?.holdings?.debt || 0;
+          const debtCut = curDebt > 0 ? Math.min(curDebt, 0.8) : 0;
+          applyEconomyDelta(state, debtCut > 0 ? { cash: -1.0, debt: -debtCut } : { cash: -1.0 });
+          outcomes.push(debtCut > 0
+            ? `你省下 1.0 现钞连同平安家书托同乡捎回老家，父母凑上手边余钱顺势消掉 ${debtCut} 旧债，一家人心里踏实不少。`
+            : '你省下 1.0 现钞连同平安家书托顺路同乡捎回老家，父母收到后心里踏实了不少。');
         } else {
           outcomes.push('虽暂时手头紧巴没能寄钱，你仍仔仔细细写了一封平安家书托人带回老家报安康。');
         }

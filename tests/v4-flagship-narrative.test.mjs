@@ -199,3 +199,53 @@ test('entering subei-millworker visibly shifts place, hides village chores & cal
   assert.ok(stageHtml.includes('买报与读报'), '常规行动买报与读报也应完整出现在所作回响里不被吞掉');
   assert.equal(migrated.townState.lastTownNote, null, '翻入新季后旧城埠近记应清空不再串季显示');
 });
+
+test('working parents and married spouse genuinely share household debt repayment and income', () => {
+  const s = Game.createGame({ familyKey: 'subeipoor', gender: '女', name: '李秀禾', seed: 10 });
+  s.year = 1916;
+  s.age = 6;
+  const debtBefore = s.economyLedger.holdings.debt;
+  assert.equal(debtBefore, 4);
+  Game.advanceYear(s, ['rest']);
+  assert.equal(s.economyLedger.holdings.debt, 3.7, '在世做工的贫农父母每年应共同分担削减 0.3 旧债，不再全压小孩一人');
+  assert.ok((s.lastActionFeedback.outcomes || []).some((o) => o.includes('共同还掉了')), '年终回响应明确展示父母共担还债');
+
+  const leftHtml = renderLeftLedger({ Game, C, state: s, showExactNumbers: true, attrsOpen: true });
+  assert.ok(leftHtml.includes('全家共用账本'), '童年左栏家计账本应明确说明父母同扛家用与旧债');
+
+  // 验证四季模式冬季年终结算下，已婚在职伴侣也真实分担旧债与贡献家庭年收入
+  const m = Game.createGame({ familyKey: 'subeipoor', gender: '女', name: '李秀禾', seed: 18 });
+  m.year = 1933;
+  m.age = 23;
+  m.timeMode = 'seasonal';
+  m.season = 3;
+  m.lived.parents.father.deathYear = 1930;
+  m.lived.parents.mother.deathYear = 1931;
+  Object.assign(m.lived.relationship, {
+    status: 'married',
+    spouse: { name: '林致远', born: 1909, occupation: '机修学徒', status: 'alive' },
+  });
+  m.economyLedger.holdings.cash = 10;
+  m.economyLedger.holdings.debt = 2.0;
+  m.lastEncounterStep = 0;
+  m.storyArcs.lastFiredStep = 0;
+  Game.advanceSeason(m, ['rest']);
+  assert.ok(m.economyLedger.holdings.debt <= 1.7, '四季模式下已婚伴侣在年终也应一同削减旧债');
+  assert.ok((m.lastActionFeedback.outcomes || []).some((o) => o.includes('伴侣林致远')), '年终回响应明确展示伴侣共担还债');
+  const marriedLeftHtml = renderLeftLedger({ Game, C, state: m, showExactNumbers: true, attrsOpen: true });
+  assert.ok(marriedLeftHtml.includes('与伴侣林致远共同持家'), '婚后左栏应明确说明与伴侣共同持家共扛旧债');
+
+  // 验证离乡进厂后寄钱回家同时帮父母消减旧债
+  const r = Game.createGame({ familyKey: 'subeipoor', gender: '女', name: '李秀禾', seed: 22 });
+  r.year = 1924;
+  r.age = 14;
+  r.timeMode = 'seasonal';
+  r.season = 0;
+  r.routeKey = 'subei-millworker';
+  r.routeDomainKey = 'D07';
+  r.identity.place = '城埠纱厂工房';
+  r.economyLedger.holdings.cash = 6.0;
+  r.economyLedger.holdings.debt = 2.0;
+  Game.advanceSeason(r, ['dyn-remit-home']);
+  assert.equal(r.economyLedger.holdings.debt, 1.2, '离乡寄工钱回老家应同时帮父母消掉 0.8 旧债');
+});
