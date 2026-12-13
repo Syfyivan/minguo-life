@@ -243,13 +243,13 @@ test('schema 7 save migrates deterministically to schema 8 without triggering pa
   };
 
   const migrated = Game.importGame(JSON.stringify(schema7Save));
-  assert.equal(migrated.schemaVersion, 8);
+  assert.equal(migrated.schemaVersion, 9);
   assert.equal(migrated.timeMode, 'seasonal');
   assert.equal(migrated.season, 0);
   assert.ok(migrated.townState && migrated.townState.grainPrice > 0);
   assert.ok(migrated.completedCrises.includes('crisis-zoom-1937-war-outbreak'), 'past 1937 crisis must be marked skipped');
   assert.ok(migrated.completedCrises.includes('crisis-zoom-1948-gold-yuan'), 'past 1948 crisis must be marked skipped');
-  assert.ok(migrated.migrationHistory.some((m) => m.migration === 'schema-7-to-8'));
+  assert.ok(migrated.migrationHistory.some((m) => m.migration === 'schema-7-to-9'));
 });
 
 test('v2.0.0 UI renders seasonal badge, pace selector, Town Sandbox 8-district view, and Red Newspaper-Extra Crisis view', () => {

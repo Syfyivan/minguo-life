@@ -387,3 +387,43 @@ test('Phase 4: 18/18 birth families have bespoke 4-act family-saga, >= 4 bespoke
     });
   }
 });
+
+test('Phase 5: schema 8 save migrates cleanly to schema 9 / v3.0.0 with living assets, enterprise strategies, child aptitudes, and contact lifeBeats preserved', () => {
+  const schema8Save = {
+    format: 'minguo-life-save',
+    schemaVersion: 8,
+    gameVersion: '2.3.0',
+    state: {
+      identity: { id: 's8-1', name: '李秀禾', gender: '女', sex: 'female', familyKey: 'subeipoor', familyName: '苏北贫农家', born: 1910, place: '苏北乡村' },
+      familyKey: 'subeipoor',
+      year: 1932,
+      age: 22,
+      season: 1,
+      timeMode: 'seasonal',
+      pacePreference: 'adaptive',
+      over: false,
+      seed: 808,
+      randomState: 808,
+      attrs: { body: 46, knowledge: 50, craft: 44, mind: 52, network: 42, fame: 25 },
+      res: { money: 30, health: 80, relation: 60, position: 32 },
+      lived: {
+        children: [{ name: '李小宝', born: 1930, kind: '子女', status: '幼年成长中' }],
+      },
+      economicLife: {
+        enterprises: [{ id: 'ent-old', name: '清河布摊', scaleTier: 'B1', employees: 1, cash: 5, openedYear: 1930, status: 'operating' }],
+      },
+      facts: [{ id: 'birth', year: 1910, kind: 'identity', text: '旧档事实' }],
+    },
+  };
+
+  const migrated = Game.importGame(JSON.stringify(schema8Save));
+  assert.equal(migrated.schemaVersion, 9);
+  assert.equal(migrated.version, '3.0.0');
+  assert.equal(migrated.registryVersion, 'design-v5.0.0');
+  assert.ok(migrated.migrationHistory.some((m) => m.migration === 'schema-8-to-9'));
+  assert.equal(migrated.residenceTier, 0);
+  assert.ok(Array.isArray(migrated.heirlooms));
+  assert.equal(migrated.economicLife.enterprises[0].strategy, 'steady');
+  assert.ok(migrated.lived.children[0].aptitude && Array.isArray(migrated.lived.children[0].grandchildren));
+  assert.ok(Array.isArray(migrated.contacts.ding_youshun?.lifeBeats) && migrated.contacts.ding_youshun.lifeBeats.length >= 2);
+});

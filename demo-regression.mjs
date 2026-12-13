@@ -79,10 +79,10 @@ async function main() {
       assert.equal(Game.buildLifeChapters(state).length, 7);
       assert.equal(Object.keys(Game.buildLifePortrait(state)).length, 8);
 
-      // 校验存档导出导入往返不丢失终局信息（schema 8）
+      // 校验存档导出导入往返不丢失终局信息（schema 9）
       const restored = Game.importGame(Game.exportGame(state));
       assert.equal(restored.endYear, state.endYear);
-      assert.equal(restored.schemaVersion, 8);
+      assert.equal(restored.schemaVersion, 9);
 
       if (state.post1949Choice) reachedDests.add(state.post1949Choice);
       (state.domainHistory || []).forEach((d) => { if (d.domainKey) visitedDomains.add(d.domainKey); });
@@ -105,7 +105,7 @@ async function main() {
   });
 
   const elapsed = ((Date.now() - t0) / 1000).toFixed(2);
-  console.log(`[PASS] demo-regression.mjs (v2.2.0 / schema 8) 完成：144 固定种子（18 家庭 × 8 去向）弹性四季 + 危机微距 + 连续羁绊 + 突发奇遇 100% 死亡终局，覆盖 ${reachedDests.size}/8 后半生去向，共经历 ${totalStoryArcActs} 幕羁绊剧目（完整落幕 ${totalStoryArcsCompleted} 部）与 ${totalEncounters} 桩突发/叩门/奇迹（其中奇迹 ${totalMiracles} 次），校验 ${checkedVariants} 组路线性别变体，耗时 ${elapsed}s`);
+  console.log(`[PASS] demo-regression.mjs (v3.0.0 / schema 9) 完成：144 固定种子（18 家庭 × 8 去向）弹性四季 + 危机微距 + 连续羁绊 + 突发奇遇 100% 死亡终局，覆盖 ${reachedDests.size}/8 后半生去向，共经历 ${totalStoryArcActs} 幕羁绊剧目（完整落幕 ${totalStoryArcsCompleted} 部）与 ${totalEncounters} 桩突发/叩门/奇迹（其中奇迹 ${totalMiracles} 次），校验 ${checkedVariants} 组路线性别变体，耗时 ${elapsed}s`);
 }
 
 main().catch((err) => {

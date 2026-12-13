@@ -11,15 +11,15 @@ test.before(async () => {
   Game = createEngine(C);
 });
 
-test('all 18 families x 2 genders initialize cleanly in schema 8 with >= 6 contacts and 8-14 curated actions', () => {
+test('all 18 families x 2 genders initialize cleanly in schema 9 with >= 6 contacts and 8-14 curated actions', () => {
   const familyKeys = Object.keys(C.families);
   assert.equal(familyKeys.length, 18);
 
   for (const fk of familyKeys) {
     for (const gender of ['男', '女']) {
       const state = Game.createGame({ familyKey: fk, gender, seed: 101 });
-      assert.equal(state.schemaVersion, 8);
-      assert.equal(state.version, '2.3.0');
+      assert.equal(state.schemaVersion, 9);
+      assert.equal(state.version, '3.0.0');
       assert.ok(Object.keys(state.contacts).length >= 6, `${fk} should have >= 6 initial contacts`);
       assert.ok(state.economyLedger && state.economyLedger.holdings, `${fk} should initialize economyLedger`);
       assert.ok(state.genderContext && state.genderContext.workAccess, `${fk} should initialize genderContext`);

@@ -125,8 +125,8 @@ function buildContentRegistries(C) {
   });
 
   C.contentRegistries = {
-    version: '2.3.0',
-    designVersion: 'design-v4.4.0',
+    version: '3.0.0',
+    designVersion: 'design-v5.0.0',
     scenes,
     people,
     histories,

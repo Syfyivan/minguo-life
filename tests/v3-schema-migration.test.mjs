@@ -11,7 +11,7 @@ test.before(async () => {
   Game = createEngine(C);
 });
 
-test('schema 8 export/import round-trip preserves checksum and state integrity', () => {
+test('schema 9 export/import round-trip preserves checksum and state integrity', () => {
   const s = Game.createGame({ familyKey: 'guangdongcoastal', gender: '女', seed: 1414 });
   for (let i = 0; i < 8 && !s.over; i += 1) {
     Game.advanceYear(s, Game.recommendedActions(s, 'steady'));
@@ -33,7 +33,7 @@ test('schema 8 export/import round-trip preserves checksum and state integrity',
   }
   const exported = Game.exportGame(s);
   const parsed = JSON.parse(exported);
-  assert.equal(parsed.schemaVersion, 8);
+  assert.equal(parsed.schemaVersion, 9);
   assert.ok(parsed.checksum && parsed.checksum.length >= 4);
 
   const restored = Game.importGame(exported);
@@ -68,11 +68,11 @@ test('migrates legacy schema 4 (v0.4 1949-ended) save seamlessly into 1950 post-
   };
 
   const migrated = Game.importGame(JSON.stringify(legacy4));
-  assert.equal(migrated.schemaVersion, 8);
+  assert.equal(migrated.schemaVersion, 9);
   assert.equal(migrated.over, false, 'v0.4 1949-ended save without death must reopen into 1950');
   assert.equal(migrated.year, 1950);
   assert.equal(migrated.post1949Choice, 'hong-kong');
-  assert.ok(migrated.migrationHistory.some((m) => m.migration === 'schema-4-to-8'));
+  assert.ok(migrated.migrationHistory.some((m) => m.migration === 'schema-4-to-9'));
   assert.ok(migrated.economyLedger && migrated.genderContext && migrated.bodyLife);
   assert.equal(migrated.facts.length, 1, 'migration must not fabricate past historical facts');
 });
@@ -102,10 +102,10 @@ test('migrates legacy schema 5/6 save with ccp/kmt publicLife into archived lega
   };
 
   const migrated = Game.importGame(JSON.stringify(legacy6));
-  assert.equal(migrated.schemaVersion, 8);
+  assert.equal(migrated.schemaVersion, 9);
   assert.equal(migrated.publicLife.organizationKey, 'legacy-unaligned');
   assert.equal(migrated.publicLife.pendingOrganizationKey, null);
   assert.equal(migrated.publicLife.status, 'inactive');
   assert.equal(migrated.publicLife.history[0].organizationKey, 'legacy-unaligned');
-  assert.ok(migrated.migrationHistory.some((m) => m.migration === 'schema-6-to-8'));
+  assert.ok(migrated.migrationHistory.some((m) => m.migration === 'schema-6-to-9'));
 });

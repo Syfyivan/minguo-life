@@ -208,16 +208,16 @@ async function main() {
   });
 
   const encounterList = C.encountersPack || [];
-  if (encounterList.length < 28) {
-    failures.push(`突发/叩门/奇迹动态遭遇包仅 ${encounterList.length} 桩，低于 >= 28 门槛`);
+  if (encounterList.length < 130) {
+    failures.push(`突发/叩门/奇迹动态遭遇包仅 ${encounterList.length} 桩，低于 v3.0 >= 130 门槛`);
   }
   const miracleDefs = encounterList.filter((e) => e.tier === 'miracle').length;
-  if (miracleDefs < 6) {
-    failures.push(`罕见写实奇迹剧本仅 ${miracleDefs} 桩，低于 >= 6 门槛`);
+  if (miracleDefs < 20) {
+    failures.push(`罕见写实奇迹剧本仅 ${miracleDefs} 桩，低于 v3.0 >= 20 门槛`);
   }
   const arcList = C.storyArcsPack || [];
-  if (arcList.length < 6) {
-    failures.push(`多幕长线羁绊剧目仅 ${arcList.length} 部，低于 >= 6 门槛`);
+  if (arcList.length < 26) {
+    failures.push(`多幕长线羁绊剧目仅 ${arcList.length} 部，低于 v3.0 >= 26 门槛`);
   }
   arcList.forEach((arc) => {
     if (!Array.isArray(arc.acts) || arc.acts.length < 4) {
@@ -225,8 +225,23 @@ async function main() {
     }
   });
 
-  console.log('=== 《民国人生》v2.3.0 内容质量审计报告 ===');
-  console.log(`- 出生家庭：${stats.families} / 18`);
+  // 10. v3.0 全 18 家庭内容平权永久硬门禁：每家必有专属 4 幕家族列传、>= 4 桩专属奇遇、6/6 核心熟人跨年代 lifeBeats
+  let parityFamilies = 0;
+  let totalCoreContactsWithBeats = 0;
+  Object.entries(C.families || {}).forEach(([fk, fam]) => {
+    const hasSaga = arcList.some((a) => a.category === 'family-saga' && Array.isArray(a.families) && a.families.includes(fk));
+    const famEncs = encounterList.filter((e) => Array.isArray(e.families) && e.families.includes(fk));
+    const contacts = Object.values(fam.contacts || {});
+    const withBeats = contacts.filter((c) => Array.isArray(c.lifeBeats) && c.lifeBeats.length >= 2);
+    totalCoreContactsWithBeats += withBeats.length;
+    if (!hasSaga) failures.push(`家庭 ${fk} 缺少专属 family-saga 四幕列传`);
+    if (famEncs.length < 4) failures.push(`家庭 ${fk} 专属突发奇遇仅 ${famEncs.length} 桩（需 >= 4）`);
+    if (withBeats.length < 6) failures.push(`家庭 ${fk} 具备跨年代 lifeBeats 的核心熟人仅 ${withBeats.length}/6 人`);
+    if (hasSaga && famEncs.length >= 4 && withBeats.length >= 6) parityFamilies += 1;
+  });
+
+  console.log('=== 《民国人生》v3.0.0（design-v5.0.0 / schema 9）内容质量审计报告 ===');
+  console.log(`- 出生家庭：${stats.families} / 18（全 18 家列传/奇遇/熟人平权达标：${parityFamilies} / 18，含 ${totalCoreContactsWithBeats} 名跨年代核心熟人）`);
   console.log(`- 人生领域：${stats.domains} / 48（双家庭普通可达：${48 - singleFamilyDomains.length} / 48）`);
   console.log(`- 谋生路线：${stats.routes}（全男女双变体：${Object.keys(C.routeCareerProfilesByGender || {}).length} / ${stats.routes}）`);
   console.log(`- 48×8 后半生岗位矩阵：${384 - missingP49Jobs.length} / 384`);

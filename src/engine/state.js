@@ -1,4 +1,4 @@
-// schema 8 状态创建、确定性导出/校验和、以及 schema 4 / 5 / 6 / 7 -> 8 向下兼容迁移
+// schema 9 状态创建、确定性导出/校验和、以及 schema 4 / 5 / 6 / 7 / 8 -> 9 向下兼容迁移
 import { clone, clamp, addUnique, stableIndex, fnv1aChecksum, addFact, addLog, syncMoneyFromLedger } from './utils.js';
 import { createInitialEconomyLedger, emptyEconomicLife, ensureEconomicLife, ensureEconomyLedger, ensureLivingAssets, computeClassPosition, SEASON_NAMES } from './economy.js';
 import { buildGenderContext, ensureBodyLife, computeNaturalDeathAge } from './health-gender.js';
@@ -12,9 +12,9 @@ import { ensureStoryArcs } from './story-arcs.js';
 import { ensureMilestonesState, evaluateMilestones } from './milestones.js';
 import { buildEndingFacts, buildEndingNarrative } from './ending.js';
 
-export const SAVE_SCHEMA_VERSION = 8;
-export const ENGINE_VERSION = '2.3.0';
-export const REGISTRY_VERSION = 'design-v4.4.0';
+export const SAVE_SCHEMA_VERSION = 9;
+export const ENGINE_VERSION = '3.0.0';
+export const REGISTRY_VERSION = 'design-v5.0.0';
 
 export function computeTimeMode(age, pacePreference = 'adaptive') {
   if (pacePreference === 'annual-fast') return 'annual';
@@ -376,14 +376,14 @@ export function importGame(C, payload) {
     addUnique(state.firedDecisions, 'final-1949');
   }
 
-  // schema 4 / 5 / 6 / 7 -> 8 迁移登记
+  // schema 4 / 5 / 6 / 7 / 8 -> 9 迁移登记
   if (sourceSchema < SAVE_SCHEMA_VERSION) {
     if (!Array.isArray(state.migrationHistory)) state.migrationHistory = [];
     state.migrationHistory.push({
       migration: `schema-${sourceSchema}-to-${SAVE_SCHEMA_VERSION}`,
       fromSchema: sourceSchema,
       toSchema: SAVE_SCHEMA_VERSION,
-      note: '按当前年份保守补齐弹性四季时钟、城埠市价与危机微距字段，未伪造过往走访或历史事实。',
+      note: '按当前年份保守补齐弹性四季时钟、城埠市价、居所雅物、逐笔账单流水与晚年荣休字段，未伪造过往经历或历史事实。',
     });
     if (state.routeKey && (!state.domainHistory || !state.domainHistory.length)) {
       recordCanonicalRoute(C, state, state.routeKey, 'legacy-migration');
@@ -396,6 +396,17 @@ export function importGame(C, payload) {
       state.pacePreference = state.pacePreference || 'adaptive';
       state.activeCrisis = null;
       markPastHistoricalCrises(C, state);
+    }
+    if (sourceSchema < 9) {
+      ensureLivingAssets(state);
+      (state.economicLife?.enterprises || []).forEach((e) => {
+        if (!e.strategy) e.strategy = 'steady';
+      });
+      (state.lived?.children || []).forEach((ch) => {
+        if (!ch.aptitude) ch.aptitude = { book: 20, craft: 20, social: 20 };
+        if (!Array.isArray(ch.grandchildren)) ch.grandchildren = [];
+        if (!ch.milestonesTriggered) ch.milestonesTriggered = {};
+      });
     }
   }
 

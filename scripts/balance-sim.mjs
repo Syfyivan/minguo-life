@@ -43,6 +43,8 @@ async function main() {
   let totalStoryArcActs = 0;
   let totalStoryArcsCompleted = 0;
   let livesWithStoryArc = 0;
+  let duplicateActionHits = 0;
+  const age14AttrAvgs = [];
 
   const MAJOR_YEARS = new Set([1937, 1945, 1948, 1949]);
 
@@ -99,6 +101,12 @@ async function main() {
 
       const curated = Game.selectTurnActions(state);
       if (curated.length > maxCuratedActions) maxCuratedActions = curated.length;
+      const curatedTitles = curated.map((a) => a.name);
+      if (new Set(curatedTitles).size !== curatedTitles.length) duplicateActionHits += 1;
+      if (state.age === 14 && (state.season || 0) === 0) {
+        const vals = Object.values(state.attrs || {}).map(Number);
+        if (vals.length) age14AttrAvgs.push(vals.reduce((a, b) => a + b, 0) / vals.length);
+      }
 
       const plan = Game.recommendedActions(state, persona);
       const curYear = state.year;
@@ -182,9 +190,14 @@ async function main() {
     return (arr.reduce((s, v) => s + v, 0) / arr.length).toFixed(1);
   };
 
-  console.log(`=== 《民国人生》v2.2.0（弹性四季 + 长线羁绊 + 危机微距 + 突发奇遇）300 种子蒙特卡洛平衡仿真报告（耗时 ${elapsedSec}s）===`);
+  const age14Mean = age14AttrAvgs.length
+    ? (age14AttrAvgs.reduce((s, v) => s + v, 0) / age14AttrAvgs.length).toFixed(1)
+    : '0.0';
+
+  console.log(`=== 《民国人生》v3.0.0（schema 9 · 全 18 家平权 + 弹性四季 + 字号经营 + 羁绊奇遇）300 种子蒙特卡洛平衡仿真报告（耗时 ${elapsedSec}s）===`);
   console.log(`- 完整终局完成率：${completed} / ${TOTAL_RUNS} (${((completed / TOTAL_RUNS) * 100).toFixed(1)}%)`);
   console.log(`- 寿命分布：均值 ${avgAge} 岁 | P10=${p10Age} | 中位数=${p50Age} | P90=${p90Age} | 最小=${deathAges[0]} | 最大=${deathAges[deathAges.length - 1]}`);
+  console.log(`- 14 岁少年六维均值：${age14Mean} [门槛 < 65] | 同回合重复行动按钮：${duplicateActionHits} 次 [门槛 == 0]`);
   console.log(`- 1949 后兜底节律占比：${post49RhythmRate}% (${post49RhythmCount}/${post49Total} 年) [门槛 <= 15%]`);
   console.log(`- 1949 后跨时空泄漏：${post49LeakCount} 次 [门槛 == 0]`);
   console.log(`- 抉择峰值防堆叠：常规年最多 ${maxNormalYearDecisions} 组 [<=2] | 重大转折年最多 ${maxMajorYearDecisions} 组 [<=3]`);
@@ -209,6 +222,8 @@ async function main() {
   if (Number(thoughtUniqueness) < 85) failures.push(`内心独白去重率 ${thoughtUniqueness}% 低于 85% 门槛`);
   if (maxMiraclesInOneLife > 3) failures.push(`存在单局奇迹触发达 ${maxMiraclesInOneLife} 次，超过 3 次硬上限`);
   if (totalEncounters / TOTAL_RUNS < 5) failures.push(`每局平均突发/叩门仅 ${(totalEncounters / TOTAL_RUNS).toFixed(1)} 次，偏寡淡`);
+  if (duplicateActionHits > 0) failures.push(`检测到 ${duplicateActionHits} 次单回合重复行动标题`);
+  if (Number(age14Mean) >= 65) failures.push(`14 岁少年六维均值达 ${age14Mean}，超出写实少年成长区间（< 65）`);
 
   if (failures.length) {
     console.error('\n[FAIL] 蒙特卡洛平衡验证未通过：');
