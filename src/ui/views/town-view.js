@@ -1,0 +1,211 @@
+// 城埠八坊自由沙盒视图：0 槽即时打理柜台 + 1 槽实地走动 + 任意健在联系人登门三态谈判
+import { esc } from './shared.js';
+
+export function renderTownView({ Game, state, activeDistrict, selectedContactId }) {
+  const profile = Game.getTownProfile(state);
+  const currentId = activeDistrict || state.townState?.currentDistrict || 'market';
+  const dist = profile.districts.find((d) => d.id === currentId) || profile.districts[0];
+  const h = state.economyLedger?.holdings || {};
+  const prices = profile.prices;
+  const slotsLeft = Game.remainingSeasonSlots(state);
+  const slotCap = Game.seasonSlotCap(state);
+  const canFreeTrade = state.age >= 13 && profile.freeOpsThisSeason < profile.maxFreeOps;
+
+  const districtCardsHtml = profile.districts.map((d) => `
+    <button type="button"
+      class="town-dist-card ${d.id === dist.id ? 'active' : ''} ${d.visited ? 'visited' : ''}"
+      data-action="select-district" data-district-id="${esc(d.id)}">
+      <div class="town-dist-top">
+        <span class="town-dist-icon" aria-hidden="true">${esc(d.icon)}</span>
+        <strong>${esc(d.name)}</strong>
+        ${d.visited ? '<span class="town-visited-tag">本季已访</span>' : ''}
+      </div>
+      <div class="town-dist-sub">${esc(d.subtitle)}</div>
+    </button>
+  `).join('');
+
+  // 生成当前选中坊区的「0 槽即时打理柜台」或「联系人登门面板」
+  let detailControlsHtml = '';
+
+  if (dist.id === 'market') {
+    detailControlsHtml = `
+      <div class="town-counter">
+        <div class="town-counter-head">
+          <strong>粮行实时挂牌（0 槽即时买卖，不翻季）</strong>
+          <span>卖价 <b>${prices.grainBuy}</b> 钞/份 · 回收 <b>${prices.grainSell}</b> 钞/份 · 当前存粮 <b>${h.grain ?? 0}</b></span>
+        </div>
+        <div class="town-btn-row">
+          <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="buy-grain" data-amount="1" ${canFreeTrade && (h.cash || 0) >= prices.grainBuy ? '' : 'disabled'}>买 1 份粮（-${prices.grainBuy}钞）</button>
+          <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="buy-grain" data-amount="3" ${canFreeTrade && (h.cash || 0) >= prices.grainBuy * 3 ? '' : 'disabled'}>买 3 份粮（-${Math.round(prices.grainBuy * 30) / 10}钞）</button>
+          <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="sell-grain" data-amount="1" ${canFreeTrade && (h.grain || 0) >= 1 ? '' : 'disabled'}>卖 1 份粮（+${prices.grainSell}钞）</button>
+          <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="sell-grain" data-amount="3" ${canFreeTrade && (h.grain || 0) >= 3 ? '' : 'disabled'}>卖 3 份粮（+${Math.round(prices.grainSell * 30) / 10}钞）</button>
+        </div>
+      </div>
+    `;
+  } else if (dist.id === 'bank') {
+    detailControlsHtml = `
+      <div class="town-counter">
+        <div class="town-counter-head">
+          <strong>钱庄银号与当铺柜台（0 槽即时办理）</strong>
+          <span>金汇买入 <b>${prices.goldBuy}</b> · 卖出 <b>${prices.goldSell}</b> · 硬通货 <b>${h.goldOrFx ?? 0}</b> · 旧债 <b>${h.debt ?? 0}</b></span>
+        </div>
+        <div class="town-btn-row">
+          <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="buy-gold" data-amount="1" ${canFreeTrade && (h.cash || 0) >= prices.goldBuy ? '' : 'disabled'}>兑 1 份金银外币（-${prices.goldBuy}钞）</button>
+          <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="sell-gold" data-amount="1" ${canFreeTrade && (h.goldOrFx || 0) >= 1 ? '' : 'disabled'}>变现 1 份硬通货（+${prices.goldSell}钞）</button>
+          <button type="button" class="btn btn-sm btn-pine" data-action="town-free-op" data-op-type="repay-debt" data-amount="3" ${canFreeTrade && (h.debt || 0) > 0 && ((h.cash || 0) >= 0.5 || (h.goldOrFx || 0) >= 0.5) ? '' : 'disabled'}>偿还旧债（最多 3.0）</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-action="town-free-op" data-op-type="borrow-emergency" ${canFreeTrade && !state.townState?.emergencyBorrowedThisSeason && (h.debt || 0) < 24 ? '' : 'disabled'}>急难典当借 3 钞（记债 3.8）</button>
+        </div>
+      </div>
+    `;
+  } else if (dist.id === 'workplace') {
+    const workStatus = Game.effectiveWorkStatus(state);
+    const hasJob = Boolean(state.routeKey || state.lived?.career?.role);
+    const statusMap = { full: '正常当值', 'reduced-hours': '半日轻班', 'on-leave': '告假休养中', 'awaiting-shift': '调班候复中', ended: '已离岗待新路' };
+    detailControlsHtml = `
+      <div class="town-counter">
+        <div class="town-counter-head">
+          <strong>自主岗位安排（0 槽随时向东家/管事提出）</strong>
+          <span>当前岗位：<b>${esc(state.lived?.career?.role || '尚无固定岗位')}</b>（${esc(statusMap[workStatus] || '—')}）</span>
+        </div>
+        <div class="town-btn-row">
+          <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="work-arrangement" data-mode="on-leave" ${hasJob && state.age >= 15 && workStatus !== 'on-leave' && workStatus !== 'ended' ? '' : 'disabled'}>主动告假休养</button>
+          <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="work-arrangement" data-mode="awaiting-shift" ${hasJob && state.age >= 15 && workStatus !== 'awaiting-shift' && workStatus !== 'ended' ? '' : 'disabled'}>申请调轻省短班</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-action="town-free-op" data-op-type="work-arrangement" data-mode="ended" ${hasJob && state.age >= 15 && workStatus !== 'ended' ? '' : 'disabled'}>主动结清工钱离岗</button>
+        </div>
+      </div>
+    `;
+  } else if (dist.id === 'teahouse') {
+    const transitions = Game.eligibleCareerTransitions(state);
+    detailControlsHtml = `
+      <div class="town-counter">
+        <div class="town-counter-head">
+          <strong>城中跨行试工榜（0 槽直接递投帖）</strong>
+          <span>当前符合条件：<b>${transitions.length}</b> 项</span>
+        </div>
+        ${transitions.length
+          ? `<div class="town-list-rows">
+              ${transitions.slice(0, 6).map((tr) => `
+                <div class="town-list-item">
+                  <div>
+                    <strong>${esc(tr.title)}</strong>
+                    <div class="meta-line">目标领域 ${esc(tr.targetDomainKey)} · 试工后次年覆信</div>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-pine" data-action="town-free-op" data-op-type="apply-transition" data-transition-id="${esc(tr.id)}">递交投帖</button>
+                </div>
+              `).join('')}
+            </div>`
+          : `<div class="meta-line">眼下暂无新的跨行空缺符合当前年纪与履历，可先在茶馆读报积攒学识或人脉。</div>`}
+      </div>
+    `;
+  } else if (dist.id === 'home') {
+    const templates = Game.availableProjectTemplates(state);
+    const activeCount = (state.projects || []).filter((p) => p.status === 'active').length;
+    detailControlsHtml = `
+      <div class="town-counter">
+        <div class="town-counter-head">
+          <strong>灯下立项筹划（0 槽管理个人长线企划 · ${activeCount}/2）</strong>
+        </div>
+        ${activeCount < 2 && templates.length
+          ? `<div class="town-list-rows">
+              ${templates.slice(0, 4).map((tpl) => `
+                <div class="town-list-item">
+                  <div>
+                    <strong>${esc(tpl.title)}</strong>
+                    <div class="meta-line">${esc(tpl.stages?.[0] || '')}</div>
+                  </div>
+                  <button type="button" class="btn btn-sm btn-pine" data-action="town-free-op" data-op-type="start-project" data-template-id="${esc(tpl.id)}">立项</button>
+                </div>
+              `).join('')}
+            </div>`
+          : `<div class="meta-line">${activeCount >= 2 ? '当前两项企划槽已满，可在左栏放下旧企划后再立新项。' : '尚在少年或暂未达立项门槛，长成后可在此谋划创业、考证、还债或远行。'}</div>`}
+      </div>
+    `;
+  } else if (dist.id === 'contacts') {
+    const living = Object.values(state.contacts || {}).filter((c) => c.status !== 'deceased' && c.status !== 'missing');
+    const chosen = living.find((c) => c.id === selectedContactId) || living[0] || null;
+    detailControlsHtml = `
+      <div class="town-counter">
+        <div class="town-counter-head">
+          <strong>挑一位健在熟人登门面谈（耗 1 个本季行动槽 · 精神 -1）</strong>
+          <span>可联络：<b>${living.length}</b> 人</span>
+        </div>
+        ${living.length && chosen
+          ? `<div style="margin:8px 0">
+              <label style="font-size:12.5px;color:var(--muted);display:block;margin-bottom:4px">选择拜访对象：</label>
+              <select class="ff-select" id="townContactSelect" style="width:100%;max-width:420px">
+                ${living.map((c) => `<option value="${esc(c.id)}" ${c.id === chosen.id ? 'selected' : ''}>${esc(c.label)}（${esc(c.role)} · 交情 ${Math.round(c.relation || 20)}）</option>`).join('')}
+              </select>
+              <div class="meta-line" style="margin-top:6px">
+                <div>近来挂心：<b>${esc(chosen.agenda || '安顿自家生计')}</b></div>
+                <div>做人底线：${esc(chosen.boundary || '公私分明')}</div>
+              </div>
+              <div class="town-btn-row" style="margin-top:8px">
+                <button type="button" class="btn btn-sm btn-pine" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="chat" ${slotsLeft > 0 && state.spirit >= 1 ? '' : 'disabled'}>提茶登门叙旧（1 槽）</button>
+                <button type="button" class="btn btn-sm" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="ask-help" ${slotsLeft > 0 && state.spirit >= 1 && state.age >= 15 ? '' : 'disabled'}>开口借钱周转（1 槽）</button>
+                <button type="button" class="btn btn-sm" data-action="town-contact-visit" data-contact-id="${esc(chosen.id)}" data-intent="ask-intro" ${slotsLeft > 0 && state.spirit >= 1 && state.age >= 15 ? '' : 'disabled'}>托写跨行荐信（1 槽）</button>
+              </div>
+            </div>`
+          : `<div class="meta-line">眼下暂无可当面登门的在世熟人。</div>`}
+      </div>
+    `;
+  }
+
+  const visitBtnLabels = {
+    home: '留在宅中整顿家务陪家人（1 槽 · 精神 +1）',
+    workplace: '在处所加班盘账挣零用（1 槽 · 精神 -2）',
+    market: '逛遍米市摊位打听行情（1 槽 · 精神 -1）',
+    bank: '向老账房探询银根与风声（1 槽 · 精神 -1）',
+    teahouse: '喝茶读报听满城风声（1 槽 · 精神 -1）',
+    clinic: '挂号把脉抓药调理（1 槽 · 现钞 -1.2 · 精神 -1）',
+    port: '赴码头车站查船期寄家书（1 槽 · 精神 -2）',
+  };
+
+  const singleVisitBtn = dist.id !== 'contacts'
+    ? `<div style="margin-top:10px">
+        <button type="button" class="btn btn-pine btn-sm"
+          data-action="town-visit" data-district-id="${esc(dist.id)}"
+          ${slotsLeft > 0 && !dist.visited ? '' : 'disabled'}>
+          ${dist.visited ? '本季已实地走访过此处' : esc(visitBtnLabels[dist.id] || '实地走动（1 槽）')}
+        </button>
+      </div>`
+    : '';
+
+  const seasonLabel = state.timeMode === 'seasonal' ? `${state.year} 年 · ${profile.seasonName}` : `${state.year} 年`;
+  const advanceBtnLabel = state.timeMode === 'seasonal'
+    ? `过完 ${state.year} 年${profile.seasonName} ▸`
+    : `过完 ${state.year} 年 ▸`;
+
+  return `
+    <section class="town-panel" id="townSandboxPanel">
+      <div class="town-header">
+        <div>
+          <h3>${esc(profile.placeName)} · 城埠八坊</h3>
+          <div class="town-vignette">${esc(profile.seasonVignette)}</div>
+        </div>
+        <div class="town-quota-badges">
+          <span class="spirit-pill">本季余槽 ${slotsLeft} / ${slotCap}</span>
+          <span class="spirit-pill">即时打理 ${profile.freeOpsThisSeason} / ${profile.maxFreeOps}</span>
+        </div>
+      </div>
+
+      ${profile.lastTownNote ? `<div class="town-feedback-strip" aria-live="polite"><strong>城埠近记：</strong>${esc(profile.lastTownNote)}</div>` : ''}
+
+      <div class="town-grid">${districtCardsHtml}</div>
+
+      <div class="town-detail-card">
+        <div class="town-detail-head">
+          <h4>${esc(dist.icon)} ${esc(dist.name)}</h4>
+          <span class="story-year-tag">${esc(seasonLabel)}</span>
+        </div>
+        <p class="town-detail-atmo">${esc(dist.atmosphere)}</p>
+        ${detailControlsHtml}
+        ${singleVisitBtn}
+      </div>
+
+      <div class="turn-controls" style="margin-top:14px">
+        <button type="button" class="btn btn-sm btn-ghost" data-action="switch-center-tab" data-tab="tasks">◂ 返回本季要务排班</button>
+        <button type="button" class="btn btn-primary" data-action="advance-season">${esc(advanceBtnLabel)}</button>
+      </div>
+    </section>
+  `;
+}

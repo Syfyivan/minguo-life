@@ -78,21 +78,32 @@ test('F15 ordinary D31 -> D28 Chongqing hospital records clerk transition works 
   assert.equal(submit.ok, true);
   assert.equal(s.careerApplications[0].status, 'applied');
 
-  // Finish 1947 -> during 1948 advanceYear: receipted & trial
-  for (let step = 0; step < 2; step += 1) {
-    Game.advanceYear(s, []);
-    while (s.pendingDecision) {
-      const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
-      Game.choose(s, opt.id);
+  // Finish 1947 -> during 1948 advanceYear: receipted & trial (auto-resolve 1948 crisis zoom if triggered)
+  const drainEvents = (st) => {
+    while (st.activeCrisis || st.pendingDecision) {
+      if (st.activeCrisis) {
+        const opt = st.activeCrisis.currentStep.options.find((o) => o.enabled);
+        Game.resolveCrisisStep(st, opt.id);
+      } else {
+        const opt = st.pendingDecision.options.find((o) => o.enabled && !o.hidden);
+        Game.choose(st, opt.id);
+      }
     }
+  };
+  let guard = 0;
+  while (s.year < 1949 && guard < 12) {
+    Game.advanceYear(s, []);
+    drainEvents(s);
+    guard += 1;
   }
   assert.equal(s.careerApplications[0].status, 'trial');
 
   // During 1949 advanceYear: retained into D28!
-  Game.advanceYear(s, []);
-  while (s.pendingDecision) {
-    const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
-    Game.choose(s, opt.id);
+  guard = 0;
+  while (s.year < 1950 && s.careerApplications[0].status !== 'retained' && guard < 12) {
+    Game.advanceYear(s, []);
+    drainEvents(s);
+    guard += 1;
   }
   assert.equal(s.careerApplications[0].status, 'retained');
   assert.equal(s.routeDomainKey, 'D28');
@@ -116,11 +127,16 @@ test('F03 ordinary D01 -> D06 water ledger clerk transition works via careerAppl
   const tr = Game.eligibleCareerTransitions(s).find((t) => t.id === 'tr-f03-d06-water-ledger');
   assert.ok(tr, 'F03 should be able to apply for D06 water ledger transition');
   Game.submitCareerApplication(s, tr.id);
-  for (let i = 0; i < 3; i += 1) {
+  for (let i = 0; i < 6 && s.routeDomainKey !== 'D06'; i += 1) {
     Game.advanceYear(s, []);
-    while (s.pendingDecision) {
-      const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
-      Game.choose(s, opt.id);
+    while (s.activeCrisis || s.pendingDecision) {
+      if (s.activeCrisis) {
+        const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
+        Game.resolveCrisisStep(s, opt.id);
+      } else {
+        const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
+        Game.choose(s, opt.id);
+      }
     }
   }
   assert.equal(s.routeDomainKey, 'D06');

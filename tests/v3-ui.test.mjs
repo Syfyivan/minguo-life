@@ -48,9 +48,14 @@ test('play stage renders ledger, inline 5-category 8-14 actions (no modal wall),
   const s = Game.createGame({ familyKey: 'shanghaigongshang', gender: '女', seed: 55 });
   for (let i = 0; i < 12 && !s.over; i += 1) {
     Game.advanceYear(s, Game.recommendedActions(s, 'project'));
-    while (s.pendingDecision) {
-      const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
-      Game.choose(s, opt.id);
+    while (s.activeCrisis || s.pendingDecision) {
+      if (s.activeCrisis) {
+        const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
+        Game.resolveCrisisStep(s, opt.id);
+      } else {
+        const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
+        Game.choose(s, opt.id);
+      }
     }
   }
 
@@ -77,9 +82,14 @@ test('ending view renders 7 chapters + 8 portraits and atlas view stays strictly
   const s = Game.createGame({ familyKey: 'subeipoor', gender: '男', seed: 71 });
   while (!s.over) {
     Game.advanceYear(s, Game.recommendedActions(s, 'steady'));
-    while (s.pendingDecision) {
-      const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
-      Game.choose(s, opt.id);
+    while (s.activeCrisis || s.pendingDecision) {
+      if (s.activeCrisis) {
+        const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
+        Game.resolveCrisisStep(s, opt.id);
+      } else {
+        const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
+        Game.choose(s, opt.id);
+      }
     }
   }
   const endHtml = renderEndingView({ Game, state: s });

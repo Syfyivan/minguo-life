@@ -19,12 +19,16 @@ export async function bootApp() {
   const ui = {
     screen: 'pick', // 'pick' | 'play' | 'end' | 'atlas'
     activeRegion: 'all',
+    centerTab: 'tasks', // 'tasks' | 'town'
+    activeDistrict: 'market',
+    selectedContactId: null,
     drawerTab: 'people',
     logPage: 0,
     showExactNumbers: false,
     ffStrategy: 'steady',
     plan: [],
     planYear: null,
+    planSeason: null,
     state: null,
     freshTurn: false,
     leftDrawerOpen: false,
@@ -64,18 +68,21 @@ export async function bootApp() {
   }
 
   function scrollToNarrativeTop() {
-    const target = document.getElementById('decisionFocus') || document.getElementById('turnNarrativeFocus');
+    const target = document.getElementById('crisisFocus') || document.getElementById('decisionFocus') || document.getElementById('turnNarrativeFocus');
     if (target && typeof target.scrollIntoView === 'function') {
       target.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     }
   }
 
-  function syncPlanForYear() {
+  function syncPlanForTurn() {
     if (!ui.state) return;
-    if (ui.planYear !== ui.state.year) {
+    if (ui.planYear !== ui.state.year || ui.planSeason !== (ui.state.season || 0)) {
       ui.plan = [];
       ui.planYear = ui.state.year;
+      ui.planSeason = ui.state.season || 0;
     }
+    const maxSlots = Game.remainingSeasonSlots(ui.state);
+    if (ui.plan.length > maxSlots) ui.plan = ui.plan.slice(0, maxSlots);
   }
 
   function render() {
@@ -120,12 +127,13 @@ export async function bootApp() {
     }
 
     if (ui.screen === 'play' && ui.state) {
-      syncPlanForYear();
+      syncPlanForTurn();
       const s = ui.state;
+      const seasonTag = s.timeMode === 'seasonal' ? (Game.SEASON_NAMES?.[s.season || 0] || '春') : '';
       if (els.mobileBar) {
         els.mobileBar.innerHTML = `
           <div style="min-width:0">
-            <strong>${esc(s.identity.name)}</strong> · <span style="color:var(--seal);font-weight:700">${s.year}年(${s.age}岁)</span>
+            <strong>${esc(s.identity.name)}</strong> · <span style="color:var(--seal);font-weight:700">${s.year}年${seasonTag}(${s.age}岁)</span>
             <div style="font-size:11.5px;color:var(--muted)">健 ${Math.round(s.res.health)} · 神 ${s.spirit}/${s.spiritMax} · 钞 ${s.economyLedger?.holdings?.cash ?? 0}</div>
           </div>
           <div style="display:flex;gap:6px">
@@ -145,6 +153,9 @@ export async function bootApp() {
           plan: ui.plan,
           ffStrategy: ui.ffStrategy,
           freshTurn: ui.freshTurn,
+          centerTab: ui.centerTab,
+          activeDistrict: ui.activeDistrict,
+          selectedContactId: ui.selectedContactId,
         });
       }
       if (els.rightSidebar) {
@@ -172,6 +183,7 @@ export async function bootApp() {
     scheduleAutoSave(Game, ui.state);
     ui.plan = [];
     ui.planYear = ui.state.year;
+    ui.planSeason = ui.state.season || 0;
     ui.freshTurn = true;
     ui.logPage = 0;
     render();
@@ -189,20 +201,22 @@ export async function bootApp() {
     ui.state = Game.createGame({ familyKey: fk, gender, name, seed });
     ui.plan = [];
     ui.planYear = ui.state.year;
+    ui.planSeason = ui.state.season || 0;
+    ui.centerTab = 'tasks';
+    ui.activeDistrict = 'market';
+    ui.selectedContactId = null;
     ui.freshTurn = true;
     scheduleAutoSave(Game, ui.state);
     showScreen('play');
   }
 
   function togglePlanAction(actionId) {
-    if (!ui.state || ui.state.pendingDecision) return;
-    const stage = Game.stageOf(ui.state.age);
+    if (!ui.state || ui.state.pendingDecision || ui.state.activeCrisis) return;
+    const availSlots = Game.remainingSeasonSlots(ui.state);
     const existingIdx = ui.plan.lastIndexOf(actionId);
-    if (existingIdx >= 0 && ui.plan.length >= stage.slots) {
+    if (existingIdx >= 0) {
       ui.plan.splice(existingIdx, 1);
-    } else if (existingIdx >= 0) {
-      ui.plan.splice(existingIdx, 1);
-    } else if (ui.plan.length < stage.slots) {
+    } else if (ui.plan.length < availSlots) {
       ui.plan.push(actionId);
     }
     render();
@@ -280,16 +294,54 @@ export async function bootApp() {
     } else if (act === 'clear-plan') {
       ui.plan = [];
       render();
-    } else if (act === 'advance-year' && ui.state && !ui.state.pendingDecision) {
+    } else if (act === 'advance-season' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis) {
+      ui.state.lastFastForwardSummary = null;
+      Game.advanceSeason(ui.state, ui.plan);
+      afterStateStep();
+    } else if (act === 'advance-year' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis) {
       ui.state.lastFastForwardSummary = null;
       Game.advanceYear(ui.state, ui.plan);
       afterStateStep();
-    } else if (act === 'fast-forward' && ui.state && !ui.state.pendingDecision) {
+    } else if (act === 'fast-forward' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis) {
       Game.fastForward(ui.state, ui.ffStrategy, 5);
       afterStateStep();
     } else if (act === 'choose' && ui.state && ui.state.pendingDecision) {
       Game.choose(ui.state, target.dataset.optionId);
       afterStateStep();
+    } else if (act === 'crisis-choose' && ui.state && ui.state.activeCrisis) {
+      Game.resolveCrisisStep(ui.state, target.dataset.optionId);
+      afterStateStep();
+    } else if (act === 'switch-center-tab') {
+      ui.centerTab = target.dataset.tab === 'town' ? 'town' : 'tasks';
+      render();
+    } else if (act === 'select-district') {
+      ui.activeDistrict = target.dataset.districtId || 'market';
+      render();
+    } else if (act === 'town-free-op' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis) {
+      const op = {
+        type: target.dataset.opType,
+        amount: target.dataset.amount ? Number(target.dataset.amount) : undefined,
+        mode: target.dataset.mode,
+        transitionId: target.dataset.transitionId,
+        templateId: target.dataset.templateId,
+      };
+      const res = Game.executeFreeTownOp(ui.state, op);
+      if (res.ok) scheduleAutoSave(Game, ui.state);
+      else if (ui.state.townState) ui.state.townState.lastTownNote = res.message;
+      render();
+    } else if (act === 'town-visit' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis) {
+      const res = Game.performDistrictVisit(ui.state, target.dataset.districtId);
+      if (res.ok) scheduleAutoSave(Game, ui.state);
+      else if (ui.state.townState) ui.state.townState.lastTownNote = res.message;
+      render();
+    } else if (act === 'town-contact-visit' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis) {
+      const res = Game.performDistrictVisit(ui.state, 'contacts', {
+        contactId: target.dataset.contactId,
+        intent: target.dataset.intent || 'chat',
+      });
+      if (res.ok) scheduleAutoSave(Game, ui.state);
+      else if (ui.state.townState) ui.state.townState.lastTownNote = res.message;
+      render();
     } else if (act === 'toggle-exact') {
       ui.showExactNumbers = !ui.showExactNumbers;
       render();
@@ -362,6 +414,14 @@ export async function bootApp() {
       }
     } else if (el.id === 'ffStrategySelect') {
       ui.ffStrategy = el.value;
+    } else if (el.id === 'pacePreferenceSelect' && ui.state) {
+      Game.setPacePreference(ui.state, el.value);
+      ui.plan = [];
+      scheduleAutoSave(Game, ui.state);
+      render();
+    } else if (el.id === 'townContactSelect') {
+      ui.selectedContactId = el.value;
+      render();
     }
   });
 

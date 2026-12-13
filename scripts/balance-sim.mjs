@@ -31,13 +31,16 @@ async function main() {
   let liquidatedRuns = 0;
   let projectCompletedRuns = 0;
   let transitionRetainedRuns = 0;
+  let totalCrisesCompleted = 0;
+  const crisisCounts = {};
 
   const MAJOR_YEARS = new Set([1937, 1945, 1948, 1949]);
 
   for (let i = 0; i < TOTAL_RUNS; i += 1) {
     const fk = familyKeys[i % familyKeys.length];
-    const gender = i % 2 === 0 ? '女' : '男';
-    const persona = PERSONAS[i % PERSONAS.length];
+    const roundIdx = Math.floor(i / familyKeys.length);
+    const gender = (i + roundIdx) % 2 === 0 ? '女' : '男';
+    const persona = PERSONAS[(i + roundIdx) % PERSONAS.length];
     const seed = 1000 + i * 37;
 
     const state = Game.createGame({ familyKey: fk, gender, seed });
@@ -45,7 +48,29 @@ async function main() {
     let totalThoughtsThisRun = 0;
     let guard = 0;
 
-    while (!state.over && guard < 120) {
+    while (!state.over && guard < 150) {
+      while (state.activeCrisis || state.pendingDecision) {
+        if (state.activeCrisis) {
+          const eligible = state.activeCrisis.currentStep.options.filter((o) => o.enabled);
+          if (!eligible.length) throw new Error(`No enabled options for crisis ${state.activeCrisis.id}`);
+          const pick = eligible[(i + state.activeCrisis.stepIndex) % eligible.length];
+          Game.resolveCrisisStep(state, pick.id);
+        } else {
+          const eligible = state.pendingDecision.options.filter((o) => o.enabled && !o.hidden);
+          if (!eligible.length) throw new Error(`No enabled options for ${state.pendingDecision.id}`);
+          let pick = eligible[0];
+          if (state.pendingDecision.id === 'final-1949') {
+            pick = eligible[i % eligible.length];
+          } else if (persona === 'project' && eligible.length > 1) {
+            pick = eligible[(i + state.year) % eligible.length];
+          } else if (persona === 'care') {
+            pick = eligible.find((o) => Number(o.delta?.relation || 0) > 0 || Number(o.delta?.health || 0) > 0) || eligible[0];
+          }
+          Game.choose(state, pick.id);
+        }
+      }
+      if (state.over) break;
+
       const curated = Game.selectTurnActions(state);
       if (curated.length > maxCuratedActions) maxCuratedActions = curated.length;
 
@@ -61,29 +86,19 @@ async function main() {
         maxNormalYearDecisions = queuedCount;
       }
 
-      // 统计内心独白去重率
+      // 统计内心独白去重率（仅按跨年计算，不把同一年的季节轻结算重复计数）
       const thought = state.lived?.inner?.current;
-      if (thought) {
+      if (thought && state.year !== curYear) {
         totalThoughtsThisRun += 1;
         seenThoughts.add(thought);
       }
-
-      while (state.pendingDecision) {
-        const eligible = state.pendingDecision.options.filter((o) => o.enabled && !o.hidden);
-        if (!eligible.length) throw new Error(`No enabled options for ${state.pendingDecision.id}`);
-        // 在 1949 年按种子均匀探索 8 个后半生去向
-        let pick = eligible[0];
-        if (state.pendingDecision.id === 'final-1949') {
-          pick = eligible[i % eligible.length];
-        } else if (persona === 'project' && eligible.length > 1) {
-          pick = eligible[(i + state.year) % eligible.length];
-        } else if (persona === 'care') {
-          pick = eligible.find((o) => Number(o.delta?.relation || 0) > 0 || Number(o.delta?.health || 0) > 0) || eligible[0];
-        }
-        Game.choose(state, pick.id);
-      }
       guard += 1;
     }
+
+    (state.completedCrises || []).forEach((cid) => {
+      totalCrisesCompleted += 1;
+      crisisCounts[cid] = (crisisCounts[cid] || 0) + 1;
+    });
 
     if (state.over && state.life?.deathOccurredYear) {
       completed += 1;
@@ -134,7 +149,7 @@ async function main() {
     return (arr.reduce((s, v) => s + v, 0) / arr.length).toFixed(1);
   };
 
-  console.log(`=== 《民国人生》v1.0.0 300 种子蒙特卡洛平衡仿真报告（耗时 ${elapsedSec}s）===`);
+  console.log(`=== 《民国人生》v2.0.0（弹性四季 + 危机微距）300 种子蒙特卡洛平衡仿真报告（耗时 ${elapsedSec}s）===`);
   console.log(`- 完整终局完成率：${completed} / ${TOTAL_RUNS} (${((completed / TOTAL_RUNS) * 100).toFixed(1)}%)`);
   console.log(`- 寿命分布：均值 ${avgAge} 岁 | P10=${p10Age} | 中位数=${p50Age} | P90=${p90Age} | 最小=${deathAges[0]} | 最大=${deathAges[deathAges.length - 1]}`);
   console.log(`- 1949 后兜底节律占比：${post49RhythmRate}% (${post49RhythmCount}/${post49Total} 年) [门槛 <= 15%]`);
@@ -144,6 +159,7 @@ async function main() {
   console.log(`- 内心独白去重率：${thoughtUniqueness}% [门槛 >= 85%]`);
   console.log(`- 多回合企划落成局数：${projectCompletedRuns}/${TOTAL_RUNS} | 跨领域转入留用局数：${transitionRetainedRuns}/${TOTAL_RUNS}`);
   console.log(`- 企业经营局数：${enterpriseRuns}/${TOTAL_RUNS}（清算破产：${liquidatedRuns}）`);
+  console.log(`- 危机时间缩放触发总场次：${totalCrisesCompleted} 场（分布：${JSON.stringify(crisisCounts)}）`);
   console.log(`- 阶层分化样本（终局净值均值）：F01 苏北贫农=${avgWorth('subeipoor')} | F04 江南沈家=${avgWorth('jiangnanshen')} | F06 上海工商=${avgWorth('shanghaigongshang')}`);
   console.log(`- 后半生去向分布：${JSON.stringify(post49DestCounts)}`);
   console.log(`- 场景内容桶分布：${JSON.stringify(bucketCounts)}`);

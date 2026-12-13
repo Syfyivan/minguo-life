@@ -90,14 +90,17 @@ test('enterprise B2-B5 annual loop processes payroll, revenue, and liquidation o
   assert.equal(ent.status, 'liquidated', 'two consecutive distress years should liquidate insolvent enterprise');
 });
 
-test('1948 Gold Yuan interactive crisis decision triggers in 1948 and offers real hedging vs loss choices', () => {
+test('1948 Gold Yuan 4-step crisis zoom triggers in 1948 and offers real hedging vs compliance choices', () => {
   const s = Game.createGame({ familyKey: 'tianjinclerks', gender: '男', seed: 48 });
   s.year = 1948;
   s.age = 38;
-  Game.advanceYear(s, []);
-  const allQueued = [s.pendingDecision, ...(s.pendingDecisionQueue || [])].filter(Boolean);
-  const gy = allQueued.find((d) => d.id === 'crisis-gold-yuan-1948');
-  assert.ok(gy, '1948 should present crisis-gold-yuan-1948 decision');
-  assert.ok(gy.options.some((o) => o.id === 'gy-convert-grain-goods'));
-  assert.ok(gy.options.some((o) => o.id === 'gy-comply-exchange'));
+  s.timeMode = 'seasonal';
+  s.season = 1; // 夏 -> 推进进入 1948 秋触发金圆券百日 4 步微距
+  Game.advanceSeason(s, []);
+  assert.ok(s.activeCrisis, '1948 autumn should trigger 4-step crisis-zoom-1948-gold-yuan');
+  assert.equal(s.activeCrisis.id, 'crisis-zoom-1948-gold-yuan');
+  assert.equal(s.activeCrisis.totalSteps, 4);
+  const optIds = s.activeCrisis.currentStep.options.map((o) => o.id);
+  assert.ok(optIds.includes('hide-hard-assets'));
+  assert.ok(optIds.includes('obey-exchange'));
 });

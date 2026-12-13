@@ -1,15 +1,32 @@
-// schema 7 状态创建、确定性导出/校验和、以及 schema 4 / 5 / 6 -> 7 向下兼容迁移
+// schema 8 状态创建、确定性导出/校验和、以及 schema 4 / 5 / 6 / 7 -> 8 向下兼容迁移
 import { clone, clamp, addUnique, stableIndex, fnv1aChecksum, addFact, addLog, syncMoneyFromLedger } from './utils.js';
-import { createInitialEconomyLedger, emptyEconomicLife, ensureEconomicLife, ensureEconomyLedger, computeClassPosition } from './economy.js';
+import { createInitialEconomyLedger, emptyEconomicLife, ensureEconomicLife, ensureEconomyLedger, computeClassPosition, SEASON_NAMES } from './economy.js';
 import { buildGenderContext, ensureBodyLife, computeNaturalDeathAge } from './health-gender.js';
 import { ensureWorkArrangement, ensureCareerApplications, ensureEmployment, routeDomainKey, routeLabelFor, enterRouteCareer, recordCanonicalRoute } from './career.js';
 import { ensurePublicLife } from './public-life.js';
 import { ensureProjects } from './projects.js';
+import { ensureTownState } from './town.js';
+import { ensureCrisisFields, markPastHistoricalCrises } from './crisis.js';
 import { buildEndingFacts, buildEndingNarrative } from './ending.js';
 
-export const SAVE_SCHEMA_VERSION = 7;
-export const ENGINE_VERSION = '1.0.0';
-export const REGISTRY_VERSION = 'design-v3.0.0';
+export const SAVE_SCHEMA_VERSION = 8;
+export const ENGINE_VERSION = '2.0.0';
+export const REGISTRY_VERSION = 'design-v4.0.0';
+
+export function computeTimeMode(age, pacePreference = 'adaptive') {
+  if (pacePreference === 'annual-fast') return 'annual';
+  if (pacePreference === 'seasonal-always') return age >= 13 ? 'seasonal' : 'annual';
+  return (age >= 13 && age <= 64) ? 'seasonal' : 'annual';
+}
+
+export function setPacePreference(state, pref = 'adaptive') {
+  const valid = ['adaptive', 'seasonal-always', 'annual-fast'];
+  const next = valid.includes(pref) ? pref : 'adaptive';
+  state.pacePreference = next;
+  state.timeMode = computeTimeMode(state.age, next);
+  if (state.timeMode === 'annual') state.season = 0;
+  return state;
+}
 
 export function chapterOf(state) {
   if (state.life?.status === 'dead') return 'death';
@@ -141,6 +158,13 @@ export function createGame(C, options = {}) {
     migrationHistory: [],
     year: family.born,
     age: 0,
+    season: 0,
+    pacePreference: options.pacePreference || 'adaptive',
+    timeMode: computeTimeMode(0, options.pacePreference || 'adaptive'),
+    townState: null,
+    seasonSnapshot: null,
+    activeCrisis: null,
+    completedCrises: [],
     attrs: clone(family.start),
     res: clone(family.startRes),
     subjects: clone(family.subjects),
@@ -208,6 +232,8 @@ export function createGame(C, options = {}) {
   ensureCareerApplications(state);
   ensureProjects(state);
   ensureBodyLife(state);
+  ensureTownState(state);
+  ensureCrisisFields(state);
   buildGenderContext(C, state);
   syncMoneyFromLedger(state);
   state.classPosition = computeClassPosition(state);
@@ -288,6 +314,8 @@ export function importGame(C, payload) {
   ensureCareerApplications(state);
   ensureProjects(state);
   ensureBodyLife(state);
+  ensureTownState(state);
+  ensureCrisisFields(state);
 
   // 兼容旧版 v0.4 在 1949 年即结束的存档，无缝续接到 1950 年后半生
   if (!state.life.deathOccurredYear && state.over && state.year <= 1949) {
@@ -308,20 +336,26 @@ export function importGame(C, payload) {
     addUnique(state.firedDecisions, 'final-1949');
   }
 
-  // schema 4 / 5 / 6 -> 7 迁移登记
+  // schema 4 / 5 / 6 / 7 -> 8 迁移登记
   if (sourceSchema < SAVE_SCHEMA_VERSION) {
     if (!Array.isArray(state.migrationHistory)) state.migrationHistory = [];
     state.migrationHistory.push({
       migration: `schema-${sourceSchema}-to-${SAVE_SCHEMA_VERSION}`,
       fromSchema: sourceSchema,
       toSchema: SAVE_SCHEMA_VERSION,
-      note: '按当前年份保守补齐家计账本、企划与动态性别处境结构，未补造过往历史事实。',
+      note: '按当前年份保守补齐弹性四季时钟、城埠市价与危机微距字段，未伪造过往走访或历史事实。',
     });
     if (state.routeKey && (!state.domainHistory || !state.domainHistory.length)) {
       recordCanonicalRoute(C, state, state.routeKey, 'legacy-migration');
     }
     if (state.routeKey && !state.lived.career.role) {
       enterRouteCareer(C, state, state.routeKey, null, null, true);
+    }
+    if (sourceSchema < 8) {
+      state.season = clamp(Number(state.season || 0), 0, 3);
+      state.pacePreference = state.pacePreference || 'adaptive';
+      state.activeCrisis = null;
+      markPastHistoricalCrises(C, state);
     }
   }
 
@@ -330,6 +364,9 @@ export function importGame(C, payload) {
   state.registryVersion = REGISTRY_VERSION;
   state.year = clamp(Number(state.year) || base.year, base.year, base.year + (C.maximumAge || 105));
   state.age = state.year - state.identity.born;
+  state.timeMode = computeTimeMode(state.age, state.pacePreference || 'adaptive');
+  if (state.timeMode === 'annual') state.season = 0;
+  ensureTownState(state);
   state.randomState = Number(state.randomState) >>> 0;
 
   buildGenderContext(C, state);
@@ -350,6 +387,9 @@ export function saveSummary(C, state) {
     gender: state.identity.gender,
     familyName: state.identity.familyName,
     year: state.year,
+    season: state.season || 0,
+    seasonName: SEASON_NAMES[state.season || 0] || '春',
+    timeMode: state.timeMode || 'annual',
     age: state.age,
     place: state.post1949?.place || state.identity.place,
     routeName: routeLabelFor(C, state, state.routeKey) || '路径尚未定型',

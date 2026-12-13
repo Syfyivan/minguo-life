@@ -32,6 +32,40 @@ export const CURRENCY_REGIME_LABELS = {
   'post49-regional': '1949 后地域币制',
 };
 
+export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
+
+export const SEASON_PRICE_FACTORS = [
+  { name: '春', grain: 1.18, gold: 1.04, note: '青黄不接，米店粮价抬升，招工开市渐旺。' },
+  { name: '夏', grain: 1.05, gold: 1.02, note: '梅雨暑热交织，市面平平，旧疾体弱者须防暑湿。' },
+  { name: '秋', grain: 0.85, gold: 1.00, note: '新谷登场、茧行与商号进入旺季，正是低价囤粮备冬之时。' },
+  { name: '冬', grain: 1.12, gold: 1.08, note: '岁暮年关将近，炭米看涨、账房盘账，讨债与花红一并落定。' },
+];
+
+export function computeSeasonalPrices(state) {
+  const ledger = ensureEconomyLedger(state);
+  const season = clamp(Number(state.season || 0), 0, 3);
+  const sf = SEASON_PRICE_FACTORS[season] || SEASON_PRICE_FACTORS[0];
+  const regime = getCurrencyRegime(state.year, state.post1949Choice);
+  const warSurge = (state.year >= 1937 && state.year <= 1945) ? 1.24
+    : (state.year >= 1946 && state.year <= 1949) ? 1.55
+    : 1.0;
+  const inflFactor = 1 + Math.max(0, (ledger.inflationIndex || 1.0) - 1.0) * 0.45;
+  const grainBuy = Math.max(0.8, round1(1.08 * sf.grain * warSurge * Math.min(1.65, inflFactor)));
+  const grainSell = Math.max(0.6, round1(grainBuy * 0.88));
+  const goldBase = regime === 'gold-yuan' ? 1.85 : regime === 'fabi' && state.year >= 1942 ? 1.42 : 1.14;
+  const goldBuy = Math.max(1.0, round1(goldBase * sf.gold * (state.year >= 1946 && state.year <= 1949 ? 1.22 : 1.0)));
+  const goldSell = Math.max(0.8, round1(goldBuy * 0.88));
+  return {
+    season,
+    seasonName: sf.name,
+    seasonNote: sf.note,
+    grainBuy,
+    grainSell,
+    goldBuy,
+    goldSell,
+  };
+}
+
 export function createInitialEconomyLedger(familyKey, born) {
   const preset = FAMILY_ECONOMY_PRESETS[familyKey] || { cash: 6, grain: 3, goldOrFx: 0.5, toolsAndStock: 2, property: 1, debt: 2 };
   const ledger = {
@@ -229,7 +263,75 @@ function settleEnterprises(C, state, ledger) {
   return round1(totalOwnerNet);
 }
 
-export function settleAnnualEconomy(C, state) {
+function computeFixedAnnualExpense(state, h) {
+  if (state.age < 15) return 0;
+  const urbanFamilies = ['shanghailabor', 'shanghaigongshang', 'tianjinclerks', 'hankouport', 'hankoucommerce', 'southwestwarworkers', 'xianartisans'];
+  const baseCost = (state.post1949Choice === 'hong-kong' || state.post1949Choice === 'overseas')
+    ? 3.4
+    : urbanFamilies.includes(state.familyKey) ? 2.8 : 2.1;
+  const parentsAlive = Object.values(state.lived?.parents || {}).filter((p) => !p.deathYear).length;
+  const spouseActive = state.lived?.relationship?.spouse && state.lived.relationship.status === 'married';
+  const youngChildren = (state.lived?.children || []).filter((c) => state.year - (c.born || state.year) < 16).length;
+  const householdFactor = 1.0 + (parentsAlive > 0 ? 0.16 * parentsAlive : 0) + (spouseActive ? 0.15 : 0) + youngChildren * 0.22;
+  const medicalCost = state.lived?.health?.current?.status === 'active' ? 1.4 : 0;
+  const debtInterest = h.debt > 0 ? Math.min(3.0, Math.max(0.3, round1(h.debt * 0.08))) : 0;
+  return round1(baseCost * householdFactor + medicalCost + debtInterest);
+}
+
+// 春 / 夏 / 秋三季轻结算：仅结算当年 1/4 工资与刚性开销 + 时令生态（严防通胀与衰老被重复跑 4 次）
+export function settleSeasonalEconomy(C, state) {
+  const ledger = ensureEconomyLedger(state);
+  const h = ledger.holdings;
+  const season = clamp(Number(state.season || 0), 0, 3);
+  const seasonName = SEASON_NAMES[season] || '春';
+  ledger.currencyRegime = getCurrencyRegime(state.year, state.post1949Choice);
+
+  const roleIncome = baseRoleAnnualIncome(C, state);
+  const skillFactor = 1 + Math.min(0.32, ((state.attrs.craft || 25) + (state.attrs.knowledge || 25)) / 420);
+  const quarterIncome = state.age < 15 ? 0 : round1((roleIncome * skillFactor) * 0.25);
+  const quarterExpense = state.age < 15 ? 0 : round1(computeFixedAnnualExpense(state, h) * 0.25);
+
+  let seasonalNote = null;
+  // 季节生态：秋收农/粮家微添存粮，夏暑体弱者微受暑湿
+  const ruralGrainFamilies = ['subeipoor', 'subeiartisans', 'jiangnansilkwater', 'northchinadroughtfarm', 'northeastsettlers', 'guanzhongirrigation'];
+  if (season === 2 && state.year < 1950 && ruralGrainFamilies.includes(state.familyKey)) {
+    h.grain = round1((h.grain || 0) + 0.35);
+    seasonalNote = '秋收开镰，粮囤里添了些新打的糙谷。';
+  } else if (season === 1 && state.res.health < 42) {
+    state.res.health = clamp(round1(state.res.health - 1), 0, 100);
+    seasonalNote = '三伏暑湿闷热，身子骨本就偏弱，夜里睡得不太安稳。';
+  }
+
+  const netCash = round1(quarterIncome - quarterExpense);
+  if (netCash >= 0) {
+    h.cash = round1((h.cash || 0) + netCash);
+  } else {
+    let deficit = Math.abs(netCash);
+    if (h.cash >= deficit) {
+      h.cash = round1(h.cash - deficit);
+      deficit = 0;
+    } else {
+      deficit = round1(deficit - h.cash);
+      h.cash = 0;
+    }
+    if (deficit > 0 && h.grain > 0) {
+      const fromGrain = Math.min(h.grain, deficit);
+      h.grain = round1(h.grain - fromGrain);
+      deficit = round1(deficit - fromGrain);
+    }
+    if (deficit > 0) {
+      h.debt = round1((h.debt || 0) + deficit);
+    }
+  }
+
+  ledger.annualIncome = round1(quarterIncome * 4);
+  ledger.annualFixedExpense = round1(quarterExpense * 4);
+  state.classPosition = computeClassPosition(state);
+  syncMoneyFromLedger(state);
+  return { season, seasonName, quarterIncome, quarterExpense, netCash, seasonalNote };
+}
+
+export function settleAnnualEconomy(C, state, opts = {}) {
   const ledger = ensureEconomyLedger(state);
   const h = ledger.holdings;
   const regime = getCurrencyRegime(state.year, state.post1949Choice);
@@ -295,29 +397,22 @@ export function settleAnnualEconomy(C, state) {
     h.grain = round1(h.grain * 0.96);
   }
 
-  // 2. 年度收入与固定开支（0–14 岁由父母家计兜底，15 岁起个人担责）
+  // 2. 年度收入与固定开支（四季模式下前三季已结算 3/4，冬末仅结最后 1/4 工资与刚性支出 + 全年企业年报！）
+  const wageScale = opts.quarterOnlyForWage ? 0.25 : 1.0;
   const enterpriseNet = settleEnterprises(C, state, ledger);
   const roleIncome = baseRoleAnnualIncome(C, state);
   const skillFactor = 1 + Math.min(0.32, ((state.attrs.craft || 25) + (state.attrs.knowledge || 25)) / 420);
-  const totalIncome = state.age < 15 ? 0 : round1(roleIncome * skillFactor + enterpriseNet);
+  const fullYearWage = state.age < 15 ? 0 : round1(roleIncome * skillFactor);
+  const settledWage = round1(fullYearWage * wageScale);
+  // 冬季在职年关小花红（非停工、非失业时微添 0.35，烘托年关感）
+  const winterBonus = (opts.quarterOnlyForWage && state.age >= 16 && roleIncome >= 2.5) ? 0.35 : 0;
+  const totalIncome = round1(settledWage + enterpriseNet + winterBonus);
 
-  let fixedExpense = 0;
-  if (state.age >= 15) {
-    const urbanFamilies = ['shanghailabor', 'shanghaigongshang', 'tianjinclerks', 'hankouport', 'hankoucommerce', 'southwestwarworkers', 'xianartisans'];
-    const baseCost = (state.post1949Choice === 'hong-kong' || state.post1949Choice === 'overseas')
-      ? 3.4
-      : urbanFamilies.includes(state.familyKey) ? 2.8 : 2.1;
-    const parentsAlive = Object.values(state.lived?.parents || {}).filter((p) => !p.deathYear).length;
-    const spouseActive = state.lived?.relationship?.spouse && state.lived.relationship.status === 'married';
-    const youngChildren = (state.lived?.children || []).filter((c) => state.year - (c.born || state.year) < 16).length;
-    const householdFactor = 1.0 + (parentsAlive > 0 ? 0.16 * parentsAlive : 0) + (spouseActive ? 0.15 : 0) + youngChildren * 0.22;
-    const medicalCost = state.lived?.health?.current?.status === 'active' ? 1.4 : 0;
-    const debtInterest = h.debt > 0 ? Math.min(3.0, Math.max(0.3, round1(h.debt * 0.08))) : 0;
-    fixedExpense = round1(baseCost * householdFactor + medicalCost + debtInterest);
-  }
+  const fullFixedExpense = computeFixedAnnualExpense(state, h);
+  const fixedExpense = round1(fullFixedExpense * wageScale);
 
-  ledger.annualIncome = totalIncome;
-  ledger.annualFixedExpense = fixedExpense;
+  ledger.annualIncome = round1(fullYearWage + enterpriseNet + winterBonus);
+  ledger.annualFixedExpense = fullFixedExpense;
 
   const netCash = round1(totalIncome - fixedExpense);
   if (netCash >= 0) {

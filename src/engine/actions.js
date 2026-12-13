@@ -5,6 +5,15 @@ import { ensureEmployment, effectiveWorkStatus, resolveEmployment, recordAnnualC
 import { ensurePublicLife, applyPublicEffect, publicConditionResult } from './public-life.js';
 import { activeProjects, advanceMatchingProjects, availableProjectTemplates, startProject } from './projects.js';
 import { computeSubjectResponse } from './relationships.js';
+import { remainingSeasonSlots, seasonSlotCap } from './town.js';
+
+export function effectiveActionSpirit(state, rawSpirit) {
+  const n = Number(rawSpirit || 0);
+  if (state?.timeMode !== 'seasonal') return n;
+  if (n > 0) return Math.max(1, Math.round(n * 0.7));
+  if (n < 0) return Math.min(-1, Math.round(n * 0.7));
+  return 0;
+}
 
 export const ACTION_CATEGORY_LABELS = {
   urgent: '急务与交接',
@@ -68,8 +77,9 @@ export function describeEffects(C, state, item) {
 
 export function describeActionEffects(C, state, action) {
   const res = describeEffects(C, state, action);
-  res.spiritKind = action.spirit < 0 ? 'recover' : 'cost';
-  res.spiritAmount = Math.abs(Number(action.spirit || 0));
+  const effSpirit = effectiveActionSpirit(state, action.spirit);
+  res.spiritKind = effSpirit < 0 ? 'recover' : 'cost';
+  res.spiritAmount = Math.abs(effSpirit);
   return res;
 }
 
@@ -83,7 +93,7 @@ export function classifyAction(action) {
 }
 
 export function decorateDynamicAction(C, state, action) {
-  const copy = clone(action);
+  const copy = Object.assign({}, action);
   copy.category = classifyAction(copy);
   if (copy.livelihoodAction && state.year >= 1950 && state.post1949Choice) {
     const emp = ensureEmployment(state);
@@ -303,12 +313,12 @@ export function allAvailableActions(C, state, options = {}) {
     if (seen.has(raw.id)) return;
     seen.add(raw.id);
     const av = actionAvailability(C, state, raw);
+    if (av.hidden && !options.includeHidden) return;
+    if (!av.ok && !options.includeDisabled) return;
     const decorated = decorateDynamicAction(C, state, raw);
     decorated.enabled = av.ok;
     decorated.disabledReason = av.reason || '';
     decorated.hidden = Boolean(av.hidden);
-    if (decorated.hidden && !options.includeHidden) return;
-    if (!decorated.enabled && !options.includeDisabled) return;
     out.push(decorated);
   });
   return out;
@@ -402,28 +412,31 @@ export function recommendedActions(C, state, strategy = 'steady') {
     return s(b) - s(a);
   });
 
-  const slots = stageOf(C, state.age).slots;
+  const slots = remainingSeasonSlots(C, state);
   let remaining = state.spirit;
   const chosen = [];
   scored.forEach((act) => {
     if (chosen.length >= slots) return;
-    if (act.spirit > remaining) return;
-    if (act.spirit < 0 && remaining > 5 && state.res.health >= 55 && strategy !== 'recover') return;
+    const cost = effectiveActionSpirit(state, act.spirit);
+    if (cost > remaining) return;
+    if (cost < 0 && remaining > 5 && state.res.health >= 55 && strategy !== 'recover') return;
     chosen.push(act.id);
-    remaining -= act.spirit;
+    remaining -= cost;
   });
   return chosen;
 }
 
 export function processActions(C, state, actionIds) {
-  const stage = stageOf(C, state.age);
-  const chosenIds = (actionIds || []).slice(0, stage.slots);
+  const isSeasonal = state.timeMode === 'seasonal';
+  const availSlots = remainingSeasonSlots(C, state);
+  const chosenIds = (actionIds || []).slice(0, availSlots);
   const pool = allAvailableActions(C, state, { includeDisabled: true, includeHidden: true });
   const counts = {};
   let spent = 0;
   const performed = [];
   const effects = { gains: [], risks: [], affectedPeople: [], channels: [] };
   const outcomes = [];
+  const seasonalDeltaFactor = isSeasonal ? 0.48 : 1.0;
 
   chosenIds.forEach((actionId) => {
     const action = pool.find((item) => item.id === actionId);
@@ -431,15 +444,15 @@ export function processActions(C, state, actionIds) {
     if (!action.enabled) throw new Error(`Action ${actionId} is unavailable: ${action.disabledReason}`);
 
     const times = counts[actionId] || 0;
-    // 休息类动作同一年最多生效 2 次（第 2 次减半，第 3 次无效）
-    let scale = 1 / (1 + times * 0.35);
-    let spiritCost = Number(action.spirit || 0);
+    // 休息类动作同回合最多生效 2 次（第 2 次减半，第 3 次无效）
+    let scale = (1 / (1 + times * 0.35)) * seasonalDeltaFactor;
+    let spiritCost = effectiveActionSpirit(state, action.spirit);
     if (spiritCost < 0) {
       if (times >= 2) {
         scale = 0;
         spiritCost = 0;
       } else if (times === 1) {
-        scale = 0.5;
+        scale = 0.5 * seasonalDeltaFactor;
         spiritCost = Math.ceil(spiritCost * 0.5);
       }
     }
@@ -448,7 +461,18 @@ export function processActions(C, state, actionIds) {
     spent += spiritCost;
 
     applyDelta(C, state, action.delta, scale);
-    applyEconomyDelta(state, action.economyDelta);
+    if (action.economyDelta) {
+      if (isSeasonal) {
+        const scaledEcon = {};
+        Object.keys(action.economyDelta).forEach((k) => {
+          const val = Number(action.economyDelta[k] || 0);
+          scaledEcon[k] = val > 0 ? round1(val * 0.55) : val;
+        });
+        applyEconomyDelta(state, scaledEcon);
+      } else {
+        applyEconomyDelta(state, action.economyDelta);
+      }
+    }
     applySubjectEffects(state, action.subjectDelta);
     applyContactEffects(state, action.contactEffects);
     addChannels(state, action.channels);
@@ -530,25 +554,36 @@ export function processActions(C, state, actionIds) {
   });
 
   // 留空行动槽奖励 +1 精神喘息
-  const emptySlots = Math.max(0, stage.slots - chosenIds.length);
+  const emptySlots = Math.max(0, availSlots - chosenIds.length);
   state.spirit = clamp(state.spirit - spent + Math.min(2, emptySlots), 0, state.spiritMax);
-  if (state.spirit <= 2) {
+  if (!isSeasonal && state.spirit <= 2) {
     applyDelta(C, state, { health: -2 });
     addLog(state, '这一年连轴转透支过甚，精神见底，身子骨受了暗损。', 'bad', 'action');
+  } else if (isSeasonal && state.spirit <= 1) {
+    applyDelta(C, state, { health: -1 });
+    addLog(state, '这一季连日奔忙精神见底，身子骨隐隐吃紧。', 'bad', 'action');
   }
 
-  if (performed.length) addLog(state, `本年安排：${performed.join('、')}。`, '', 'action');
-  else addLog(state, '这一年未额外折腾，留出几分精力安稳度日。', '', 'action');
+  const periodWord = isSeasonal ? '本季' : '本年';
+  const townVisited = (state.townState?.visitedThisSeason || []).map((v) => v.label);
+  const allPerformed = [...townVisited, ...performed];
+  if (performed.length) addLog(state, `${periodWord}安排：${performed.join('、')}。`, '', 'action');
+  else if (!townVisited.length) addLog(state, `${periodWord}未额外折腾，留出几分精力安稳度日。`, '', 'action');
 
-  state.actionHistory.push({ year: state.year, actionIds: chosenIds });
+  state.actionHistory.push({ year: state.year, season: state.season || 0, actionIds: chosenIds });
+  const prevTownOutcomes = (state.lastActionFeedback?.year === state.year && state.lastActionFeedback?.season === state.season)
+    ? (state.lastActionFeedback.outcomes || [])
+    : [];
   state.lastActionFeedback = {
     year: state.year,
-    actions: performed,
+    season: state.season || 0,
+    timeMode: state.timeMode || 'annual',
+    actions: allPerformed,
     gains: effects.gains,
     risks: effects.risks,
     affectedPeople: effects.affectedPeople,
     channels: effects.channels,
     spirit: spent,
-    outcomes,
+    outcomes: [...prevTownOutcomes, ...outcomes],
   };
 }

@@ -1,6 +1,6 @@
-// 年度 11 步标准结算主循环、防堆叠抉择调度、choose 结算与带《数载纪略》的智能快进引擎
+// 弹性四季轻结算 + 冬末年度 11 步标准总账 + 危机时间缩放衔接 + 带《数载纪略》智能快进引擎
 import { clone, clamp, has, addUnique, applyDelta, applySubjectEffects, applyContactEffects, addChannels, addFact, addLog } from './utils.js';
-import { settleAnnualEconomy, applyEconomyDelta, startDecisionEnterprise } from './economy.js';
+import { settleSeasonalEconomy, settleAnnualEconomy, applyEconomyDelta, startDecisionEnterprise, SEASON_NAMES } from './economy.js';
 import { buildGenderContext, tickHealthAndBody, shouldDieThisYear } from './health-gender.js';
 import { setRoute, beginWorkArrangement, processWorkArrangement, processCareerApplications, submitCareerApplication, resolveEmployment, resolveLaterLifeEmployment, recordAnnualCareerWork, routeCareerProfileFor } from './career.js';
 import { tickParentsLifecycle, tickSpouseAndMarriage, tickChildrenLifecycle, tickAutonomousPeople, applyRelationshipEntry, applyRelationshipResolution, resolvePost1949Relationship, applyFamilyFuture } from './relationships.js';
@@ -10,7 +10,9 @@ import { matchesScope, processOrdinaryLife, processEraEvents, resolveSceneText }
 import { gateResult, describeEffects, processActions, recommendedActions } from './actions.js';
 import { composeInnerThought } from './inner-voice.js';
 import { finalizeDeath } from './ending.js';
-import { chapterOf } from './state.js';
+import { chapterOf, computeTimeMode } from './state.js';
+import { resetTownSeasonCounters, getTownProfile } from './town.js';
+import { checkAndTriggerCrisis, resolveCrisisStep as resolveCrisisStepCore } from './crisis.js';
 
 const MAJOR_TURNING_YEARS = new Set([1937, 1945, 1948, 1949]);
 
@@ -73,11 +75,14 @@ export function collectDecisions(C, state) {
   const deferredIds = state.deferredDecisions || (state.deferredDecisions = []);
   const matched = (C.decisions || []).filter((dec) => {
     if (has(state.firedDecisions, dec.id)) return false;
+    // 若已触发或结案 1948 金圆券百日危机微距，则不再重复弹出旧版单卡金圆券抉择
+    if (dec.id === 'crisis-gold-yuan-1948' && (has(state.completedCrises || [], 'crisis-zoom-1948-gold-yuan') || state.activeCrisis?.id === 'crisis-zoom-1948-gold-yuan')) {
+      return false;
+    }
     if (has(deferredIds, dec.id)) return true;
     return matchesScope(C, state, dec);
   });
 
-  // 按紧急度排序：1949 去向 / 家庭主线 / 战乱 / 顺延旧抉择优先
   const priorityOf = (dec) => {
     if (dec.id === 'final-1949' || dec.id === 'post49-arrival') return 100;
     if (dec.urgency === 'critical' || dec.year === 1937 || dec.year === 1948) return 85;
@@ -91,7 +96,6 @@ export function collectDecisions(C, state) {
   const thisYear = matched.slice(0, cap);
   const overflow = matched.slice(cap);
 
-  // 更新顺延队列
   state.deferredDecisions = overflow.map((d) => d.id);
   thisYear.forEach((d) => {
     const idx = state.deferredDecisions.indexOf(d.id);
@@ -117,26 +121,28 @@ export function finishYear(C, state) {
   }
   state.year += 1;
   state.age = state.year - state.identity.born;
+  state.timeMode = computeTimeMode(state.age, state.pacePreference || 'adaptive');
+  state.season = 0;
   state.chapter = chapterOf(state);
   state.spirit = clamp(state.spirit + (C.yearlySpiritRecovery || 6), 0, state.spiritMax);
+  resetTownSeasonCounters(state);
+
+  // 跨入新一年（如 1949 春）时立即检查是否有春季/年度危机微距
+  checkAndTriggerCrisis(C, state, { resumeFinishYear: false });
 }
 
-// 年度 11 步标准结算
-export function advanceYear(C, state, actionIds = []) {
-  if (state.over) throw new Error('此生已经结束');
-  if (state.pendingDecision) throw new Error('请先作出当前关键抉择再推进下一年');
-
+function executeFullAnnualRollover(C, state, actionIds, quarterOnlyForWage) {
   state._turnHighlight = null;
   state.currentEraUpdates = [];
 
   // Step 1: 重算动态 8 维性别处境
   buildGenderContext(C, state);
 
-  // Step 2–3: 执行本年安排的行动
+  // Step 2–3: 执行本季/本年安排的行动
   processActions(C, state, actionIds);
 
-  // Step 4: 家计现金流、历史币制通胀与 B0–B6 企业年度经营
-  const econSummary = settleAnnualEconomy(C, state);
+  // Step 4: 家计现金流、历史币制通胀与 B0–B6 企业年度经营（四季冬末仅结最后 1/4 工资，通胀与企业年报全年唯一结算一次！）
+  const econSummary = settleAnnualEconomy(C, state, { quarterOnlyForWage });
   if (econSummary.shock) addLog(state, `【币制物价】${econSummary.shock}`, 'bad', 'economy');
 
   // Step 5: 通用岗位安排答复与跨领域试做队列
@@ -157,11 +163,11 @@ export function advanceYear(C, state, actionIds = []) {
   tickPublicLifeDynamics(C, state);
   tickHealthAndBody(C, state);
 
-  // 若当年未执行职业行动且仍在职，记录一段不重复的常规年度工作现场
   const hadWorkThisYear = state.lived.career?.lastWork?.year === state.year;
   const workRecord = hadWorkThisYear ? state.lived.career.lastWork : recordAnnualCareerWork(C, state, 'routine');
 
-  // Step 9: 收集关键抉择（含防堆叠节流）
+  // Step 9: 先检查本年危机时间缩放（例如在营字号挤兑、按年模式下的 1931/1937/1948/1949/1961），再收集常规关键抉择
+  const crisisTriggered = checkAndTriggerCrisis(C, state, { resumeFinishYear: true });
   collectDecisions(C, state);
 
   // Step 10: 生成情境化第一人称内心独白并归档年度具体生活记录
@@ -180,9 +186,87 @@ export function advanceYear(C, state, actionIds = []) {
   state.lived.lastYear = yearRecord;
   state.lived.yearHistory.push(yearRecord);
 
-  // Step 11: 若无待决抉择则进入下一年或结算死亡
-  if (!state.pendingDecision) finishYear(C, state);
+  // Step 11: 若无危机微距且无待决抉择，则进入下一年或结算死亡
+  if (!crisisTriggered && !state.pendingDecision) finishYear(C, state);
   return state;
+}
+
+// 弹性四季主推进入口：
+// - annual 模式或 seasonal 冬季（season === 3）：执行权威年终 11 步总账
+// - seasonal 春/夏/秋（season = 0/1/2）：执行季度轻结算、刷新时令市价、检查危机时间缩放并推入下一季！
+export function advanceSeason(C, state, actionIds = []) {
+  if (state.over) throw new Error('此生已经结束');
+  if (state.activeCrisis) throw new Error('请先定夺当前号外危机微距再继续推进');
+  if (state.pendingDecision) throw new Error('请先作出当前关键抉择再推进');
+
+  state.timeMode = computeTimeMode(state.age, state.pacePreference || 'adaptive');
+
+  // 按年模式，或四季模式的冬季年末 -> 执行权威年终总账
+  if (state.timeMode === 'annual' || (state.season || 0) >= 3) {
+    return executeFullAnnualRollover(C, state, actionIds, state.timeMode === 'seasonal');
+  }
+
+  // 春 / 夏 / 秋三季轻结算
+  state._turnHighlight = null;
+  const curSeason = clamp(Number(state.season || 0), 0, 2);
+  const seasonName = SEASON_NAMES[curSeason];
+
+  processActions(C, state, actionIds);
+  const seasonEcon = settleSeasonalEconomy(C, state);
+  if (seasonEcon.seasonalNote) {
+    addLog(state, `【时令·${seasonName}】${seasonEcon.seasonalNote}`, 'info', 'season');
+  }
+
+  // 生成本季生活白描（保留城埠风物与季度余味，不冲刷年度主叙事账本）
+  const townProf = getTownProfile(C, state);
+  state.seasonSnapshot = {
+    year: state.year,
+    season: curSeason,
+    seasonName,
+    place: townProf.placeName,
+    vignette: townProf.seasonVignette,
+    netCash: seasonEcon.netCash,
+    seasonalNote: seasonEcon.seasonalNote,
+  };
+
+  // 推进至下一季节并恢复季度精神 +4
+  state.season = curSeason + 1;
+  state.spirit = clamp(state.spirit + 4, 0, state.spiritMax);
+  resetTownSeasonCounters(state);
+
+  // 检查进入新季节（如 1931 夏、1937 秋、1948 秋、在营字号挤兑、1961 澳门竞投）是否触发危机时间缩放！
+  checkAndTriggerCrisis(C, state, { resumeFinishYear: false });
+  return state;
+}
+
+// 完整向后兼容的年度推进封装：
+// - annual 模式：等同 1 次整年结算
+// - seasonal 模式：以玩家传入 actionIds 走完本季，并自动续走本年余下季节直到跨年或遇到抉择/危机/死亡停下！
+export function advanceYear(C, state, actionIds = []) {
+  if (state.over) throw new Error('此生已经结束');
+  if (state.activeCrisis) throw new Error('请先定夺当前号外危机微距再推进下一年');
+  if (state.pendingDecision) throw new Error('请先作出当前关键抉择再推进下一年');
+
+  state.timeMode = computeTimeMode(state.age, state.pacePreference || 'adaptive');
+  if (state.timeMode === 'annual') {
+    return advanceSeason(C, state, actionIds);
+  }
+
+  const startYear = state.year;
+  advanceSeason(C, state, actionIds);
+  let guard = 0;
+  while (!state.over && !state.pendingDecision && !state.activeCrisis && state.year === startYear && guard < 4) {
+    const plan = recommendedActions(C, state, 'steady');
+    advanceSeason(C, state, plan);
+    guard += 1;
+  }
+  return state;
+}
+
+export function resolveCrisisStep(C, state, optionId) {
+  return resolveCrisisStepCore(C, state, optionId, () => {
+    if (!state.pendingDecision && !state.over) finishYear(C, state);
+  });
 }
 
 export function choose(C, state, optionId) {
@@ -267,34 +351,37 @@ export function choose(C, state, optionId) {
   addUnique(state.firedDecisions, decision.id);
 
   state.pendingDecision = state.pendingDecisionQueue.shift() || null;
-  if (!state.pendingDecision) finishYear(C, state);
+  if (!state.pendingDecision && !state.activeCrisis) finishYear(C, state);
   return state;
 }
 
-// 智能快进引擎（最多连跳 5 年，遇重要转折立即停下并生成《数载纪略》摘要卡！）
+// 智能快进引擎（最多连跳 maxYears 年，兼容弹性四季，遇危机微距/关键抉择/重病/亲人辞世/企划里程碑立即停下！）
 export function fastForwardToNextEvent(C, state, strategy = 'steady', maxYears = 5) {
-  if (state.over || state.pendingDecision) return { state, yearsSkipped: 0, summary: null };
+  if (state.over || state.pendingDecision || state.activeCrisis) {
+    return { state, yearsSkipped: 0, seasonsSkipped: 0, summary: null };
+  }
 
   const startYear = state.year;
   const highlights = [];
-  let skipped = 0;
-  let stopReason = '已连续推进数载，停下请你亲自把关';
+  let seasonsSkipped = 0;
+  let stopReason = '已连续推进一段岁月，停下请你亲自把关';
+  const maxSteps = maxYears * 4 + 2;
 
-  while (!state.over && !state.pendingDecision && skipped < maxYears) {
+  while (!state.over && !state.pendingDecision && !state.activeCrisis && (state.year - startYear) < maxYears && seasonsSkipped < maxSteps) {
     const prevYear = state.year;
     const plan = recommendedActions(C, state, strategy);
-    advanceYear(C, state, plan);
-    skipped += 1;
+    advanceSeason(C, state, plan);
+    seasonsSkipped += 1;
 
-    if (state.currentEraUpdates?.length) {
+    if (state.currentEraUpdates?.length && state.year !== prevYear) {
       highlights.push(`${prevYear} 年：${state.currentEraUpdates[0].title}`);
     }
-    if (state.lastOrdinaryEvent?.kind === 'scene' && highlights.length < 4) {
+    if (state.lastOrdinaryEvent?.kind === 'scene' && state.year !== prevYear && highlights.length < 4) {
       highlights.push(`${prevYear} 年：${state.lastOrdinaryEvent.title}`);
     }
 
-    // 检查强制停机中断条件
     if (state.over) { stopReason = '此生已至终点'; break; }
+    if (state.activeCrisis) { stopReason = `触发号外危机「${state.activeCrisis.title}」`; break; }
     if (state.pendingDecision) { stopReason = `触发关键抉择「${state.pendingDecision.title}」`; break; }
     if (state._turnHighlight) {
       const map = {
@@ -304,6 +391,7 @@ export function fastForwardToNextEvent(C, state, strategy = 'steady', maxYears =
         'project-milestone': `企划「${state._turnHighlight.title}」迈入新阶段`,
         'career-trial': `收到「${state._turnHighlight.title}」试做通知`,
         'career-retained': `获正式留用转入「${state._turnHighlight.title}」`,
+        'crisis-complete': `历过危机「${state._turnHighlight.title}」`,
       };
       stopReason = map[state._turnHighlight.type] || '迎来重要人生转折';
       break;
@@ -312,23 +400,29 @@ export function fastForwardToNextEvent(C, state, strategy = 'steady', maxYears =
       stopReason = `突发「${state.lived.health.current.condition}」，亟需决定是否求医休养`;
       break;
     }
-    if (state.year === 1948 || state.year === 1949) {
-      stopReason = `行至 ${state.year} 年历史紧要关口`;
+    if (state.year === 1948 && state.season === 2) {
+      stopReason = '行至 1948 年秋历史紧要关口';
+      break;
+    }
+    if (state.year === 1949 && state.season === 0) {
+      stopReason = '行至 1949 年历史分水岭';
       break;
     }
   }
 
   const endYear = state.over ? state.endYear : state.year;
-  const summary = skipped > 1
+  const yearsSkipped = Math.max(0, endYear - startYear);
+  const summary = (yearsSkipped >= 1 || seasonsSkipped >= 2)
     ? {
         fromYear: startYear,
         toYear: endYear,
-        yearsSkipped: skipped,
+        yearsSkipped,
+        seasonsSkipped,
         strategy,
         stopReason,
         highlights: highlights.slice(0, 4),
       }
     : null;
   state.lastFastForwardSummary = summary;
-  return { state, yearsSkipped: skipped, summary };
+  return { state, yearsSkipped, seasonsSkipped, summary };
 }

@@ -1,11 +1,13 @@
-// 统一引擎工厂与标准导出 API（浏览器 ES Modules 与 Node.js 回归共用同一套代码）
-import { createGame, exportGame, importGame, saveSummary, SAVE_SCHEMA_VERSION, ENGINE_VERSION } from './state.js';
-import { stageOf, selectTurnActions, allAvailableActions, recommendedActions, describeActionEffects, describeEffects, ACTION_CATEGORY_LABELS } from './actions.js';
-import { advanceYear, choose, fastForwardToNextEvent } from './loop.js';
+// 统一引擎工厂与标准导出 API（浏览器 ES Modules 与 Node.js 回归共用同一套代码，schema 8 / v2.0.0）
+import { createGame, exportGame, importGame, saveSummary, setPacePreference, computeTimeMode, SAVE_SCHEMA_VERSION, ENGINE_VERSION } from './state.js';
+import { stageOf, selectTurnActions, allAvailableActions, recommendedActions, describeActionEffects, describeEffects, ACTION_CATEGORY_LABELS, effectiveActionSpirit } from './actions.js';
+import { advanceSeason, advanceYear, choose, resolveCrisisStep, fastForwardToNextEvent } from './loop.js';
 import { buildLifeChapters, buildLifePortrait, buildEndingFacts, buildEndingNarrative, buildAtlasRecord } from './ending.js';
 import { startProject, pauseOrAbandonProject, availableProjectTemplates } from './projects.js';
 import { beginWorkArrangement, submitCareerApplication, eligibleCareerTransitions, routeCareerProfileFor, routeLabelFor, effectiveWorkStatus } from './career.js';
-import { CURRENCY_REGIME_LABELS, computeClassPosition } from './economy.js';
+import { CURRENCY_REGIME_LABELS, SEASON_NAMES, computeSeasonalPrices, computeClassPosition } from './economy.js';
+import { TOWN_DISTRICTS, getTownProfile, executeFreeTownOp, performDistrictVisit, remainingSeasonSlots, seasonSlotCap } from './town.js';
+import { checkAndTriggerCrisis } from './crisis.js';
 import { exposureSummaryText } from './public-life.js';
 
 export function createEngine(C) {
@@ -17,9 +19,17 @@ export function createEngine(C) {
     content: C,
     ACTION_CATEGORY_LABELS,
     CURRENCY_REGIME_LABELS,
+    SEASON_NAMES,
+    TOWN_DISTRICTS,
 
     createGame: (options) => createGame(C, options),
     stageOf: (age) => stageOf(C, age),
+    computeTimeMode,
+    setPacePreference,
+    seasonSlotCap: (state) => seasonSlotCap(C, state),
+    remainingSeasonSlots: (state) => remainingSeasonSlots(C, state),
+    effectiveActionSpirit,
+
     availableActions: (state, options) => (options && (options.includeHidden || options.rawAll)
       ? allAvailableActions(C, state, options)
       : selectTurnActions(C, state, options)),
@@ -29,12 +39,20 @@ export function createEngine(C) {
     describeEffects: (state, item) => describeEffects(C, item),
     recommendedActions: (state, strategy) => recommendedActions(C, state, strategy),
 
+    advanceSeason: (state, actionIds) => advanceSeason(C, state, actionIds),
     advanceYear: (state, actionIds) => advanceYear(C, state, actionIds),
     choose: (state, optionId) => choose(C, state, optionId),
+    resolveCrisisStep: (state, optionId) => resolveCrisisStep(C, state, optionId),
+    checkAndTriggerCrisis: (state, opts) => checkAndTriggerCrisis(C, state, opts),
     fastForward: (state, strategy, maxYears) => fastForwardToNextEvent(C, state, strategy, maxYears),
 
+    getTownProfile: (state) => getTownProfile(C, state),
+    computeSeasonalPrices,
+    executeFreeTownOp: (state, op) => executeFreeTownOp(C, state, op),
+    performDistrictVisit: (state, districtId, opts) => performDistrictVisit(C, state, districtId, opts),
+
     startProject: (state, projectId) => startProject(C, state, projectId),
-    pauseOrAbandonProject: (state, projectId, status) => pauseOrAbandonProject(state, projectId, status),
+    pauseOrAbandonProject: (state, projectId, status) => pauseOrAbandonProject(C, state, projectId, status),
     availableProjectTemplates: (state) => availableProjectTemplates(C, state),
 
     beginWorkArrangement: (state, mode, opts) => beginWorkArrangement(C, state, mode, opts),

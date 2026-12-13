@@ -423,6 +423,149 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .modal-panel h3 { margin: 0 0 10px; color: var(--seal); }
 
+/* ======================== v2.0.0 弹性四季、城埠八坊与号外危机微距 ======================== */
+.pace-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  margin-top: 8px; padding-top: 7px; border-top: 1px dashed var(--rule-soft);
+  font-size: 12px; color: var(--muted);
+}
+
+.workspace-tabs {
+  display: grid; grid-template-columns: 1fr 1.25fr; gap: 8px; margin: 4px 0 -4px;
+}
+.workspace-tab {
+  min-height: 42px; padding: 8px 12px;
+  background: var(--paper-alt); color: var(--ink-soft);
+  border: 1px solid var(--rule); border-radius: 7px 7px 0 0;
+  font-size: 13.5px; font-weight: 700; text-align: center;
+  transition: background .15s, color .15s, border-color .15s;
+}
+.workspace-tab:hover { border-color: var(--pine); color: var(--pine); }
+.workspace-tab.active {
+  background: var(--paper-card); color: var(--seal);
+  border-color: var(--seal); border-bottom-color: var(--paper-card);
+  box-shadow: 0 -2px 6px rgba(47, 36, 28, 0.05);
+}
+
+.slot-pill.town-used {
+  background: var(--indigo-soft); border-color: var(--indigo); color: var(--indigo);
+  font-weight: 700;
+}
+
+/* 城埠八坊面板 */
+.town-panel {
+  padding: 16px 18px; background: var(--paper-card);
+  border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.town-header {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px dashed var(--rule);
+}
+.town-header h3 { margin: 0 0 4px; font-size: 17px; color: var(--pine); }
+.town-vignette { font-size: 13px; color: var(--ink-soft); max-width: 500px; }
+.town-quota-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.town-feedback-strip {
+  padding: 10px 13px; margin-bottom: 12px;
+  background: var(--pine-soft); border-left: 4px solid var(--pine);
+  border-radius: 0 6px 6px 0; font-size: 13.5px; color: var(--ink);
+}
+
+.town-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px;
+}
+.town-dist-card {
+  display: flex; flex-direction: column; gap: 4px; text-align: left;
+  min-height: 76px; padding: 10px; background: var(--paper);
+  border: 1px solid var(--rule); border-radius: 7px;
+  transition: border-color .15s, background .15s;
+}
+.town-dist-card:hover { border-color: var(--pine); background: var(--paper-card); }
+.town-dist-card.active {
+  background: var(--paper-card); border-color: var(--seal);
+  box-shadow: 0 0 0 2px rgba(157, 47, 39, 0.14);
+}
+.town-dist-card.visited { border-style: dashed; }
+.town-dist-top { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 13.5px; }
+.town-dist-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; border-radius: 4px;
+  background: var(--paper-alt); color: var(--seal); font-size: 12px; font-weight: 700; flex-shrink: 0;
+}
+.town-visited-tag {
+  font-size: 10.5px; padding: 1px 5px; border-radius: 3px;
+  background: var(--indigo-soft); color: var(--indigo); font-weight: 700;
+}
+.town-dist-sub { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+
+.town-detail-card {
+  padding: 14px 15px; background: var(--paper);
+  border: 1px solid var(--rule); border-radius: 7px;
+}
+.town-detail-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap;
+}
+.town-detail-head h4 { margin: 0; font-size: 16px; color: var(--ink); }
+.town-detail-atmo { margin: 6px 0 10px; font-size: 13.5px; color: var(--ink-soft); }
+.town-counter {
+  padding: 10px 12px; background: var(--paper-card);
+  border: 1px solid var(--rule-soft); border-radius: 6px;
+}
+.town-counter-head {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  font-size: 12.5px; color: var(--ink-soft); margin-bottom: 8px;
+}
+.town-btn-row { display: flex; gap: 7px; flex-wrap: wrap; }
+.town-list-rows { display: flex; flex-direction: column; gap: 7px; }
+.town-list-item {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 10px; background: var(--paper); border: 1px solid var(--rule-soft); border-radius: 6px;
+  font-size: 13px;
+}
+
+/* 号外 · 危机时间缩放专场卡 */
+.crisis-card {
+  padding: 18px 20px; background: #fcf3e3;
+  border: 2px solid var(--seal); border-top: 6px solid var(--seal);
+  border-radius: var(--radius); box-shadow: 0 6px 20px rgba(157, 47, 39, 0.14);
+}
+.crisis-masthead {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.crisis-badge {
+  display: inline-block; padding: 3px 10px; border-radius: 4px;
+  background: var(--seal); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0.05em;
+}
+.crisis-counter { font-size: 12.5px; color: var(--seal-dark); font-weight: 700; }
+.crisis-title { margin: 2px 0 6px; font-size: 21px; color: var(--seal-dark); }
+.crisis-sub { margin: 0 0 12px; font-size: 14px; color: var(--ink-soft); }
+.crisis-progress { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 14px; }
+.crisis-step-dot {
+  padding: 5px 6px; text-align: center; font-size: 12px; border-radius: 5px;
+  background: var(--paper-alt); color: var(--muted); border: 1px solid var(--rule);
+}
+.crisis-step-dot.done { background: var(--pine-soft); color: var(--pine); border-color: var(--pine); }
+.crisis-step-dot.active { background: var(--seal); color: #fff; border-color: var(--seal-dark); font-weight: 700; }
+
+.crisis-log {
+  margin-bottom: 14px; padding: 10px 12px;
+  background: var(--paper); border: 1px dashed var(--rule); border-radius: 6px;
+}
+.crisis-log-title { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+.crisis-log-entry { font-size: 13px; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px dotted var(--rule-soft); }
+.crisis-log-entry:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+.crisis-log-entry p { margin: 2px 0 0; color: var(--ink-soft); }
+
+.crisis-stage-box {
+  padding: 14px 16px; background: var(--paper-card);
+  border: 1px solid var(--rule); border-radius: 7px;
+}
+.crisis-time-label { font-size: 12.5px; font-weight: 700; color: var(--seal); letter-spacing: 0.04em; }
+.crisis-headline { margin: 4px 0 8px; font-size: 17px; color: var(--ink); }
+.crisis-prompt { margin: 0 0 12px; font-size: 14.5px; line-height: 1.7; color: var(--ink); }
+.crisis-opt-hint { font-size: 12px; color: var(--muted); margin-top: 3px; font-weight: 400; }
+
 /* ======================== 响应式适配（Tablet <= 1024px & Mobile <= 760px / 390×844） ======================== */
 @media (max-width: 1060px) {
   .play-grid { grid-template-columns: 245px minmax(0, 1fr); }
@@ -451,6 +594,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .start-form label:first-child { grid-column: 1 / -1; }
   .chapter-grid, .portrait-grid, .atlas-stats { grid-template-columns: 1fr; }
   .action-grid { grid-template-columns: 1fr; }
+  .town-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workspace-tabs { grid-template-columns: 1fr; }
+  .crisis-progress { grid-template-columns: repeat(2, 1fr); }
   .brand-title { font-size: 19px; }
   .ending-shell, .atlas-shell { padding: 16px 14px; }
 }

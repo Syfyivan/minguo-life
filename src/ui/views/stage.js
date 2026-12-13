@@ -1,6 +1,8 @@
-// 左栏「身世与家计账本」+ 中栏「年度叙事舞台」渲染视图
+// 左栏「身世与家计账本」+ 中栏「时令叙事、城埠沙盒与危机微距舞台」渲染视图（v2.0.0）
 import { esc, CHAPTER_LABELS } from './shared.js';
 import { renderActionOrDecisionPanel } from './actions-panel.js';
+import { renderTownView } from './town-view.js';
+import { renderCrisisView } from './crisis-view.js';
 
 export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
   const ledger = state.economyLedger || { holdings: {}, currencyRegime: 'silver' };
@@ -12,6 +14,11 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
   const workStatusMap = { full: '正常当值', 'reduced-hours': '半日轻班', 'on-leave': '告假休养中', 'awaiting-shift': '调班候复中', ended: '已离岗待新路' };
   const operatingBiz = (state.economicLife?.enterprises || []).filter((e) => e.status === 'operating');
   const activeProjs = (state.projects || []).filter((p) => p.status === 'active');
+  const seasonName = Game.SEASON_NAMES?.[state.season || 0] || '春';
+  const prices = Game.computeSeasonalPrices(state);
+  const yearBadgeText = state.timeMode === 'seasonal'
+    ? `${state.year} 年 · ${seasonName} · ${state.age} 岁 · ${CHAPTER_LABELS[state.chapter] || state.chapter}`
+    : `${state.year} 年 · ${state.age} 岁 · ${CHAPTER_LABELS[state.chapter] || state.chapter}`;
 
   const statRow = (label, val, isRes = false) => {
     const pct = Math.max(0, Math.min(100, Math.round(Number(val || 0))));
@@ -50,22 +57,32 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
           <div class="project-mini-bar"><span style="width:${Math.round(p.progress)}%"></span></div>
         </div>
       `).join('')
-    : `<div class="meta-line">当前无在办长线企划，可在行动栏或右侧「履历企业」抽屉立项。</div>`;
+    : `<div class="meta-line">当前无在办长线企划，可在城埠家宅或右侧「履历企业」抽屉立项。</div>`;
+
+  const pref = state.pacePreference || 'adaptive';
 
   return `
     <div class="ledger-box">
       <div class="id-name">${esc(state.identity.name)} <span style="font-size:13px;font-weight:400;color:var(--muted)">${esc(state.identity.gender)} · ${esc(state.identity.familyName)}</span></div>
-      <div class="year-badge">${state.year} 年 · ${state.age} 岁 · ${esc(CHAPTER_LABELS[state.chapter] || state.chapter)}</div>
+      <div class="year-badge">${esc(yearBadgeText)}</div>
       <div class="meta-line">所在：${esc(place)}</div>
       <div class="meta-line">营生：${esc(role)}${state.lived?.career?.role ? `（${esc(workStatusMap[workStatus] || '正常')}）` : ''}</div>
       ${operatingBiz.length ? `<div class="meta-line" style="color:var(--pine)">在营字号：${operatingBiz.map((e) => `${esc(e.name)}(${esc(e.scaleTier)})`).join('、')}</div>` : ''}
       ${state.lived?.health?.current?.status === 'active' ? `<div class="meta-line" style="color:var(--seal);font-weight:700">⚠ 眼下病痛：${esc(state.lived.health.current.condition)}</div>` : ''}
+      <div class="pace-row">
+        <label for="pacePreferenceSelect">时序节奏</label>
+        <select id="pacePreferenceSelect" class="ff-select" style="min-height:28px;font-size:12px;padding:2px 6px">
+          <option value="adaptive" ${pref === 'adaptive' ? 'selected' : ''}>弹性四季（推荐）</option>
+          <option value="seasonal-always" ${pref === 'seasonal-always' ? 'selected' : ''}>慢品四季（全程）</option>
+          <option value="annual-fast" ${pref === 'annual-fast' ? 'selected' : ''}>畅快按年</option>
+        </select>
+      </div>
     </div>
 
     <div class="ledger-box">
       <h3>家计账本 <span style="font-weight:400;font-size:11.5px;color:var(--muted)">${esc(regimeLabel)}</span></h3>
       ${holdingsHtml}
-      <div class="meta-line">余粮现钞约可撑 <b>${ledger.cashRunwayMonths ?? 6}</b> 个月${ledger.inflationIndex >= 1.25 ? ` · <span style="color:var(--seal)">物价指数 ×${ledger.inflationIndex}</span>` : ''}</div>
+      <div class="meta-line">本季市价：粮 <b>${prices.grainBuy}</b> · 金汇 <b>${prices.goldBuy}</b>${ledger.inflationIndex >= 1.25 ? ` · <span style="color:var(--seal)">物价 ×${ledger.inflationIndex}</span>` : ''}</div>
       ${ledger.lastShockNote ? `<div class="meta-line" style="color:var(--seal)">${esc(ledger.lastShockNote)}</div>` : ''}
     </div>
 
@@ -100,30 +117,51 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
   `;
 }
 
-export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn }) {
-  // 1. 数载纪略摘要卡（智能快进跳过多年时置顶显示）
+export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, centerTab = 'tasks', activeDistrict = 'market', selectedContactId = null }) {
+  // 0. 若存在激活中的「危机时间缩放（4 步微距）」，红头号外置顶接管主舞台！
+  if (state.activeCrisis) {
+    return renderCrisisView({ state });
+  }
+
+  // 1. 数载纪略摘要卡（智能快进跳过多季/多年时置顶显示）
   const ff = state.lastFastForwardSummary;
   const ffHtml = ff
     ? `<section class="fast-summary-card" aria-live="polite">
-        <h4>数载纪略 · ${ff.fromYear}—${ff.toYear} 年（跨越 ${ff.yearsSkipped} 载）</h4>
+        <h4>数载纪略 · ${ff.fromYear}—${ff.toYear} 年（跨越 ${ff.yearsSkipped > 0 ? `${ff.yearsSkipped} 载` : `${ff.seasonsSkipped || 1} 季`}）</h4>
         <div>停下缘由：<strong>${esc(ff.stopReason)}</strong></div>
         ${ff.highlights?.length ? `<ul>${ff.highlights.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
       </section>`
     : '';
 
-  // 2. 本年主生活故事卡（翻年后第一视觉焦点！）
+  // 2. 本季/本年主生活故事卡（第一视觉焦点！）
   const lastEv = state.lastOrdinaryEvent;
-  const storyTitle = lastEv ? lastEv.title : `初抵人世 · ${state.identity.place}`;
-  const storyText = lastEv
-    ? lastEv.text
-    : `${state.identity.born} 年，${state.identity.name}出生在${state.identity.place}的${state.identity.familyName}。往后数十年风云起落、生计冷暖，都将从这一页落笔。`;
-  const storyYear = lastEv ? lastEv.year : state.year;
+  const seasonName = Game.SEASON_NAMES?.[state.season || 0] || '春';
+  const townProf = Game.getTownProfile(state);
+  const isMidYearSeason = state.timeMode === 'seasonal' && (state.season || 0) > 0 && state.seasonSnapshot?.year === state.year;
+
+  let storyTitle;
+  let storyText;
+  let storyTag;
+  if (isMidYearSeason) {
+    storyTitle = `${state.year} 年${seasonName} · ${townProf.regionTitle}`;
+    storyText = townProf.seasonVignette;
+    storyTag = `${state.year} 年 · ${seasonName} · ${townProf.placeName}`;
+  } else {
+    storyTitle = lastEv ? lastEv.title : `初抵人世 · ${state.identity.place}`;
+    storyText = lastEv
+      ? lastEv.text
+      : `${state.identity.born} 年，${state.identity.name}出生在${state.identity.place}的${state.identity.familyName}。往后数十年风云起落、生计冷暖，都将从这一页落笔。`;
+    const storyYear = lastEv ? lastEv.year : state.year;
+    storyTag = state.timeMode === 'seasonal'
+      ? `${storyYear} 年 · ${seasonName} · ${townProf.placeName}`
+      : `${storyYear} 年 · ${townProf.placeName}`;
+  }
 
   const storyHtml = `
     <article class="story-card ${freshTurn ? 'fresh' : ''}" id="turnNarrativeFocus" tabindex="-1" aria-live="polite">
       <div class="story-header">
         <h2 class="story-title">${esc(storyTitle)}</h2>
-        <span class="story-year-tag">${storyYear} 年 · ${esc(state.post1949?.place || state.identity.place)}</span>
+        <span class="story-year-tag">${esc(storyTag)}</span>
       </div>
       <p class="story-body">${esc(storyText)}</p>
     </article>
@@ -149,9 +187,12 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn }) 
 
   // 4. 行动回响与第一人称内心独白（家书手记质感）
   const fb = state.lastActionFeedback;
+  const fbTimeLabel = fb
+    ? (fb.timeMode === 'seasonal' ? `${fb.year} 年${Game.SEASON_NAMES?.[fb.season || 0] || '春'}` : `${fb.year} 年`)
+    : '';
   const outcomesHtml = fb && fb.outcomes?.length
     ? `<div class="outcome-strip">
-        <strong>${fb.year} 年所作回响：</strong>
+        <strong>${esc(fbTimeLabel)}所作回响：</strong>
         ${fb.outcomes.slice(0, 4).map((o) => `<p>• ${esc(o)}</p>`).join('')}
       </div>`
     : '';
@@ -161,8 +202,26 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn }) 
     ? `<blockquote class="voice-card" style="margin:0">“${esc(thought)}”</blockquote>`
     : '';
 
-  // 5. 关键抉择卡 或 5 分类内联行动排班区
-  const interactiveHtml = renderActionOrDecisionPanel({ Game, state, plan, ffStrategy });
+  // 5. 若存在待决关键抉择，直接呈现朱红抉择卡；否则提供「本季要务 / 城埠漫步」双工作区切换！
+  if (state.pendingDecision) {
+    const decisionHtml = renderActionOrDecisionPanel({ Game, state, plan, ffStrategy });
+    return `${ffHtml}${storyHtml}${eraHtml}${outcomesHtml}${voiceHtml}${decisionHtml}`;
+  }
 
-  return `${ffHtml}${storyHtml}${eraHtml}${outcomesHtml}${voiceHtml}${interactiveHtml}`;
+  const workspaceTabsHtml = `
+    <nav class="workspace-tabs" aria-label="本回合行动工作区">
+      <button type="button" class="workspace-tab ${centerTab === 'tasks' ? 'active' : ''}" data-action="switch-center-tab" data-tab="tasks">
+        ${state.timeMode === 'seasonal' ? `本季要务（${seasonName}）` : '本年要务'}
+      </button>
+      <button type="button" class="workspace-tab ${centerTab === 'town' ? 'active' : ''}" data-action="switch-center-tab" data-tab="town">
+        城埠漫步 · ${esc(townProf.placeName)}（买卖 / 告假 / 访友）
+      </button>
+    </nav>
+  `;
+
+  const interactiveHtml = centerTab === 'town'
+    ? renderTownView({ Game, state, activeDistrict, selectedContactId })
+    : renderActionOrDecisionPanel({ Game, state, plan, ffStrategy });
+
+  return `${ffHtml}${storyHtml}${eraHtml}${outcomesHtml}${voiceHtml}${workspaceTabsHtml}${interactiveHtml}`;
 }

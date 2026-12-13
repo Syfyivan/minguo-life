@@ -10,6 +10,8 @@ import { POST1949_DOMAIN_JOBS, POST1949_ORDINARY_EVENTS, POST1949_DECISIONS, POS
 import { EXTRA_ERA_ANCHORS, ERA_CRISIS_DECISIONS } from './era-anchors-pack.js';
 import { EXTRA_CONTACTS, enrichAllContactAgendas } from './contacts-pack.js';
 import { DYNAMIC_LIFE_EVENTS, DYNAMIC_LIFE_DECISIONS, ensureAllGenderDomainVariants } from './dynamic-life-pack.js';
+import { TOWN_PACK } from './town-pack.js';
+import { CRISIS_SCENARIOS } from './crises-pack.js';
 
 const LEGACY_HANDCRAFTED_FILES = [
   'game-content',
@@ -115,8 +117,8 @@ function buildContentRegistries(C) {
   });
 
   C.contentRegistries = {
-    version: '1.0.0',
-    designVersion: 'design-v3.0.0',
+    version: '2.0.0',
+    designVersion: 'design-v4.0.0',
     scenes,
     people,
     histories,
@@ -136,6 +138,8 @@ function buildContentRegistries(C) {
       people: Object.keys(people).length,
       careerTransitions: (C.careerTransitions || []).length,
       projectTemplates: (C.projectTemplates || []).length,
+      townRegions: Object.keys(C.townPack?.regions || {}).length,
+      crisisScenarios: (C.crisisScenarios || []).length,
     },
   };
 }
@@ -156,10 +160,12 @@ export async function loadContent() {
   const C = globalThis.MINGUO_GAME_CONTENT;
   if (!C) throw new Error('Failed to initialize base MINGUO_GAME_CONTENT');
 
-  // 挂载 v1.0.0 核心内容包
+  // 挂载 v1.0.0–v2.0.0 核心内容包
   C.projectTemplates = PROJECT_TEMPLATES.slice();
   C.careerTransitions = CAREER_TRANSITIONS.slice();
   C.post1949DomainJobs = POST1949_DOMAIN_JOBS;
+  C.townPack = TOWN_PACK;
+  C.crisisScenarios = CRISIS_SCENARIOS.slice();
 
   appendUniqueById(C.decisions, WORK_ARRANGEMENT_DECISIONS);
   appendUniqueById(C.decisions, POST1949_DECISIONS);

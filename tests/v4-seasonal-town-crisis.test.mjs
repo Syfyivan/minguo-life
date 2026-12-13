@@ -1,0 +1,259 @@
+// 《民国人生》v2.0.0（design-v4.0.0 / schema 8）弹性四季、城埠八坊与六大 4 步危机微距全量专项测试
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { loadContent } from '../src/content/loader.js';
+import { createEngine } from '../src/engine/index.js';
+import { setRoute } from '../src/engine/career.js';
+import { startDecisionEnterprise } from '../src/engine/economy.js';
+import { renderLeftLedger, renderCenterStage } from '../src/ui/views/stage.js';
+
+let C;
+let Game;
+
+test.before(async () => {
+  C = await loadContent();
+  Game = createEngine(C);
+});
+
+test('adaptive seasonal clock runs annual for 0-12, 4 seasons for 13-64, annual for 65+, and honors pacePreference', () => {
+  const s = Game.createGame({ familyKey: 'shanghaigongshang', gender: '女', seed: 4001 });
+  assert.equal(s.age, 0);
+  assert.equal(s.timeMode, 'annual');
+  assert.equal(s.season, 0);
+
+  // Age 0 annual step jumps full year
+  const y0 = s.year;
+  Game.advanceSeason(s, []);
+  assert.equal(s.year, y0 + 1);
+  assert.equal(s.season, 0);
+
+  // At age 15: adaptive mode activates 4 seasons (春 0 -> 夏 1 -> 秋 2 -> 冬 3 -> next year 春 0)
+  s.year = s.identity.born + 15;
+  s.age = 15;
+  s.timeMode = Game.computeTimeMode(15, 'adaptive');
+  s.season = 0;
+  assert.equal(s.timeMode, 'seasonal');
+
+  const y15 = s.year;
+  Game.advanceSeason(s, []);
+  assert.equal(s.year, y15);
+  assert.equal(s.season, 1, 'Spring -> Summer');
+
+  Game.advanceSeason(s, []);
+  assert.equal(s.year, y15);
+  assert.equal(s.season, 2, 'Summer -> Autumn');
+
+  Game.advanceSeason(s, []);
+  assert.equal(s.year, y15);
+  assert.equal(s.season, 3, 'Autumn -> Winter');
+
+  Game.advanceSeason(s, []);
+  while (s.pendingDecision) {
+    const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
+    Game.choose(s, opt.id);
+  }
+  assert.equal(s.year, y15 + 1, 'Winter completion rolls over to next year');
+  assert.equal(s.season, 0, 'Next year restarts in Spring');
+
+  // Pace preference switches cleanly
+  Game.setPacePreference(s, 'annual-fast');
+  assert.equal(s.timeMode, 'annual');
+  Game.setPacePreference(s, 'seasonal-always');
+  s.age = 70;
+  assert.equal(Game.computeTimeMode(70, 'seasonal-always'), 'seasonal');
+  assert.equal(Game.computeTimeMode(70, 'adaptive'), 'annual');
+});
+
+test('seasonal grain/gold market prices reflect Spring peak & Autumn dip, and bid-ask spread prevents infinite cash exploit', () => {
+  const s = Game.createGame({ familyKey: 'jiangnanshen', gender: '男', seed: 4002 });
+  s.year = 1932;
+  s.age = 24;
+  s.timeMode = 'seasonal';
+
+  s.season = 0; // Spring
+  const springP = Game.computeSeasonalPrices(s);
+  s.season = 2; // Autumn
+  const autumnP = Game.computeSeasonalPrices(s);
+  assert.ok(springP.grainBuy > autumnP.grainBuy, 'Spring grain price must exceed Autumn harvest price');
+  assert.ok(springP.grainSell < springP.grainBuy, 'Bid-ask spread must strictly make sell < buy');
+  assert.ok(springP.goldSell < springP.goldBuy, 'Gold sell price must strictly be below buy price');
+
+  // Attempt repeated buy+sell in same season -> cash must decrease, never grow!
+  const cashBefore = s.economyLedger.holdings.cash;
+  const b1 = Game.executeFreeTownOp(s, { type: 'buy-grain', amount: 2 });
+  assert.equal(b1.ok, true);
+  const s1 = Game.executeFreeTownOp(s, { type: 'sell-grain', amount: 2 });
+  assert.equal(s1.ok, true);
+  assert.ok(s.economyLedger.holdings.cash < cashBefore, 'same-season buy+sell cannot print free cash');
+});
+
+test('open town sandbox supports all 0-slot free management ops and 1-slot visits + 3-state contact negotiation', () => {
+  const s = Game.createGame({ familyKey: 'shanghailabor', gender: '女', seed: 4003 });
+  s.year = 1930;
+  s.age = 20;
+  s.timeMode = 'seasonal';
+  s.season = 0;
+  s.economyLedger.holdings.cash = 15;
+  s.economyLedger.holdings.debt = 5;
+  setRoute(C, s, 'shanghai-textile-worker', 'test-setup');
+
+  // 0-slot ops do not consume season action slots
+  const slots0 = Game.remainingSeasonSlots(s);
+  assert.equal(Game.executeFreeTownOp(s, { type: 'buy-grain', amount: 2 }).ok, true);
+  assert.equal(Game.executeFreeTownOp(s, { type: 'buy-gold', amount: 1 }).ok, true);
+  assert.equal(Game.executeFreeTownOp(s, { type: 'repay-debt', amount: 2 }).ok, true);
+  assert.equal(Game.executeFreeTownOp(s, { type: 'borrow-emergency' }).ok, true);
+  assert.equal(Game.executeFreeTownOp(s, { type: 'borrow-emergency' }).ok, false, 'only 1 emergency borrow per season');
+  assert.equal(Game.executeFreeTownOp(s, { type: 'work-arrangement', mode: 'on-leave' }).ok, true);
+  assert.equal(Game.effectiveWorkStatus(s), 'on-leave');
+  assert.equal(Game.remainingSeasonSlots(s), slots0, '0-slot town ops must not consume seasonal action slots');
+
+  // 1-slot timed visit consumes 1 slot and prevents duplicate same-district visit
+  const v1 = Game.performDistrictVisit(s, 'teahouse');
+  assert.equal(v1.ok, true);
+  assert.equal(Game.remainingSeasonSlots(s), slots0 - 1);
+  assert.equal(Game.performDistrictVisit(s, 'teahouse').ok, false, 'cannot spam same district twice in one season');
+
+  // 1-slot contact visit with explicit contactId & intent
+  const living = Object.values(s.contacts).find((c) => c.status !== 'deceased');
+  assert.ok(living);
+  const v2 = Game.performDistrictVisit(s, 'contacts', { contactId: living.id, intent: 'ask-help' });
+  assert.equal(v2.ok, true);
+  assert.equal(Game.remainingSeasonSlots(s), 0, '2 timed visits exhaust the 2 seasonal slots');
+  assert.equal(Game.performDistrictVisit(s, 'port').ok, false, '0 slots left blocks further timed visits');
+
+  // Regional profile localization switches for post-1949 destinations
+  s.year = 1955;
+  s.post1949Choice = 'hong-kong';
+  s.post1949.place = '香港九龙';
+  const hkProf = Game.getTownProfile(s);
+  assert.equal(hkProf.regionKey, 'post49:hong-kong');
+  assert.match(hkProf.districts.find((d) => d.id === 'market').name, /旺角|南北行/);
+});
+
+test('all 6 four-step Crisis Zoom scenarios trigger under their historical/dynamic conditions and resolve cleanly', () => {
+  const runFullCrisis = (state, expectedId) => {
+    assert.ok(state.activeCrisis, `Expected crisis ${expectedId} to be active`);
+    assert.equal(state.activeCrisis.id, expectedId);
+    assert.equal(state.activeCrisis.totalSteps, 4);
+    for (let step = 0; step < 4; step += 1) {
+      assert.equal(state.activeCrisis.stepIndex, step);
+      const opt = state.activeCrisis.currentStep.options.find((o) => o.enabled);
+      assert.ok(opt, `${expectedId} step ${step + 1} must have >=1 enabled option`);
+      Game.resolveCrisisStep(state, opt.id);
+    }
+    assert.equal(state.activeCrisis, null, `${expectedId} should close cleanly after step 4`);
+    assert.ok(state.completedCrises.includes(expectedId));
+    assert.ok(state.facts.some((f) => f.id === `crisis-done:${expectedId}`));
+  };
+
+  // 1. 1931 Flood (Subei / Jiangnan / Hankou)
+  const s31 = Game.createGame({ familyKey: 'subeipoor', gender: '男', seed: 4101 });
+  s31.year = 1931; s31.age = 21; s31.timeMode = 'seasonal'; s31.season = 0;
+  Game.advanceSeason(s31, []);
+  runFullCrisis(s31, 'crisis-zoom-1931-flood');
+
+  // 2. 1937 War Outbreak
+  const s37 = Game.createGame({ familyKey: 'tianjinclerks', gender: '女', seed: 4102 });
+  s37.year = 1937; s37.age = 27; s37.timeMode = 'seasonal'; s37.season = 1;
+  Game.advanceSeason(s37, []);
+  runFullCrisis(s37, 'crisis-zoom-1937-war-outbreak');
+
+  // 3. 1948 Gold Yuan 100 Days (and suppresses duplicate legacy crisis-gold-yuan-1948)
+  const s48 = Game.createGame({ familyKey: 'shanghaigongshang', gender: '男', seed: 4103 });
+  s48.year = 1948; s48.age = 40; s48.timeMode = 'seasonal'; s48.season = 1;
+  Game.advanceSeason(s48, []);
+  runFullCrisis(s48, 'crisis-zoom-1948-gold-yuan');
+  assert.ok(s48.firedDecisions.includes('crisis-gold-yuan-1948'), 'must suppress duplicate single-card 1948 crisis');
+
+  // 4. 1949 Eve
+  const s49 = Game.createGame({ familyKey: 'jiangnanshen', gender: '女', seed: 4104 });
+  s49.year = 1949; s49.age = 41; s49.timeMode = 'seasonal'; s49.season = 0;
+  Game.checkAndTriggerCrisis(s49);
+  runFullCrisis(s49, 'crisis-zoom-1949-eve');
+
+  // 5. Business Bank Run (operating enterprise in distress)
+  const sBiz = Game.createGame({ familyKey: 'hankoucommerce', gender: '男', seed: 4105 });
+  sBiz.year = 1935; sBiz.age = 25; sBiz.timeMode = 'seasonal'; sBiz.season = 0;
+  const ent = startDecisionEnterprise(C, sBiz, { name: '汉江德兴商行', domainKey: 'D44', scaleTier: 'B3', employees: 6 }, 'test');
+  ent.cash = -5;
+  ent.distressYears = 1;
+  Game.checkAndTriggerCrisis(sBiz);
+  runFullCrisis(sBiz, 'crisis-zoom-biz-run');
+
+  // 6. 1961 Macau Public Concession Bid
+  const sMo = Game.createGame({ familyKey: 'guangdongcoastal', gender: '男', seed: 4106 });
+  sMo.year = 1961; sMo.age = 51; sMo.post1949Choice = 'macau'; sMo.credentials.push('macau-consortium-ready');
+  sMo.timeMode = 'seasonal'; sMo.season = 0;
+  Game.checkAndTriggerCrisis(sMo);
+  runFullCrisis(sMo, 'crisis-zoom-1961-macau-bid');
+});
+
+test('fastForward stops immediately when a Crisis Zoom triggers', () => {
+  const s = Game.createGame({ familyKey: 'shanghailabor', gender: '女', seed: 4200 });
+  s.year = 1937;
+  s.age = 27;
+  s.timeMode = 'seasonal';
+  s.season = 0;
+  const res = Game.fastForward(s, 'steady', 3);
+  assert.ok(s.activeCrisis, 'fastForward must pause immediately on 1937 autumn crisis zoom');
+  assert.equal(s.activeCrisis.id, 'crisis-zoom-1937-war-outbreak');
+  assert.match(res.summary.stopReason, /号外危机/);
+});
+
+test('schema 7 save migrates deterministically to schema 8 without triggering past crises', () => {
+  const schema7Save = {
+    format: 'minguo-life-save',
+    schemaVersion: 7,
+    gameVersion: '1.0.0',
+    state: {
+      identity: { id: 's7-1', name: '陈明华', gender: '女', sex: 'female', familyKey: 'shanghaigongshang', familyName: '上海工商家', born: 1908, place: '上海法租界' },
+      familyKey: 'shanghaigongshang',
+      year: 1952,
+      age: 44,
+      over: false,
+      seed: 707,
+      randomState: 707,
+      post1949Choice: 'hong-kong',
+      attrs: { body: 45, knowledge: 62, craft: 40, mind: 58, network: 55, fame: 48 },
+      res: { money: 40, health: 68, relation: 55, position: 50 },
+      facts: [{ id: 'birth', year: 1908, kind: 'identity', text: '旧档事实' }],
+    },
+  };
+
+  const migrated = Game.importGame(JSON.stringify(schema7Save));
+  assert.equal(migrated.schemaVersion, 8);
+  assert.equal(migrated.timeMode, 'seasonal');
+  assert.equal(migrated.season, 0);
+  assert.ok(migrated.townState && migrated.townState.grainPrice > 0);
+  assert.ok(migrated.completedCrises.includes('crisis-zoom-1937-war-outbreak'), 'past 1937 crisis must be marked skipped');
+  assert.ok(migrated.completedCrises.includes('crisis-zoom-1948-gold-yuan'), 'past 1948 crisis must be marked skipped');
+  assert.ok(migrated.migrationHistory.some((m) => m.migration === 'schema-7-to-8'));
+});
+
+test('v2.0.0 UI renders seasonal badge, pace selector, Town Sandbox 8-district view, and Red Newspaper-Extra Crisis view', () => {
+  const s = Game.createGame({ familyKey: 'shanghaigongshang', gender: '女', seed: 4300 });
+  s.year = 1937;
+  s.age = 29;
+  s.timeMode = 'seasonal';
+  s.season = 1;
+
+  const leftHtml = renderLeftLedger({ Game, C, state: s, showExactNumbers: true });
+  assert.match(leftHtml, /1937 年 · 夏 · 29 岁/);
+  assert.match(leftHtml, /pacePreferenceSelect/);
+  assert.match(leftHtml, /本季市价/);
+
+  const townHtml = renderCenterStage({ Game, state: s, plan: [], ffStrategy: 'steady', freshTurn: false, centerTab: 'town', activeDistrict: 'market' });
+  assert.match(townHtml, /id="townSandboxPanel"/);
+  assert.equal((townHtml.match(/data-action="select-district"/g) || []).length, 8);
+  assert.match(townHtml, /粮行实时挂牌/);
+  assert.doesNotMatch(townHtml, /合成|虚构|不提供现实/);
+
+  // Trigger 1937 Autumn Crisis Zoom and verify red newspaper-extra view takes over stage
+  Game.advanceSeason(s, []);
+  const crisisHtml = renderCenterStage({ Game, state: s, plan: [], ffStrategy: 'steady', freshTurn: true });
+  assert.match(crisisHtml, /id="crisisFocus"/);
+  assert.match(crisisHtml, /炮火骤临 · 战时三十日抉择/);
+  assert.match(crisisHtml, /data-action="crisis-choose"/);
+  assert.doesNotMatch(crisisHtml, /合成|虚构|不提供现实/);
+});

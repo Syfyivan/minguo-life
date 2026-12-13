@@ -11,15 +11,15 @@ test.before(async () => {
   Game = createEngine(C);
 });
 
-test('all 18 families x 2 genders initialize cleanly in schema 7 with >= 6 contacts and 8-14 curated actions', () => {
+test('all 18 families x 2 genders initialize cleanly in schema 8 with >= 6 contacts and 8-14 curated actions', () => {
   const familyKeys = Object.keys(C.families);
   assert.equal(familyKeys.length, 18);
 
   for (const fk of familyKeys) {
     for (const gender of ['男', '女']) {
       const state = Game.createGame({ familyKey: fk, gender, seed: 101 });
-      assert.equal(state.schemaVersion, 7);
-      assert.equal(state.version, '1.0.0');
+      assert.equal(state.schemaVersion, 8);
+      assert.equal(state.version, '2.0.0');
       assert.ok(Object.keys(state.contacts).length >= 6, `${fk} should have >= 6 initial contacts`);
       assert.ok(state.economyLedger && state.economyLedger.holdings, `${fk} should initialize economyLedger`);
       assert.ok(state.genderContext && state.genderContext.workAccess, `${fk} should initialize genderContext`);
@@ -37,9 +37,14 @@ test('same family + seed + actions produces bit-identical deterministic runs', (
     for (let i = 0; i < 25 && !s.over; i += 1) {
       const plan = Game.recommendedActions(s, 'steady');
       Game.advanceYear(s, plan);
-      while (s.pendingDecision) {
-        const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
-        Game.choose(s, opt.id);
+      while (s.activeCrisis || s.pendingDecision) {
+        if (s.activeCrisis) {
+          const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
+          Game.resolveCrisisStep(s, opt.id);
+        } else {
+          const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
+          Game.choose(s, opt.id);
+        }
       }
     }
     return s;
@@ -62,7 +67,7 @@ test('empty action slots grant spirit recovery and rest action caps at 2 effecti
   // Empty slots give +2 spirit bonus + 6 yearly recovery -> capped at spiritMax
   assert.ok(s.spirit >= 10, 'empty slots should replenish spirit');
 
-  const s2 = Game.createGame({ familyKey: 'subeipoor', gender: '男', seed: 18 });
+  const s2 = Game.createGame({ familyKey: 'subeipoor', gender: '男', seed: 18, pacePreference: 'annual-fast' });
   s2.year = 1930;
   s2.age = 20;
   s2.spirit = 2;
@@ -94,10 +99,16 @@ test('complete life reaches real death, builds 7 chapters, 8 portraits, and unra
   while (!s.over && guard < 120) {
     const plan = Game.recommendedActions(s, 'project');
     Game.advanceYear(s, plan);
-    while (s.pendingDecision) {
-      const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
-      assert.ok(opt, `decision ${s.pendingDecision.id} must have >=1 enabled option`);
-      Game.choose(s, opt.id);
+    while (s.activeCrisis || s.pendingDecision) {
+      if (s.activeCrisis) {
+        const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
+        assert.ok(opt, `crisis ${s.activeCrisis.id} must have >=1 enabled option`);
+        Game.resolveCrisisStep(s, opt.id);
+      } else {
+        const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
+        assert.ok(opt, `decision ${s.pendingDecision.id} must have >=1 enabled option`);
+        Game.choose(s, opt.id);
+      }
     }
     guard += 1;
   }

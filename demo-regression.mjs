@@ -1,4 +1,4 @@
-// 《民国人生》v1.0.0 全量固定种子回归脚本（144 固定种子 + 36 家庭出生性别 + 96 领域性别变体 + 8 大后半生去向）
+// 《民国人生》v2.0.0 全量固定种子回归脚本（144 固定种子弹性四季 + 六大危机微距 + 8 大后半生去向 + 96 性别变体）
 import assert from 'node:assert/strict';
 import { loadContent } from './src/content/loader.js';
 import { createEngine } from './src/engine/index.js';
@@ -35,18 +35,25 @@ async function main() {
       const state = Game.createGame({ familyKey: fk, gender, seed });
 
       let turns = 0;
-      while (!state.over && turns < 120) {
+      while (!state.over && turns < 140) {
+        while (state.activeCrisis || state.pendingDecision) {
+          if (state.activeCrisis) {
+            const eligible = state.activeCrisis.currentStep.options.filter((o) => o.enabled);
+            assert.ok(eligible.length > 0, `Crisis ${state.activeCrisis.id} step had 0 eligible options`);
+            Game.resolveCrisisStep(state, eligible[(fi + di + state.activeCrisis.stepIndex) % eligible.length].id);
+          } else {
+            const eligible = state.pendingDecision.options.filter((o) => o.enabled && !o.hidden);
+            assert.ok(eligible.length > 0, `Decision ${state.pendingDecision.id} had 0 eligible options`);
+            let pick = eligible[0];
+            if (state.pendingDecision.id === 'final-1949') {
+              pick = eligible.find((o) => o.id === targetChoice) || eligible[0];
+            }
+            Game.choose(state, pick.id);
+          }
+        }
+        if (state.over) break;
         const plan = Game.recommendedActions(state, di % 3 === 0 ? 'project' : 'steady');
         Game.advanceYear(state, plan);
-        while (state.pendingDecision) {
-          const eligible = state.pendingDecision.options.filter((o) => o.enabled && !o.hidden);
-          assert.ok(eligible.length > 0, `Decision ${state.pendingDecision.id} had 0 eligible options`);
-          let pick = eligible[0];
-          if (state.pendingDecision.id === 'final-1949') {
-            pick = eligible.find((o) => o.id === targetChoice) || eligible[0];
-          }
-          Game.choose(state, pick.id);
-        }
         turns += 1;
       }
 
@@ -55,10 +62,10 @@ async function main() {
       assert.equal(Game.buildLifeChapters(state).length, 7);
       assert.equal(Object.keys(Game.buildLifePortrait(state)).length, 8);
 
-      // 校验存档导出导入往返不丢失终局信息
+      // 校验存档导出导入往返不丢失终局信息（schema 8）
       const restored = Game.importGame(Game.exportGame(state));
       assert.equal(restored.endYear, state.endYear);
-      assert.equal(restored.schemaVersion, 7);
+      assert.equal(restored.schemaVersion, 8);
 
       if (state.post1949Choice) reachedDests.add(state.post1949Choice);
       (state.domainHistory || []).forEach((d) => { if (d.domainKey) visitedDomains.add(d.domainKey); });
@@ -81,7 +88,7 @@ async function main() {
   });
 
   const elapsed = ((Date.now() - t0) / 1000).toFixed(2);
-  console.log(`[PASS] demo-regression.mjs 完成：144 固定种子（18 家庭 × 8 去向）100% 死亡终局，覆盖 ${reachedDests.size}/8 后半生去向，校验 ${checkedVariants} 组路线性别变体，耗时 ${elapsed}s`);
+  console.log(`[PASS] demo-regression.mjs (v2.0.0 / schema 8) 完成：144 固定种子（18 家庭 × 8 去向）弹性四季 + 危机微距 100% 死亡终局，覆盖 ${reachedDests.size}/8 后半生去向，校验 ${checkedVariants} 组路线性别变体，耗时 ${elapsed}s`);
 }
 
 main().catch((err) => {

@@ -84,10 +84,11 @@ export function pauseOrAbandonProject(state, projectId, nextStatus = 'abandoned'
   return true;
 }
 
-export function advanceMatchingProjects(C, state, action) {
+export function advanceMatchingProjects(C, state, action, opts = {}) {
   const active = activeProjects(state);
   if (!active.length) return [];
   const outcomes = [];
+  const scale = opts.scale != null ? opts.scale : (state.timeMode === 'seasonal' ? 0.45 : 1.0);
 
   active.forEach((project) => {
     let gain = 0;
@@ -96,6 +97,7 @@ export function advanceMatchingProjects(C, state, action) {
     else if (action.careerAction && (project.kind === 'startup' || project.kind === 'concession')) gain = 10;
     else if (action.channels?.includes('books') && project.kind === 'credential') gain = 12;
     if (!gain) return;
+    gain = Math.max(4, round1(gain * scale));
 
     const prevStage = project.stageIndex;
     project.progress = clamp(round1(project.progress + gain), 0, 100);

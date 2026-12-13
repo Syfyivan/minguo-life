@@ -46,15 +46,20 @@ test('multi-turn personal projects respect max-2 cap, advance across turns, and 
   assert.equal(p2.ok, true);
   assert.equal(p3.ok, false, 'should cap active personal projects at 2');
 
-  // Advance project via dynamic turn actions until completion
+  // Advance project via seasonal/annual dynamic turn actions until completion
   let completed = false;
-  for (let i = 0; i < 6 && !s.over; i += 1) {
+  for (let i = 0; i < 24 && !s.over; i += 1) {
     const acts = Game.allAvailableActions(s);
     const adv = acts.find((a) => a.id === 'dyn-proj-adv:proj-night-accounting');
-    Game.advanceYear(s, adv ? [adv.id] : []);
-    while (s.pendingDecision) {
-      const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
-      Game.choose(s, opt.id);
+    Game.advanceSeason(s, adv ? [adv.id] : []);
+    while (s.activeCrisis || s.pendingDecision) {
+      if (s.activeCrisis) {
+        const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
+        Game.resolveCrisisStep(s, opt.id);
+      } else {
+        const opt = s.pendingDecision.options.find((o) => o.enabled && !o.hidden);
+        Game.choose(s, opt.id);
+      }
     }
     if (s.projects.find((p) => p.id === 'proj-night-accounting')?.status === 'completed') {
       completed = true;

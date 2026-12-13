@@ -26,7 +26,7 @@ const PLAYER_VISIBLE_FIELDS = [
   'routeContactProfiles', 'post1949People', 'healthProfiles', 'publicOrganizations',
   'publicRouteProfiles', 'publicStatusLabels', 'publicSecrecyLabels', 'familyKnowledgeLabels',
   'employmentStatusLabels', 'relationshipStatusLabels', 'careerTransitions', 'projectTemplates',
-  'extraContacts',
+  'extraContacts', 'townPack', 'crisisScenarios',
 ];
 
 const SKIP_SCAN_KEYS = new Set([
@@ -180,12 +180,25 @@ async function main() {
     failures.push(`以下家庭初始持续人物不足 6 名：${lowContactFamilies.join(', ')}`);
   }
 
-  // 9. 24 企划模板检查
+  // 9. 24 企划模板 + 城埠 17 套风貌 + 6 大危机微距剧本检查
   if ((C.projectTemplates || []).length < 20) {
     failures.push(`多回合企划模板仅 ${(C.projectTemplates || []).length} 个，低于 >= 20 门槛`);
   }
+  const townRegionCount = Object.keys(C.townPack?.regions || {}).length;
+  if (townRegionCount < 16) {
+    failures.push(`城埠风貌地域包仅 ${townRegionCount} 套，低于 >= 16 门槛`);
+  }
+  const crisisList = C.crisisScenarios || [];
+  if (crisisList.length < 6) {
+    failures.push(`危机时间缩放剧本仅 ${crisisList.length} 场，低于 >= 6 门槛`);
+  }
+  crisisList.forEach((sc) => {
+    if (!Array.isArray(sc.steps) || sc.steps.length < 4) {
+      failures.push(`危机微距剧本 ${sc.id} 步骤不足 4 步`);
+    }
+  });
 
-  console.log('=== 《民国人生》v1.0.0 内容质量审计报告 ===');
+  console.log('=== 《民国人生》v2.0.0 内容质量审计报告 ===');
   console.log(`- 出生家庭：${stats.families} / 18`);
   console.log(`- 人生领域：${stats.domains} / 48（双家庭普通可达：${48 - singleFamilyDomains.length} / 48）`);
   console.log(`- 谋生路线：${stats.routes}（全男女双变体：${Object.keys(C.routeCareerProfilesByGender || {}).length} / ${stats.routes}）`);
@@ -194,6 +207,7 @@ async function main() {
   console.log(`- 统一去重持续人物库：${peopleCount} 名（全 18 家庭初始均 >= 6 人）`);
   console.log(`- 年度行动 / 关键抉择 / 具体生活场景：${stats.actions} / ${stats.decisions} / ${stats.ordinaryEvents}`);
   console.log(`- 多回合个人企划 / 跨领域转入规则：${stats.projectTemplates} / ${stats.careerTransitions}`);
+  console.log(`- 城埠地域风貌包 / 4 步危机微距剧本：${townRegionCount} 套 / ${crisisList.length} 场（共 ${crisisList.reduce((n, s) => n + s.steps.length, 0)} 幕）`);
   console.log(`- 玩家正文禁忌公文/虚构词：${forbiddenHits.length} 处`);
   console.log(`- 1949 后时空泄漏风险：${leakyScenes.length} 条；假退出选项：${fakeExits.length} 处`);
 
