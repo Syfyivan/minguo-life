@@ -4,9 +4,12 @@ import { ENCOUNTERS_PACK } from './encounters-pack.js';
 import { TAILORED_ENCOUNTERS_PACK } from './tailored-encounters-pack.js';
 import { STORY_ARCS_PACK } from './story-arcs-pack.js';
 import { FLAGSHIP_STORY_ARCS } from './flagship-arcs-pack.js';
+import { URBAN_FAMILY_ARCS, URBAN_FAMILY_ENCOUNTERS } from './family-arcs-urban-pack.js';
+import { RURAL_FAMILY_ARCS, RURAL_FAMILY_ENCOUNTERS } from './family-arcs-rural-pack.js';
+import { FRONTIER_FAMILY_ARCS, FRONTIER_FAMILY_ENCOUNTERS } from './family-arcs-frontier-pack.js';
 
 let cachedBrowserContent = null;
-const BASE_JSON_URL = './dist/base-content.json?v=260';
+const BASE_JSON_URL = './dist/base-content.json?v=280';
 
 // 在真实浏览器模块解析瞬间立即启动预拉取，与 DOM 解析并行
 const prefetchPromise = (typeof fetch === 'function' && typeof document !== 'undefined')
@@ -25,8 +28,18 @@ export async function loadBrowserContent(preloadedBase = null) {
   }
 
   base.crisisScenarios = CRISIS_SCENARIOS.slice();
-  base.encountersPack = ENCOUNTERS_PACK.concat(TAILORED_ENCOUNTERS_PACK);
-  base.storyArcsPack = STORY_ARCS_PACK.concat(FLAGSHIP_STORY_ARCS);
+  base.encountersPack = ENCOUNTERS_PACK.concat(
+    TAILORED_ENCOUNTERS_PACK,
+    URBAN_FAMILY_ENCOUNTERS,
+    RURAL_FAMILY_ENCOUNTERS,
+    FRONTIER_FAMILY_ENCOUNTERS,
+  );
+  base.storyArcsPack = STORY_ARCS_PACK.concat(
+    FLAGSHIP_STORY_ARCS,
+    URBAN_FAMILY_ARCS,
+    RURAL_FAMILY_ARCS,
+    FRONTIER_FAMILY_ARCS,
+  );
 
   if (base.contentRegistries?.stats) {
     base.contentRegistries.stats.crisisScenarios = base.crisisScenarios.length;

@@ -17,6 +17,9 @@ import { TAILORED_ENCOUNTERS_PACK } from './tailored-encounters-pack.js';
 import { STORY_ARCS_PACK } from './story-arcs-pack.js';
 import { FLAGSHIP_STORY_ARCS } from './flagship-arcs-pack.js';
 import { FLAGSHIP_FAMILY_DECISIONS, FLAGSHIP_ORDINARY_EVENTS, applyFlagshipLifePack } from './flagship-life-pack.js';
+import { URBAN_FAMILY_ARCS, URBAN_FAMILY_ENCOUNTERS, URBAN_CONTACT_UPDATES } from './family-arcs-urban-pack.js';
+import { RURAL_FAMILY_ARCS, RURAL_FAMILY_ENCOUNTERS, RURAL_CONTACT_UPDATES } from './family-arcs-rural-pack.js';
+import { FRONTIER_FAMILY_ARCS, FRONTIER_FAMILY_ENCOUNTERS, applyAllFamilyParityContacts } from './family-arcs-frontier-pack.js';
 
 const LEGACY_HANDCRAFTED_FILES = [
   'game-content',
@@ -173,8 +176,18 @@ export async function loadContent() {
   C.post1949DomainJobs = POST1949_DOMAIN_JOBS;
   C.townPack = TOWN_PACK;
   C.crisisScenarios = CRISIS_SCENARIOS.slice();
-  C.encountersPack = ENCOUNTERS_PACK.concat(TAILORED_ENCOUNTERS_PACK);
-  C.storyArcsPack = STORY_ARCS_PACK.concat(FLAGSHIP_STORY_ARCS);
+  C.encountersPack = ENCOUNTERS_PACK.concat(
+    TAILORED_ENCOUNTERS_PACK,
+    URBAN_FAMILY_ENCOUNTERS,
+    RURAL_FAMILY_ENCOUNTERS,
+    FRONTIER_FAMILY_ENCOUNTERS,
+  );
+  C.storyArcsPack = STORY_ARCS_PACK.concat(
+    FLAGSHIP_STORY_ARCS,
+    URBAN_FAMILY_ARCS,
+    RURAL_FAMILY_ARCS,
+    FRONTIER_FAMILY_ARCS,
+  );
 
   appendUniqueById(C.decisions, WORK_ARRANGEMENT_DECISIONS);
   appendUniqueById(C.decisions, POST1949_DECISIONS);
@@ -194,8 +207,9 @@ export async function loadContent() {
   // 全局去公文体清洗、时空隔离加固、假退出修复与合成元数据标记
   sanitizeContent(C);
 
-  // 在旧三家人物补全之后挂载四大样板熟人跨年代 lifeBeats、清洗剧透角色与成年结识门控
+  // 在旧三家人物补全之后挂载全部 18 家庭熟人跨年代 lifeBeats、清洗剧透角色与成年结识门控
   applyFlagshipLifePack(C);
+  applyAllFamilyParityContacts(C, [URBAN_CONTACT_UPDATES, RURAL_CONTACT_UPDATES]);
 
   // 构建统一可审计内容总库
   buildContentRegistries(C);

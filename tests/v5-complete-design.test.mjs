@@ -338,3 +338,52 @@ test('Phase 3: enterprise management desk, residence & heirloom consumption loop
   assert.equal(v3.ok, true);
   assert.ok(new Set([v1.message, v2.message, v3.message]).size >= 2, '连年走访城埠粮市应随活态微奇遇呈现不同街头景致');
 });
+
+test('Phase 4: 18/18 birth families have bespoke 4-act family-saga, >= 4 bespoke encounters, and 6/6 contacts with multi-decade lifeBeats', () => {
+  const familyKeys = Object.keys(C.families);
+  assert.equal(familyKeys.length, 18);
+
+  const arcs = C.storyArcsPack || [];
+  const encs = C.encountersPack || [];
+  assert.ok(arcs.length >= 26, `应至少包含 26 部 4 幕剧目（18 家族列传 + 2 性别线 + 6 经典长线，实际 ${arcs.length}）`);
+  assert.ok(encs.length >= 130, `应至少包含 130 桩突发/叩门/奇迹（实际 ${encs.length}）`);
+
+  for (const fk of familyKeys) {
+    const fam = C.families[fk];
+    assert.ok(!/重庆重庆/.test(fam.place || ''), `${fk} 地名不应含重复词：${fam.place}`);
+
+    // 1. 专属 4 幕家族列传存在且全 4 幕可完整推进通关
+    const saga = arcs.find((a) => a.category === 'family-saga' && Array.isArray(a.families) && a.families.includes(fk));
+    assert.ok(saga, `家庭 ${fk} 缺少专属 family-saga 家族列传`);
+    assert.equal(saga.acts.length, 4, `${saga.id} 必须为完整 4 幕`);
+
+    const s = Game.createGame({ familyKey: fk, gender: '女', seed: 19 });
+    s.economyLedger.holdings.cash = 20;
+    s.economyLedger.holdings.grain = 10;
+    s.economyLedger.holdings.goldOrFx = 5;
+    s.post1949Choice = 'mainland';
+    for (let step = 0; step < 4; step += 1) {
+      s.year = (fk === 'southwestwarworkers' ? 1945 : 1926) + step * 11;
+      s.age = s.year - s.identity.born;
+      const presented = Game.checkAndTriggerStoryArc(s, { forceArcId: saga.id });
+      assert.ok(presented && presented.options.length >= 2, `${saga.id} 第 ${step + 1} 幕未能正常展开`);
+      const opt = presented.options.find((o) => o.enabled);
+      assert.ok(opt, `${saga.id} 第 ${step + 1} 幕缺少可用选项`);
+      Game.resolveStoryArcStep(s, opt.id);
+    }
+    assert.equal(s.storyArcs.progress[saga.id]?.completed, true, `${saga.id} 4 幕完成后应正式标记落幕`);
+
+    // 2. 至少 4 桩本家专属突发/叩门/奇迹
+    const famEncs = encs.filter((e) => Array.isArray(e.families) && e.families.includes(fk));
+    assert.ok(famEncs.length >= 4, `家庭 ${fk} 专属突发奇遇不足 4 桩（实际 ${famEncs.length}）`);
+    assert.ok(famEncs.some((e) => e.tier === 'knock'), `家庭 ${fk} 缺少本家具名熟人叩门`);
+    assert.ok(famEncs.some((e) => e.tier === 'miracle'), `家庭 ${fk} 缺少本家专属写实奇迹`);
+
+    // 3. 全部 6 名核心熟人均具备跨年代 lifeBeats（>= 2 个节点）
+    const contacts = Object.values(fam.contacts || {});
+    assert.ok(contacts.length >= 6, `家庭 ${fk} 初始核心熟人不足 6 人`);
+    contacts.forEach((c) => {
+      assert.ok(Array.isArray(c.lifeBeats) && c.lifeBeats.length >= 2, `家庭 ${fk} 熟人 ${c.id}(${c.label}) 缺少跨年代 lifeBeats`);
+    });
+  }
+});
