@@ -948,6 +948,7 @@ export function processActions(C, state, actionIds) {
       }
 
       // 常规动作挂载子系统
+      const outLenBefore = outcomes.length;
       if (action.livelihoodAction) {
         const empOut = resolveEmployment(C, state, action.id, 'action');
         if (empOut) outcomes.push(empOut);
@@ -963,8 +964,27 @@ export function processActions(C, state, actionIds) {
       // 关联推进个人企划进度
       const projOuts = advanceMatchingProjects(C, state, action);
       projOuts.forEach((p) => outcomes.push(p));
+
+      // 保底为每一项常规静态行动生成清晰回响（避免选了一堆常规项过完季后不知道干了啥）
+      if (!action._handler && outcomes.length === outLenBefore) {
+        const gainStr = preview.gains.length ? `，${preview.gains.join('、')}有所长进` : '';
+        const riskStr = preview.risks.length ? `（消耗些许${preview.risks.join('、')}）` : '';
+        const noteSnippet = action.note ? `：${String(action.note).replace(/[。；]$/, '')}` : '';
+        outcomes.push(`【${action.name}】${noteSnippet ? noteSnippet.slice(1) : '照计划踏实办妥'}${gainStr}${riskStr}。`);
+      }
     }
   });
+
+  // 合并同名重复行动标签（如：买报与读报 ×3），方便顶部清单一眼看清
+  const tagMap = new Map();
+  const tagOrder = [];
+  const townVisited = (state.townState?.visitedThisSeason || []).map((v) => v.label);
+  const allPerformed = [...townVisited, ...performed];
+  allPerformed.forEach((name) => {
+    if (!tagMap.has(name)) tagOrder.push(name);
+    tagMap.set(name, (tagMap.get(name) || 0) + 1);
+  });
+  const actionTags = tagOrder.map((name) => (tagMap.get(name) > 1 ? `${name} ×${tagMap.get(name)}` : name));
 
   // 纯精力预算结算：直接扣减正耗神、叠加至多 1 次休养回神；余神 <= 2 真实透支伤身
   ts.recoveryUsedThisTurn = recoveryUsed;
@@ -978,9 +998,7 @@ export function processActions(C, state, actionIds) {
   }
 
   const periodWord = isSeasonal ? '本季' : '本年';
-  const townVisited = (state.townState?.visitedThisSeason || []).map((v) => v.label);
-  const allPerformed = [...townVisited, ...performed];
-  if (performed.length) addLog(state, `${periodWord}安排：${performed.join('、')}。`, '', 'action');
+  if (performed.length) addLog(state, `${periodWord}安排：${actionTags.join('、')}。`, '', 'action');
   else if (!townVisited.length) addLog(state, `${periodWord}未额外折腾，留出充沛精神安稳度日。`, '', 'action');
 
   state.actionHistory.push({ year: state.year, season: state.season || 0, actionIds: chosenIds });
@@ -992,11 +1010,13 @@ export function processActions(C, state, actionIds) {
     season: state.season || 0,
     timeMode: state.timeMode || 'annual',
     actions: allPerformed,
+    actionTags,
     gains: effects.gains,
     risks: effects.risks,
     affectedPeople: effects.affectedPeople,
     channels: effects.channels,
     spirit: positiveSpent,
     outcomes: [...prevTownOutcomes, ...outcomes],
+    changes: [],
   };
 }

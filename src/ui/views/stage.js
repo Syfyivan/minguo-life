@@ -238,10 +238,15 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, ce
   const fbTimeLabel = fb
     ? (fb.timeMode === 'seasonal' ? `${fb.year} 年${Game.SEASON_NAMES?.[fb.season || 0] || '春'}` : `${fb.year} 年`)
     : '';
-  const outcomesHtml = fb && fb.outcomes?.length
+  const fbTags = fb && (fb.actionTags?.length ? fb.actionTags : fb.actions || []);
+  const fbChanges = fb?.changes || [];
+  const fbOutcomes = fb?.outcomes || [];
+  const outcomesHtml = fb && (fbTags.length || fbChanges.length || fbOutcomes.length)
     ? `<div class="outcome-strip">
-        <strong>${esc(fbTimeLabel)}所作回响：</strong>
-        ${fb.outcomes.slice(0, 4).map((o) => `<p>• ${esc(o)}</p>`).join('')}
+        <strong>${esc(fbTimeLabel)}所作与结算回响：</strong>
+        ${fbTags.length ? `<div class="meta-line" style="margin:4px 0 6px;color:var(--ink)"><b>已办事项（${fbTags.length}）：</b>${fbTags.map((t) => esc(t)).join(' · ')}</div>` : ''}
+        ${fbChanges.length ? `<div class="effect-chips" style="margin-bottom:6px">${fbChanges.map((ch) => `<span class="chip ${ch.positive ? 'gain' : 'risk'}">${esc(ch.text)}</span>`).join('')}</div>` : ''}
+        ${fbOutcomes.map((o) => `<p>• ${esc(o)}</p>`).join('')}
       </div>`
     : '';
 

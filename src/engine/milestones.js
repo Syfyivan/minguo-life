@@ -413,38 +413,46 @@ export function evaluateMilestones(C, state) {
   const doneIds = new Set(state.achievedMilestones.map((m) => m.id));
   const newlyUnlocked = [];
 
-  for (const def of LIFE_MILESTONES) {
-    if (doneIds.has(def.id)) continue;
-    if (!def.visible(state)) continue;
-    if (!def.check(state)) continue;
+  // 多轮扫描以支持链式达成（例如奖励现钞刚好满足前序“攒钱寄家”门槛时立刻触发，不再拖到下回合）
+  let pass = 0;
+  let foundInPass = true;
+  while (foundInPass && pass < 5) {
+    foundInPass = false;
+    pass += 1;
+    for (const def of LIFE_MILESTONES) {
+      if (doneIds.has(def.id)) continue;
+      if (!def.visible(state)) continue;
+      if (!def.check(state)) continue;
 
-    if (def.delta) applyDelta(C, state, def.delta);
-    if (def.economyDelta) applyEconomyDelta(state, def.economyDelta);
-    if (def.credentialGrant) {
-      if (!Array.isArray(state.credentials)) state.credentials = [];
-      addUnique(state.credentials, def.credentialGrant);
+      if (def.delta) applyDelta(C, state, def.delta);
+      if (def.economyDelta) applyEconomyDelta(state, def.economyDelta);
+      if (def.credentialGrant) {
+        if (!Array.isArray(state.credentials)) state.credentials = [];
+        addUnique(state.credentials, def.credentialGrant);
+      }
+
+      const rec = {
+        id: def.id,
+        title: def.title,
+        stage: def.stage,
+        year: state.year,
+        age: state.age,
+        rewardText: def.rewardText,
+      };
+      state.achievedMilestones.push(rec);
+      doneIds.add(def.id);
+      newlyUnlocked.push(rec);
+      foundInPass = true;
+
+      addFact(state, {
+        id: `milestone:${def.id}`,
+        kind: 'milestone',
+        text: def.fact,
+        source: 'life-milestone',
+        ending: Boolean(def.endingFact),
+      });
+      addLog(state, `【阶段志向达成·《${def.title}》】${def.fact}（奖励：${def.rewardText}）`, 'good', 'milestone');
     }
-
-    const rec = {
-      id: def.id,
-      title: def.title,
-      stage: def.stage,
-      year: state.year,
-      age: state.age,
-      rewardText: def.rewardText,
-    };
-    state.achievedMilestones.push(rec);
-    doneIds.add(def.id);
-    newlyUnlocked.push(rec);
-
-    addFact(state, {
-      id: `milestone:${def.id}`,
-      kind: 'milestone',
-      text: def.fact,
-      source: 'life-milestone',
-      ending: Boolean(def.endingFact),
-    });
-    addLog(state, `【阶段志向达成·《${def.title}》】${def.fact}（奖励：${def.rewardText}）`, 'good', 'milestone');
   }
 
   if (newlyUnlocked.length) {

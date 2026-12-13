@@ -81,6 +81,7 @@ export function resetTownSeasonCounters(state) {
   ts.freeOpsThisSeason = 0;
   ts.recoveryUsedThisTurn = false;
   ts.emergencyBorrowedThisSeason = false;
+  ts.lastTownNote = null;
   const prices = computeSeasonalPrices(state);
   ts.grainPrice = prices.grainBuy;
   ts.grainSellPrice = prices.grainSell;

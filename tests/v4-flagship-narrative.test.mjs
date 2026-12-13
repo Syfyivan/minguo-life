@@ -4,7 +4,7 @@ import { loadContent } from '../src/content/loader.js';
 import { createEngine } from '../src/engine/index.js';
 import { renderTownView } from '../src/ui/views/town-view.js';
 import { renderRightDrawer } from '../src/ui/views/drawers.js';
-import { renderLeftLedger } from '../src/ui/views/stage.js';
+import { renderLeftLedger, renderCenterStage } from '../src/ui/views/stage.js';
 
 let C;
 let Game;
@@ -144,13 +144,21 @@ test('entering subei-millworker visibly shifts place, hides village chores & cal
   assert.ok(ids.has('dyn-job-master-craft'), '进厂后应解锁向老领班偷师修车与看纱支');
   assert.ok(ids.has('dyn-job-coworker-coop'), '进厂后应解锁与工友核计件账与互助存会');
 
-  // 验证可选零惩罚阶段志向与奖励发放
+  // 验证可选零惩罚阶段志向、读档即时补判与链式达成（现钞 10.4 拿完夜校奖 +2.0 达 12.4 后同回合自动触发《头一回攒钱寄家》）
+  assert.ok(migrated.achievedMilestones.some((m) => m.id === 'ms-mill-night-ledger'), '读档后学识>=48且手艺>=36应即时达成《夜校算清计件账》');
+  const cascadeState = Game.createGame({ familyKey: 'subeipoor', gender: '女', name: '李秀禾', seed: 14 });
+  cascadeState.year = 1924;
+  cascadeState.age = 14;
+  cascadeState.routeKey = 'subei-millworker';
+  cascadeState.routeDomainKey = 'D07';
+  cascadeState.attrs.knowledge = 50;
+  cascadeState.attrs.craft = 40;
+  cascadeState.economyLedger.holdings.cash = 10.4;
+  const newly = Game.evaluateMilestones(cascadeState);
+  assert.ok(newly.some((m) => m.id === 'ms-mill-night-ledger'), '应达成《夜校算清计件账》');
+  assert.ok(newly.some((m) => m.id === 'ms-mill-first-remit'), '奖励现钞推至>=12后应在同一轮链式达成《头一回攒钱寄家》');
   const activeBefore = Game.getActiveMilestones(migrated, 3);
-  assert.ok(activeBefore.some((m) => m.id.startsWith('ms-mill-')), '入纱厂后应优先显示女工专属阶段志向');
-  const cashBefore = migrated.economyLedger.holdings.cash;
-  const newly = Game.evaluateMilestones(migrated);
-  assert.ok(newly.some((m) => m.id === 'ms-mill-night-ledger'), '学识>=48且手艺>=36应自动达成《夜校算清计件账》');
-  assert.ok(migrated.economyLedger.holdings.cash > cashBefore, '达成阶段志向应发放实在现钞等奖励');
+  assert.ok(activeBefore.some((m) => m.id.startsWith('ms-mill-')), '入纱厂后应继续展示下一级女工专属阶段志向');
 
   // 验证左栏六维能力默认保持展开且展示阶段志向卡片
   const leftHtml = renderLeftLedger({ Game, C, state: migrated, showExactNumbers: true, attrsOpen: true, milestonesDoneOpen: false });
@@ -171,10 +179,23 @@ test('entering subei-millworker visibly shifts place, hides village chores & cal
   assert.equal(allPassions.length, 9, '满足条件后应完整解锁 9 项才艺与志趣');
   assert.ok(pack.actions.length <= 14, '精选主面板行动上限仍严格 <= 14');
 
-  // 执行写诗文投稿（高学识直接赚得实在稿费）与唱戏吊嗓，验证回响与才艺成就计数
+  // 执行多达 6 项行动（含才艺与常规静态项），验证顶部完整展示所有事项、零 4 条截断、精确数值变化芯片与链式成就触发
   const cashPreWrite = migrated.economyLedger.holdings.cash;
-  Game.advanceSeason(migrated, ['act-passion-write', 'act-passion-opera']);
+  migrated.spirit = 12;
+  migrated.timeMode = 'seasonal';
+  migrated.season = 0;
+  Game.advanceSeason(migrated, ['act-passion-write', 'act-passion-opera', 'act-passion-music', 'act-passion-martial', 'act-passion-cooking', 'read-newspaper']);
   assert.equal(migrated.passionCounts.write, 1);
   assert.equal(migrated.passionCounts.opera, 1);
   assert.ok(migrated.economyLedger.holdings.cash > cashPreWrite, '高学识向报刊副刊投稿应获得实在稿费');
+  assert.ok((migrated.lastActionFeedback.actionTags || []).length >= 6, '本季已办事项清单应完整保留全部 6 项');
+  assert.ok((migrated.lastActionFeedback.outcomes || []).length >= 6, '每项常规与才艺行动都应生成清晰回响且不被截断');
+  assert.ok((migrated.lastActionFeedback.changes || []).length >= 1, '本季结算回响必须展示具体数值与家计变化芯片');
+  // 若本季恰巧触发了家族列传或突发事件焦点卡，先定夺再校验主舞台回响面板
+  if (migrated.storyArcs?.active) Game.resolveStoryArcStep(migrated, migrated.storyArcs.active.options[0].id);
+  if (migrated.activeEncounter) Game.resolveEncounter(migrated, migrated.activeEncounter.options[0].id);
+  const stageHtml = renderCenterStage({ Game, state: migrated, plan: [], ffStrategy: 'steady', freshTurn: true });
+  assert.ok(stageHtml.includes('已办事项（6）'), '中栏应直接列出上回合全部已办事项数量与名称');
+  assert.ok(stageHtml.includes('买报与读报'), '常规行动买报与读报也应完整出现在所作回响里不被吞掉');
+  assert.equal(migrated.townState.lastTownNote, null, '翻入新季后旧城埠近记应清空不再串季显示');
 });

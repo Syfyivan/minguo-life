@@ -156,9 +156,70 @@ export function finishYear(C, state) {
   checkAndTriggerCrisis(C, state, { resumeFinishYear: false });
 }
 
+function captureTurnSnapshot(state) {
+  const h = state.economyLedger?.holdings || {};
+  return {
+    cash: Number(h.cash || 0),
+    grain: Number(h.grain || 0),
+    goldOrFx: Number(h.goldOrFx || 0),
+    toolsAndStock: Number(h.toolsAndStock || 0),
+    property: Number(h.property || 0),
+    debt: Number(h.debt || 0),
+    health: Number(state.res?.health || 0),
+    position: Number(state.res?.position || 0),
+    relation: Number(state.res?.relation || 0),
+    body: Number(state.attrs?.body || 0),
+    knowledge: Number(state.attrs?.knowledge || 0),
+    craft: Number(state.attrs?.craft || 0),
+    mind: Number(state.attrs?.mind || 0),
+    network: Number(state.attrs?.network || 0),
+    fame: Number(state.attrs?.fame || 0),
+    milestonesCount: (state.achievedMilestones || []).length,
+  };
+}
+
+function recordTurnChangesOnFeedback(state, before) {
+  if (!state.lastActionFeedback || !before) return;
+  const after = captureTurnSnapshot(state);
+  const specs = [
+    ['cash', '现钞', 1],
+    ['grain', '存粮', 1],
+    ['goldOrFx', '金银外币', 1],
+    ['toolsAndStock', '工具存货', 1],
+    ['property', '田产房产', 1],
+    ['debt', '旧债', 1],
+    ['health', '健康', 0],
+    ['position', '处境', 0],
+    ['relation', '人情', 0],
+    ['body', '体魄', 0],
+    ['knowledge', '学识', 0],
+    ['craft', '手艺', 0],
+    ['mind', '心智', 0],
+    ['network', '人脉', 0],
+    ['fame', '声望', 0],
+  ];
+  const changes = [];
+  specs.forEach(([key, label, dec]) => {
+    const diff = dec ? Math.round((after[key] - before[key]) * 10) / 10 : Math.round(after[key] - before[key]);
+    if (!diff) return;
+    const positive = key === 'debt' ? diff < 0 : diff > 0;
+    changes.push({
+      label,
+      text: `${label} ${diff > 0 ? '+' : ''}${diff}`,
+      positive,
+    });
+  });
+  const newMs = (state.achievedMilestones || []).slice(before.milestonesCount);
+  newMs.forEach((m) => {
+    changes.push({ label: '成就', text: `新成志向《${m.title}》`, positive: true });
+  });
+  state.lastActionFeedback.changes = changes;
+}
+
 function executeFullAnnualRollover(C, state, actionIds, quarterOnlyForWage) {
   state._turnHighlight = null;
   state.currentEraUpdates = [];
+  const turnBefore = captureTurnSnapshot(state);
 
   // Step 1: 重算动态 8 维性别处境
   buildGenderContext(C, state);
@@ -188,6 +249,7 @@ function executeFullAnnualRollover(C, state, actionIds, quarterOnlyForWage) {
   tickPublicLifeDynamics(C, state);
   tickHealthAndBody(C, state);
   evaluateMilestones(C, state);
+  recordTurnChangesOnFeedback(state, turnBefore);
 
   const hadWorkThisYear = state.lived.career?.lastWork?.year === state.year;
   const workRecord = hadWorkThisYear ? state.lived.career.lastWork : recordAnnualCareerWork(C, state, 'routine');
@@ -244,12 +306,14 @@ export function advanceSeason(C, state, actionIds = []) {
 
   // 春 / 夏 / 秋三季轻结算
   state._turnHighlight = null;
+  const turnBefore = captureTurnSnapshot(state);
   const curSeason = clamp(Number(state.season || 0), 0, 2);
   const seasonName = SEASON_NAMES[curSeason];
 
   processActions(C, state, actionIds);
   const seasonEcon = settleSeasonalEconomy(C, state);
   evaluateMilestones(C, state);
+  recordTurnChangesOnFeedback(state, turnBefore);
   if (seasonEcon.seasonalNote) {
     addLog(state, `【时令·${seasonName}】${seasonEcon.seasonalNote}`, 'info', 'season');
   }

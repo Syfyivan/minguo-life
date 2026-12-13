@@ -9,7 +9,7 @@ import { ensureTownState } from './town.js';
 import { ensureCrisisFields, markPastHistoricalCrises } from './crisis.js';
 import { ensureEncounterFields } from './encounters.js';
 import { ensureStoryArcs } from './story-arcs.js';
-import { ensureMilestonesState } from './milestones.js';
+import { ensureMilestonesState, evaluateMilestones } from './milestones.js';
 import { buildEndingFacts, buildEndingNarrative } from './ending.js';
 
 export const SAVE_SCHEMA_VERSION = 8;
@@ -350,8 +350,10 @@ export function importGame(C, payload) {
   if (state.year < 1950 && state.routeKey === 'subei-millworker') {
     if (state.identity.place === '苏北乡村') state.identity.place = '城埠纱厂工房';
     if (state.townState && !state.townState.customRegionKey) state.townState.customRegionKey = 'shanghai';
+    if (state.townState?.lastTownNote && /清河/.test(state.townState.lastTownNote)) state.townState.lastTownNote = null;
     if (state.contacts?.chen_fusheng) state.contacts.chen_fusheng.minAge = 0;
   }
+  if (!state.over) evaluateMilestones(C, state);
 
   // 兼容旧版 v0.4 在 1949 年即结束的存档，无缝续接到 1950 年后半生
   if (!state.life.deathOccurredYear && state.over && state.year <= 1949) {
