@@ -50,7 +50,7 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
             <strong>${esc(p.title)}</strong>
             <span style="display:flex;align-items:center;gap:5px">
               <span>${Math.round(p.progress)}%</span>
-              <button type="button" class="btn btn-sm btn-ghost" style="min-height:22px;padding:0 5px;font-size:11px" data-action="abandon-project" data-project-id="${esc(p.id)}" title="暂缓或放下此企划，腾出企划槽位">放下</button>
+              <button type="button" class="btn btn-sm btn-ghost" style="min-height:22px;padding:0 5px;font-size:11px" data-action="abandon-project" data-project-id="${esc(p.id)}" title="暂缓或放下此企划，腾出企划名额" ${state.activeCrisis || state.activeEncounter || state.pendingDecision ? 'disabled' : ''}>放下</button>
             </span>
           </div>
           <div class="meta-line">${esc(p.stages[p.stageIndex] || '')}</div>
@@ -71,7 +71,7 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
       ${state.lived?.health?.current?.status === 'active' ? `<div class="meta-line" style="color:var(--seal);font-weight:700">⚠ 眼下病痛：${esc(state.lived.health.current.condition)}</div>` : ''}
       <div class="pace-row">
         <label for="pacePreferenceSelect">时序节奏</label>
-        <select id="pacePreferenceSelect" class="ff-select" style="min-height:28px;font-size:12px;padding:2px 6px">
+        <select id="pacePreferenceSelect" class="ff-select" style="min-height:28px;font-size:12px;padding:2px 6px" ${state.activeCrisis || state.activeEncounter || state.pendingDecision ? 'disabled' : ''}>
           <option value="adaptive" ${pref === 'adaptive' ? 'selected' : ''}>弹性四季（推荐）</option>
           <option value="seasonal-always" ${pref === 'seasonal-always' ? 'selected' : ''}>慢品四季（全程）</option>
           <option value="annual-fast" ${pref === 'annual-fast' ? 'selected' : ''}>畅快按年</option>
@@ -82,7 +82,7 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
     <div class="ledger-box">
       <h3>家计账本 <span style="font-weight:400;font-size:11.5px;color:var(--muted)">${esc(regimeLabel)}</span></h3>
       ${holdingsHtml}
-      <div class="meta-line">本季市价：粮 <b>${prices.grainBuy}</b> · 金汇 <b>${prices.goldBuy}</b>${ledger.inflationIndex >= 1.25 ? ` · <span style="color:var(--seal)">物价 ×${ledger.inflationIndex}</span>` : ''}</div>
+      <div class="meta-line">${state.timeMode === 'seasonal' ? '本季市价' : '当年市价'}：粮 <b>${prices.grainBuy}</b> · 金汇 <b>${prices.goldBuy}</b>${ledger.inflationIndex >= 1.25 ? ` · <span style="color:var(--seal)">物价 ×${ledger.inflationIndex}</span>` : ''}</div>
       ${ledger.lastShockNote ? `<div class="meta-line" style="color:var(--seal)">${esc(ledger.lastShockNote)}</div>` : ''}
     </div>
 
@@ -158,9 +158,13 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, ce
       ? lastEv.text
       : `${state.identity.born} 年，${state.identity.name}出生在${state.identity.place}的${state.identity.familyName}。往后数十年风云起落、生计冷暖，都将从这一页落笔。`;
     const storyYear = lastEv ? lastEv.year : state.year;
-    storyTag = state.timeMode === 'seasonal'
-      ? `${storyYear} 年 · ${seasonName} · ${townProf.placeName}`
-      : `${storyYear} 年 · ${townProf.placeName}`;
+    if (lastEv && lastEv.year < state.year) {
+      storyTag = `${storyYear} 年岁末回望 · ${townProf.placeName}`;
+    } else {
+      storyTag = state.timeMode === 'seasonal'
+        ? `${storyYear} 年 · ${seasonName} · ${townProf.placeName}`
+        : `${storyYear} 年 · ${townProf.placeName}`;
+    }
   }
 
   const storyHtml = `

@@ -572,9 +572,19 @@ export function processActions(C, state, actionIds) {
     }
 
     if (scale > 0) {
-      applyDelta(C, state, action.delta, scale);
+      if (isSeasonal && action.delta && action.delta.money != null) {
+        const nonMoneyDelta = {};
+        Object.keys(action.delta).forEach((k) => {
+          if (k !== 'money') nonMoneyDelta[k] = action.delta[k];
+        });
+        applyDelta(C, state, nonMoneyDelta, scale);
+        // 四季模式下金钱收益严格按 1/4 季度比例缩放，防止 52 个四季年把行动零钱放大成无上限现金洪流
+        applyDelta(C, state, { money: action.delta.money }, (1 / (1 + times * 0.35)) * 0.25);
+      } else {
+        applyDelta(C, state, action.delta, scale);
+      }
       if (action.economyDelta) {
-        const econScale = (isSeasonal ? 0.55 : 1.0) * (1 / (1 + times * 0.35));
+        const econScale = (isSeasonal ? 0.35 : 1.0) * (1 / (1 + times * 0.35));
         const scaledEcon = {};
         Object.keys(action.economyDelta).forEach((k) => {
           const val = Number(action.economyDelta[k] || 0);

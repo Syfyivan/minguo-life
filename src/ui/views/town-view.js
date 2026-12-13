@@ -1,4 +1,4 @@
-// 城埠八坊自由沙盒视图：0 槽即时打理柜台 + 1 槽实地走动 + 任意健在联系人登门三态谈判
+// 城埠八坊自由沙盒视图：不耗精神即时打理柜台 + 纯精力实地走动 + 任意健在联系人登门三态谈判
 import { esc, domainNameOf } from './shared.js';
 import { ADULT_ONLY_DISTRICTS } from '../../engine/town.js';
 
@@ -10,6 +10,9 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
   const prices = profile.prices;
   const recoveryUsed = Boolean(state.townState?.recoveryUsedThisTurn);
   const canFreeTrade = state.age >= 13 && profile.freeOpsThisSeason < profile.maxFreeOps;
+  const isSeasonal = state.timeMode === 'seasonal';
+  const periodWord = isSeasonal ? '本季' : '本年';
+  const childTradeHint = state.age < 13 ? '<div class="meta-line" style="margin-bottom:6px">年满 13 岁起方可独自在粮行、钱庄与铺面柜台办理交易。</div>' : '';
 
   const districtCardsHtml = profile.districts.map((d) => `
     <button type="button"
@@ -18,22 +21,23 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
       <div class="town-dist-top">
         <span class="town-dist-icon" aria-hidden="true">${esc(d.icon)}</span>
         <strong>${esc(d.name)}</strong>
-        ${d.visited ? '<span class="town-visited-tag">本季已访</span>' : ''}
+        ${d.visited ? `<span class="town-visited-tag">${periodWord}已访</span>` : ''}
       </div>
       <div class="town-dist-sub">${esc(d.subtitle)}</div>
     </button>
   `).join('');
 
-  // 生成当前选中坊区的「0 槽即时打理柜台」或「联系人登门面板」
+  // 生成当前选中坊区的「不耗精神即时打理柜台」或「联系人登门面板」
   let detailControlsHtml = '';
 
   if (dist.id === 'market') {
     detailControlsHtml = `
       <div class="town-counter">
         <div class="town-counter-head">
-          <strong>粮行实时挂牌（0 槽即时买卖，不翻季）</strong>
+          <strong>粮行实时挂牌（不耗精神 · 即时买卖，不翻回合）</strong>
           <span>卖价 <b>${prices.grainBuy}</b> 钞/份 · 回收 <b>${prices.grainSell}</b> 钞/份 · 当前存粮 <b>${h.grain ?? 0}</b></span>
         </div>
+        ${childTradeHint}
         <div class="town-btn-row">
           <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="buy-grain" data-amount="1" ${canFreeTrade && (h.cash || 0) >= prices.grainBuy ? '' : 'disabled'}>买 1 份粮（-${prices.grainBuy}钞）</button>
           <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="buy-grain" data-amount="3" ${canFreeTrade && (h.cash || 0) >= prices.grainBuy * 3 ? '' : 'disabled'}>买 3 份粮（-${Math.round(prices.grainBuy * 30) / 10}钞）</button>
@@ -46,9 +50,10 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
     detailControlsHtml = `
       <div class="town-counter">
         <div class="town-counter-head">
-          <strong>钱庄银号与当铺柜台（0 槽即时办理）</strong>
+          <strong>钱庄银号与当铺柜台（不耗精神 · 即时办理）</strong>
           <span>金汇买入 <b>${prices.goldBuy}</b> · 卖出 <b>${prices.goldSell}</b> · 硬通货 <b>${h.goldOrFx ?? 0}</b> · 旧债 <b>${h.debt ?? 0}</b></span>
         </div>
+        ${childTradeHint}
         <div class="town-btn-row">
           <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="buy-gold" data-amount="1" ${canFreeTrade && (h.cash || 0) >= prices.goldBuy ? '' : 'disabled'}>兑 1 份金银外币（-${prices.goldBuy}钞）</button>
           <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="sell-gold" data-amount="1" ${canFreeTrade && (h.goldOrFx || 0) >= 1 ? '' : 'disabled'}>变现 1 份硬通货（+${prices.goldSell}钞）</button>
@@ -64,7 +69,7 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
     detailControlsHtml = `
       <div class="town-counter">
         <div class="town-counter-head">
-          <strong>自主岗位安排（0 槽随时向东家/管事提出）</strong>
+          <strong>自主岗位安排（不耗精神 · 随时向东家/管事提出）</strong>
           <span>当前岗位：<b>${esc(state.lived?.career?.role || '尚无固定岗位')}</b>（${esc(statusMap[workStatus] || '—')}）</span>
         </div>
         <div class="town-btn-row">
@@ -79,7 +84,7 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
     detailControlsHtml = `
       <div class="town-counter">
         <div class="town-counter-head">
-          <strong>城中跨行试工榜（0 槽直接递投帖）</strong>
+          <strong>城中跨行试工榜（不耗精神 · 直接递投帖）</strong>
           <span>当前符合条件：<b>${transitions.length}</b> 项</span>
         </div>
         ${transitions.length
@@ -103,7 +108,7 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
     detailControlsHtml = `
       <div class="town-counter">
         <div class="town-counter-head">
-          <strong>灯下立项筹划（0 槽管理个人长线企划 · ${activeCount}/2）</strong>
+          <strong>灯下立项筹划（不耗精神 · 管理个人长线企划 · ${activeCount}/2）</strong>
         </div>
         ${activeCount < 2 && templates.length
           ? `<div class="town-list-rows">
@@ -117,7 +122,7 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
                 </div>
               `).join('')}
             </div>`
-          : `<div class="meta-line">${activeCount >= 2 ? '当前两项企划槽已满，可在左栏放下旧企划后再立新项。' : '尚在少年或暂未达立项门槛，长成后可在此谋划创业、考证、还债或远行。'}</div>`}
+          : `<div class="meta-line">${activeCount >= 2 ? '当前两项企划名额已满，可在左栏放下旧企划后再立新项。' : '尚在少年或暂未达立项门槛，长成后可在此谋划创业、考证、还债或远行。'}</div>`}
       </div>
     `;
   } else if (dist.id === 'contacts') {
@@ -161,8 +166,10 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
   };
   const visitNeedSpirit = { home: -1, workplace: 2, market: 1, bank: 1, teahouse: 1, clinic: 1, port: 2 }[dist.id] ?? 1;
   const ageLockedDistrict = state.age < 13 && ADULT_ONLY_DISTRICTS.has(dist.id);
+  const clinicShortCash = dist.id === 'clinic' && (h.cash || 0) < 1.2;
   const visitBlocked = dist.visited
     || ageLockedDistrict
+    || clinicShortCash
     || (visitNeedSpirit < 0 && recoveryUsed)
     || (visitNeedSpirit > 0 && state.spirit < visitNeedSpirit);
 
@@ -173,7 +180,11 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
           ${visitBlocked ? 'disabled' : ''}>
           ${ageLockedDistrict
             ? '年满 13 岁起方可自行进出此坊'
-            : (dist.visited ? '本回合已实地走访过此处' : (visitNeedSpirit < 0 && recoveryUsed ? '本回合已休整过一次' : esc(visitBtnLabels[dist.id] || '实地走动')))}
+            : (dist.visited
+              ? `${periodWord}已实地走访过此处`
+              : (clinicShortCash
+                ? '手头现钞不足 1.2（暂无法挂号抓药）'
+                : (visitNeedSpirit < 0 && recoveryUsed ? `${periodWord}已休整过一次` : esc(visitBtnLabels[dist.id] || '实地走动'))))}
         </button>
       </div>`
     : '';
@@ -211,7 +222,7 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId 
       </div>
 
       <div class="turn-controls" style="margin-top:14px">
-        <button type="button" class="btn btn-sm btn-ghost" data-action="switch-center-tab" data-tab="tasks">◂ 返回本季要务排班</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-action="switch-center-tab" data-tab="tasks">◂ 返回${periodWord}要务排班</button>
         <button type="button" class="btn btn-primary" data-action="advance-season">${esc(advanceBtnLabel)}</button>
       </div>
     </section>

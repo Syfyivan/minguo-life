@@ -84,7 +84,7 @@ export function renderOpeningView({ C, activeRegion, autoSummary, atlasCount }) 
     <div class="opening-banner">
       <div>
         <strong>弹性四季与城埠百态，从出生走到人生终章</strong>
-        <p>跨越清末民初、战火通胀与 1949 后八方去向。凭精力自由排程、随时逛城埠买卖访友、亲历六大危机微距，每一步抉择都将留作一生实录。</p>
+        <p>跨越清末民初、战火通胀与 1949 后八方去向。凭精力自由排程与专攻、随时逛城埠买卖访友、亲历六大危机微距与 28 桩突发波澜、故人叩门与难逢奇遇，每一步抉择都将留作一生实录。</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="button" class="btn" data-action="open-atlas">民国众生图鉴（已录 ${atlasCount} 生）</button>

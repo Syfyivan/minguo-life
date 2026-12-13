@@ -87,6 +87,20 @@ export function buildLifeChapters(C, state) {
   const emp = ensureEmployment(state);
   const death = state.life || {};
   const completedProjects = (state.projects || []).filter((p) => p.status === 'completed').map((p) => `「${p.title}」`);
+  const crisisWarFacts = (state.facts || [])
+    .filter((f) => String(f.id || '').startsWith('crisis-done:') || (Number(f.year || 0) >= 1931 && Number(f.year || 0) <= 1949 && (f.kind === 'era' || f.kind === 'economy' || /抗战|战争|空袭|金圆券|通胀|溃堤|撤|逃难|沦陷|日军|船票/.test(f.text))))
+    .slice(0, 4)
+    .map((f) => f.text);
+  const miracleFacts = (state.facts || []).filter((f) => String(f.source || '').startsWith('mir-'));
+  const payoffFacts = (state.facts || []).filter((f) => f.source === 'delayed-payoff');
+  const miracleAndPayoffFacts = [...miracleFacts, ...payoffFacts]
+    .slice(0, 3)
+    .map((f) => `${f.year} 年，${f.text}`);
+  const postwarExtra = state.facts
+    .filter((f) => f.source === 'postwar-settlement' || f.source === 'career-transition')
+    .slice(0, 2)
+    .map((f) => f.text)
+    .join(' ');
 
   return [
     {
@@ -102,16 +116,12 @@ export function buildLifeChapters(C, state) {
     {
       key: 'war',
       title: '三、战乱与通胀岁月',
-      text: state.facts
-        .filter((f) => Number(f.year || 0) >= 1937 && Number(f.year || 0) <= 1949 && (f.kind === 'era' || f.kind === 'economy' || /抗战|战争|空袭|金圆券|通胀|撤|逃难|沦陷|日军/.test(f.text)))
-        .slice(0, 3)
-        .map((f) => f.text)
-        .join(' ') || '抗战与战后通胀起落间，靠守住家计和熟人帮衬熬了过来。',
+      text: crisisWarFacts.join(' ') || '抗战与战后通胀起落间，靠守住家计和熟人帮衬熬了过来。',
     },
     {
       key: 'postwar',
       title: '四、战后重接与公共边界',
-      text: `${portrait.publicLife} ${state.facts.filter((f) => f.source === 'postwar-settlement' || f.source === 'career-transition').slice(0, 2).map((f) => f.text).join(' ')}`,
+      text: postwarExtra ? `${portrait.publicLife} ${postwarExtra}` : portrait.publicLife,
     },
     {
       key: 'post1949',
@@ -122,8 +132,8 @@ export function buildLifeChapters(C, state) {
     },
     {
       key: 'late-life',
-      title: '六、中晚年、子辈与照料',
-      text: `${([state.post1949?.livelihoodLater, state.post1949?.correspondence, state.post1949?.care, state.post1949?.legacy].filter(Boolean).join('；') || '晚年放慢脚步，整理旧信与余生照料').replace(/[。；]$/, '')}。${portrait.children}${portrait.health}`,
+      title: '六、中晚年、奇遇回响与照料',
+      text: `${([state.post1949?.livelihoodLater, state.post1949?.correspondence, state.post1949?.care, state.post1949?.legacy].filter(Boolean).join('；') || '晚年放慢脚步，整理旧信与余生照料').replace(/[。；]$/, '')}。${miracleAndPayoffFacts.length ? `平生难忘奇遇与因果回响：${miracleAndPayoffFacts.join(' ')} ` : ''}${portrait.children}${portrait.health}`,
     },
     {
       key: 'death',
@@ -158,6 +168,13 @@ export function buildEndingFacts(C, state) {
   facts.push(`往来故交：${portrait.friends}`);
   facts.push(`身体与旧疾：${portrait.health}`);
   facts.push(`公共生活：${portrait.publicLife}`);
+  const notableMiracles = [
+    ...(state.facts || []).filter((f) => String(f.source || '').startsWith('mir-')),
+    ...(state.facts || []).filter((f) => f.source === 'delayed-payoff'),
+  ];
+  if (notableMiracles.length) {
+    facts.push(`平生奇遇与跨年回响（${notableMiracles.length} 桩）：${notableMiracles.slice(0, 4).map((f) => `${f.year} 年·${f.text}`).join(' ')}`);
+  }
   facts.push(`时代知情记录：亲历并明悉来由的时代节点 ${state.knownEvents.length} 项，先承其冲击而当时未明来由者 ${state.unknownImpacts.length} 项。`);
   facts.push(`最后心事：${portrait.inner}`);
   return facts;

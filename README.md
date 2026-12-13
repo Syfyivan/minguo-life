@@ -25,7 +25,7 @@
 
 ```bash
 npm run audit       # 内容质量硬门禁（0 禁忌词/策划术语 / 0 串线 / 0 假退出 / 17 城埠 / 6 危机 / 28 突发奇迹）
-npm test            # 全部 36 项 v3 + v4 引擎、纯精力、城埠沙盒、六大危机、28 突发奇迹与 UI 测试
+npm test            # 全部 37 项 v3 + v4 引擎、纯精力、城埠沙盒、六大危机、28 突发奇迹与 UI 测试
 npm run regression  # 144 固定种子（18 家庭 × 8 去向）弹性四季 + 危机微距 + 突发奇遇全人生死亡回归
 npm run balance     # 300 随机种子弹性四季蒙特卡洛体验与平衡仿真
 npm run verify      # 顺序运行以上全部四道验证
@@ -44,5 +44,5 @@ minguo-life/
 │   └── ui/                  # 民国纸张主题 CSS、轻量化存档/众生图鉴与 9 组视图模块（含 town-view / crisis-view / encounter-view）
 ├── assets/                  # 28 份手工基础内容资产
 ├── scripts/                 # 内容质量门禁审计器与 300 种子蒙特卡洛平衡仿真器
-└── tests/                   # 7 套快速 Node 原生测试套件（v3 + v4 共 36 项测试）
+└── tests/                   # 7 套快速 Node 原生测试套件（v3 + v4 共 37 项测试）
 ```

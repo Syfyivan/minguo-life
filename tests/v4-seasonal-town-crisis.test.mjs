@@ -426,3 +426,44 @@ test('fastForward pauses immediately when a sudden encounter or miracle triggers
   }
   assert.equal(stoppedOnEncounter, true, 'fastForward should encounter and pause on a dynamic twist/knock/miracle within adult years');
 });
+
+test('UI has zero stale slot wording, respects annual-vs-seasonal labels, disables clinic when cash < 1.2, avoids stale spring tag, and weaves miracles into ending chapters', () => {
+  // 1. Annual mode (age 7) must never display "本季" or "0 槽" in left ledger or town sandbox
+  const s7 = Game.createGame({ familyKey: 'subeipoor', gender: '男', seed: 4701 });
+  s7.year = 1917;
+  s7.age = 7;
+  s7.timeMode = 'annual';
+  s7.economyLedger.holdings.cash = 0.5;
+
+  const left7 = renderLeftLedger({ Game, C, state: s7, showExactNumbers: true });
+  assert.match(left7, /当年市价/);
+  assert.doesNotMatch(left7, /本季|0\s*槽|企划槽/);
+
+  for (const dist of ['market', 'bank', 'workplace', 'teahouse', 'home', 'contacts', 'clinic', 'port']) {
+    const html = renderCenterStage({ Game, state: s7, plan: [], ffStrategy: 'steady', freshTurn: false, centerTab: 'town', activeDistrict: dist });
+    assert.doesNotMatch(html, /0\s*槽|1\s*槽|企划槽|本季/, `annual town:${dist} must not leak slot or seasonal words`);
+    if (dist === 'clinic') {
+      assert.match(html, /手头现钞不足 1\.2/);
+    }
+  }
+
+  // 2. Spring story tag must not mislabel previous year's year-end story as "YYYY 年 · 春"
+  const s25 = Game.createGame({ familyKey: 'shanghaigongshang', gender: '女', seed: 4702 });
+  s25.year = 1925;
+  s25.age = 17;
+  s25.timeMode = 'seasonal';
+  s25.season = 0;
+  s25.lastOrdinaryEvent = { year: 1924, title: '岁末记事', text: '去年冬末记事正文。' };
+  const springStage = renderCenterStage({ Game, state: s25, plan: [], ffStrategy: 'steady', freshTurn: false });
+  assert.match(springStage, /1924 年岁末回望/);
+  assert.doesNotMatch(springStage, /1924 年 · 春/);
+
+  // 3. Experienced miracles & delayed payoffs must appear in 7-chapter biography and ending facts
+  const mir = Game.checkAndTriggerEncounter(s25, { force: true, forceId: 'mir-rare-book-box' });
+  assert.ok(mir);
+  Game.resolveEncounter(s25, 'return-to-descendant');
+  const chText = Game.buildLifeChapters(s25).map((c) => c.text).join('\n');
+  assert.match(chText, /孤本|金戒|完璧归赵/);
+  const endFacts = Game.buildEndingFacts(s25).join('\n');
+  assert.match(endFacts, /平生奇遇与跨年回响/);
+});

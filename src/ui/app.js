@@ -1,4 +1,4 @@
-// 《民国人生》v1.0.0 零构建原生 ES Modules 主界面控制器
+// 《民国人生》v2.1.0 零构建原生 ES Modules 主界面控制器
 import { loadContent } from '../content/loader.js';
 import { createEngine } from '../engine/index.js';
 import {
@@ -294,6 +294,10 @@ export async function bootApp() {
         ui.state = Game.importGame(raw);
         ui.plan = [];
         ui.planYear = ui.state.year;
+        ui.planSeason = ui.state.season || 0;
+        ui.centerTab = 'tasks';
+        ui.selectedContactId = null;
+        ui.logPage = 0;
         showScreen(ui.state.over ? 'end' : 'play');
       }
     } else if (act === 'discard-auto') {
@@ -367,11 +371,11 @@ export async function bootApp() {
     } else if (act === 'toggle-exact') {
       ui.showExactNumbers = !ui.showExactNumbers;
       render();
-    } else if (act === 'abandon-project' && ui.state) {
+    } else if (act === 'abandon-project' && ui.state && !ui.state.over && !ui.state.pendingDecision && !ui.state.activeCrisis && !ui.state.activeEncounter) {
       Game.pauseOrAbandonProject(ui.state, target.dataset.projectId, 'abandoned');
       scheduleAutoSave(Game, ui.state);
       render();
-    } else if (act === 'start-project-direct' && ui.state && !ui.state.pendingDecision) {
+    } else if (act === 'start-project-direct' && ui.state && !ui.state.over && !ui.state.pendingDecision && !ui.state.activeCrisis && !ui.state.activeEncounter) {
       const res = Game.startProject(ui.state, target.dataset.projectId);
       if (res.ok) scheduleAutoSave(Game, ui.state);
       render();
@@ -400,6 +404,10 @@ export async function bootApp() {
       ui.state = Game.importGame(raw);
       ui.plan = [];
       ui.planYear = ui.state.year;
+      ui.planSeason = ui.state.season || 0;
+      ui.centerTab = 'tasks';
+      ui.selectedContactId = null;
+      ui.logPage = 0;
       showScreen(ui.state.over ? 'end' : 'play');
     } else if (act === 'export-save') {
       downloadSave();
@@ -414,13 +422,37 @@ export async function bootApp() {
       ui.state = null;
       showScreen('pick');
     } else if (act === 'copy-ending' && ui.state) {
-      const md = `# ${Game.buildEndingNarrative(ui.state)}\n\n## 事实账本\n`
-        + (ui.state.facts || []).map((f) => `- ${f.year} · ${f.text}`).join('\n');
+      const chapters = Game.buildLifeChapters(ui.state);
+      const portrait = Game.buildLifePortrait(ui.state);
+      const portraitLabels = {
+        career: '一生谋生与跨行', parents: '父母与家门', relationship: '伴侣与婚家',
+        children: '子辈与传承', friends: '往来故交', health: '身体与病痛',
+        publicLife: '公共与社团边界', inner: '临终心声',
+      };
+      const endYear = ui.state.life?.deathOccurredYear || ui.state.year;
+      const md = [
+        `# ${ui.state.identity.name}的一生（${ui.state.identity.born}—${endYear}）`,
+        '',
+        `> 享年 ${endYear - ui.state.identity.born} 岁 · ${ui.state.identity.gender} · ${ui.state.identity.familyName} · 种子 #${ui.state.seed}`,
+        '',
+        '## 七章个人传记',
+        ...chapters.flatMap((c) => ['', `### ${c.title}`, c.text]),
+        '',
+        '## 八面具体生活画像',
+        ...Object.entries(portraitLabels).map(([k, label]) => `- **${label}**：${portrait[k] || ''}`),
+        '',
+        '## 完整事实账本',
+        ...(ui.state.facts || []).map((f) => `- **${f.year}** · ${f.text}`),
+      ].join('\n');
+      const n = document.getElementById('endingNotice');
       if (navigator.clipboard?.writeText) {
         navigator.clipboard.writeText(md).then(() => {
-          const n = document.getElementById('endingNotice');
-          if (n) n.textContent = '已复制完整 Markdown 个人传记到剪贴板。';
+          if (n) n.textContent = '已复制完整 Markdown 个人传记（含七章、八面画像与事实账本）到剪贴板。';
+        }).catch(() => {
+          if (n) n.textContent = '浏览器剪贴板受限，可改用右侧「导出终局 JSON 档案」保存。';
         });
+      } else if (n) {
+        n.textContent = '当前浏览器不支持一键剪贴板，请使用「导出终局 JSON 档案」保存。';
       }
     }
   });
@@ -436,9 +468,10 @@ export async function bootApp() {
       }
     } else if (el.id === 'ffStrategySelect') {
       ui.ffStrategy = el.value;
-    } else if (el.id === 'pacePreferenceSelect' && ui.state) {
+    } else if (el.id === 'pacePreferenceSelect' && ui.state && !ui.state.pendingDecision && !ui.state.activeCrisis && !ui.state.activeEncounter) {
       Game.setPacePreference(ui.state, el.value);
       ui.plan = [];
+      ui.planSeason = ui.state.season || 0;
       scheduleAutoSave(Game, ui.state);
       render();
     } else if (el.id === 'townContactSelect') {
@@ -458,6 +491,10 @@ export async function bootApp() {
           ui.state = Game.importGame(String(reader.result));
           ui.plan = [];
           ui.planYear = ui.state.year;
+          ui.planSeason = ui.state.season || 0;
+          ui.centerTab = 'tasks';
+          ui.selectedContactId = null;
+          ui.logPage = 0;
           showScreen(ui.state.over ? 'end' : 'play');
         } catch (err) {
           const note = document.getElementById('saveNotice');

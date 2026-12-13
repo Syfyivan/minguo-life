@@ -1,4 +1,4 @@
-// 城埠八坊自由沙盒引擎：0 槽即时打理（粮金买卖/还债/急借/自主告假离岗/随时跨行申请）与 1 槽实地走动（含任意健在联系人三态登门面谈）
+// 城埠八坊自由沙盒引擎：不耗精神即时打理（粮金买卖/还债/急借/自主告假离岗/随时跨行申请）与纯精力实地走动（含任意健在联系人三态登门面谈）
 import { clamp, round1, addUnique, applyDelta, addChannels, addLog, addFact, syncMoneyFromLedger } from './utils.js';
 import { ensureEconomyLedger, computeSeasonalPrices, applyEconomyDelta, computeClassPosition, SEASON_NAMES } from './economy.js';
 import { beginWorkArrangement, submitCareerApplication, eligibleCareerTransitions, effectiveWorkStatus } from './career.js';
@@ -135,7 +135,7 @@ export function remainingSeasonSlots(C, state) {
   return Math.max(0, Number(state?.spirit || 0));
 }
 
-// 0 槽即时打理（买/卖粮、买/卖金银、还债、应急典当借贷、主动告假/调班/离岗、投递跨行申请、企划管理）
+// 不耗精神即时打理（买/卖粮、买/卖金银、还债、应急典当借贷、主动告假/调班/离岗、投递跨行申请、企划管理）
 export function executeFreeTownOp(C, state, op = {}) {
   if (state.over) return { ok: false, message: '此生已经落幕，不能再行买卖或变动。' };
   if (state.activeCrisis) return { ok: false, message: '眼下正处危机紧要关头，请先定夺号外危局。' };
@@ -342,7 +342,8 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
     if (state.lived?.health?.current?.status === 'active') {
       const cur = state.lived.health.current;
       cur.status = 'treated';
-      cur.result = `${state.year} 年${profile.seasonName}赴${distMeta.name}延医服药，${cur.condition}得以缓解。`;
+      const treatTime = state.timeMode === 'seasonal' ? `${state.year} 年${profile.seasonName}` : `${state.year} 年`;
+      cur.result = `${treatTime}赴${distMeta.name}延医服药，${cur.condition}得以缓解。`;
       state.lived.health.treatedCount = (state.lived.health.treatedCount || 0) + 1;
       state.lived.health.history.push({ type: 'treatment', year: state.year, condition: cur.condition, text: cur.result });
       state.lived.health.current = null;

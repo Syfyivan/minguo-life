@@ -268,14 +268,30 @@ function computeFixedAnnualExpense(state, h) {
   const urbanFamilies = ['shanghailabor', 'shanghaigongshang', 'tianjinclerks', 'hankouport', 'hankoucommerce', 'southwestwarworkers', 'xianartisans'];
   const baseCost = (state.post1949Choice === 'hong-kong' || state.post1949Choice === 'overseas')
     ? 3.4
-    : urbanFamilies.includes(state.familyKey) ? 2.8 : 2.1;
+    : urbanFamilies.includes(state.familyKey) ? 2.8 : 2.3;
   const parentsAlive = Object.values(state.lived?.parents || {}).filter((p) => !p.deathYear).length;
   const spouseActive = state.lived?.relationship?.spouse && state.lived.relationship.status === 'married';
   const youngChildren = (state.lived?.children || []).filter((c) => state.year - (c.born || state.year) < 16).length;
   const householdFactor = 1.0 + (parentsAlive > 0 ? 0.16 * parentsAlive : 0) + (spouseActive ? 0.15 : 0) + youngChildren * 0.22;
   const medicalCost = state.lived?.health?.current?.status === 'active' ? 1.4 : 0;
   const debtInterest = h.debt > 0 ? Math.min(3.0, Math.max(0.3, round1(h.debt * 0.08))) : 0;
-  return round1(baseCost * householdFactor + medicalCost + debtInterest);
+  // 宽裕人家随现钞与产业增长会有自然的人情往来、修缮与生活体面开销，防止所有家庭晚年都无限堆出虚胖现金
+  const lifestyleUpkeep = (h.cash || 0) > 22 ? round1(((h.cash || 0) - 22) * 0.035) : 0;
+  return round1(baseCost * householdFactor + medicalCost + debtInterest + lifestyleUpkeep);
+}
+
+// 田产与房产的写实租金/物业年收益：1949 前全境有效；1950+ 仅港澳台/南洋/海外保留私产收租（大陆土改后停止私租）
+function computePropertyAnnualYield(state, h) {
+  const prop = Number(h.property || 0);
+  if (prop <= 0 || state.age < 16) return 0;
+  if (state.year < 1950) {
+    const warFactor = (state.year >= 1937 && state.year <= 1945) ? 0.65 : (state.year >= 1948 ? 0.45 : 1.0);
+    return round1(prop * 0.16 * warFactor);
+  }
+  if (['hong-kong', 'taiwan', 'macau', 'southeast-asia', 'overseas'].includes(state.post1949Choice)) {
+    return round1(prop * 0.12);
+  }
+  return 0;
 }
 
 // 春 / 夏 / 秋三季轻结算：仅结算当年 1/4 工资与刚性开销 + 时令生态（严防通胀与衰老被重复跑 4 次）
@@ -397,21 +413,22 @@ export function settleAnnualEconomy(C, state, opts = {}) {
     h.grain = round1(h.grain * 0.96);
   }
 
-  // 2. 年度收入与固定开支（四季模式下前三季已结算 3/4，冬末仅结最后 1/4 工资与刚性支出 + 全年企业年报！）
+  // 2. 年度收入与固定开支（四季模式下前三季已结算 3/4，冬末仅结最后 1/4 工资与刚性支出 + 全年企业年报与田产物业租息！）
   const wageScale = opts.quarterOnlyForWage ? 0.25 : 1.0;
   const enterpriseNet = settleEnterprises(C, state, ledger);
+  const propertyYield = computePropertyAnnualYield(state, h);
   const roleIncome = baseRoleAnnualIncome(C, state);
   const skillFactor = 1 + Math.min(0.32, ((state.attrs.craft || 25) + (state.attrs.knowledge || 25)) / 420);
   const fullYearWage = state.age < 15 ? 0 : round1(roleIncome * skillFactor);
   const settledWage = round1(fullYearWage * wageScale);
   // 冬季在职年关小花红（非停工、非失业时微添 0.35，烘托年关感）
   const winterBonus = (opts.quarterOnlyForWage && state.age >= 16 && roleIncome >= 2.5) ? 0.35 : 0;
-  const totalIncome = round1(settledWage + enterpriseNet + winterBonus);
+  const totalIncome = round1(settledWage + enterpriseNet + propertyYield + winterBonus);
 
   const fullFixedExpense = computeFixedAnnualExpense(state, h);
   const fixedExpense = round1(fullFixedExpense * wageScale);
 
-  ledger.annualIncome = round1(fullYearWage + enterpriseNet + winterBonus);
+  ledger.annualIncome = round1(fullYearWage + enterpriseNet + propertyYield + winterBonus);
   ledger.annualFixedExpense = fullFixedExpense;
 
   const netCash = round1(totalIncome - fixedExpense);
