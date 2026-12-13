@@ -17,7 +17,7 @@ export function renderAtlasView({ C, atlas, canReturnToGame }) {
   const domsLit = Object.keys(atlas.domainsSeen || {}).length;
   const destsLit = Object.keys(atlas.post1949Seen || {}).length;
   const erasLit = Object.keys(atlas.erasSeen || {}).length;
-  const totalEras = Object.keys(C.contentRegistries?.histories || {}).length || 260;
+  const totalEras = C.contentRegistries?.stats?.eraAnchors || Object.keys(C.contentRegistries?.histories || {}).length || 260;
 
   const domainCells = Array.from({ length: 48 }, (_, i) => {
     const key = `D${String(i + 1).padStart(2, '0')}`;

@@ -18,16 +18,22 @@ test.before(async () => {
   Game = createEngine(C);
 });
 
-test('demo.html uses zero-build native ES Modules, clean responsive CSS, and zero inline disclaimer bloat', () => {
+test('demo.html uses prebuilt fast ES Module bundle, preloaded JSON base, boot skeleton, and clean responsive CSS', () => {
   const html = fs.readFileSync(new URL('../demo.html', import.meta.url), 'utf8');
-  assert.match(html, /<script type="module" src="\.\/src\/ui\/app\.js"><\/script>/);
-  assert.match(html, /<link rel="stylesheet" href="\.\/src\/ui\/theme\.css">/);
+  assert.match(html, /<script type="module" src="\.\/dist\/app\.bundle\.js(\?v=[^"]+)?"><\/script>/);
+  assert.match(html, /<link rel="preload" as="fetch" href="\.\/dist\/base-content\.json(\?v=[^"]+)?" crossorigin>/);
+  assert.match(html, /<link rel="stylesheet" href="\.\/dist\/theme\.min\.css(\?v=[^"]+)?">/);
+  assert.match(html, /boot-skeleton/, 'demo.html should render immediate loading skeleton before JS executes');
   assert.match(html, /fileProtocolNotice/, 'demo.html should warn cleanly if double-clicked over file://');
   assert.doesNotMatch(html, /density-expansion-route-life|density-expansion-route-agency|demo-engine\.js/);
+  assert.ok(fs.existsSync(new URL('../dist/app.bundle.js', import.meta.url)), 'dist/app.bundle.js must exist');
+  assert.ok(fs.existsSync(new URL('../dist/base-content.json', import.meta.url)), 'dist/base-content.json must exist');
+  assert.ok(fs.existsSync(new URL('../dist/theme.min.css', import.meta.url)), 'dist/theme.min.css must exist');
 
   const css = fs.readFileSync(new URL('../src/ui/theme.css', import.meta.url), 'utf8');
   assert.match(css, /overflow-x:\s*clip/, 'must enforce zero horizontal overflow via clip without breaking position:sticky');
   assert.match(css, /\.sidebar-left\s*\{[^}]*position:\s*sticky/s, 'left ledger sidebar must stay sticky while scrolling center stage');
+  assert.match(css, /\.planner-sticky-bar\s*\{[^}]*position:\s*sticky/s, 'planner header and spirit meter must stay sticky while scrolling actions');
   assert.match(css, /prefers-reduced-motion/, 'must respect prefers-reduced-motion');
   assert.match(css, /min-height:\s*40px/, 'must preserve >= 40px accessible touch target height');
 });

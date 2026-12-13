@@ -4,8 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <link rel="icon" href="data:,">
-  <title>民国人生 · 家族列传、才艺志趣与弹性四季版 v2.3.0</title>
-  <link rel="stylesheet" href="./src/ui/theme.css">
+  <title>民国人生 · 家族列传、才艺志趣与弹性四季版 v2.3.1</title>
+  <link rel="stylesheet" href="./dist/theme.min.css?v=231">
+  <link rel="preload" as="fetch" href="./dist/base-content.json?v=231" crossorigin>
+  <script type="module" src="./dist/app.bundle.js?v=231"></script>
 </head>
 <body>
   <header class="masthead">
@@ -14,7 +16,7 @@
         <div class="seal-stamp" aria-hidden="true">民国<br>人生</div>
         <div>
           <h1 class="brand-title">民国人生</h1>
-          <div class="brand-sub">从出生走到人生终章 · 十二部家族与羁绊剧目 · 才艺志趣 · 弹性四季 · 城埠八坊 · 危机微距 v2.3.0</div>
+          <div class="brand-sub">从出生走到人生终章 · 十二部家族与羁绊剧目 · 才艺志趣 · 弹性四季 · 城埠八坊 · 危机微距 v2.3.1</div>
         </div>
       </div>
       <nav class="masthead-nav" aria-label="主导航">
@@ -27,8 +29,14 @@
   </header>
 
   <main class="app-root">
-    <!-- 屏一：九大区域选家开局页 -->
-    <section class="screen on" id="screen-pick" aria-label="选择出生家庭"></section>
+    <!-- 屏一：九大区域选家开局页（内置首屏展卷骨架，0ms 即可见，告别空白闪烁） -->
+    <section class="screen on" id="screen-pick" aria-label="选择出生家庭">
+      <div class="boot-skeleton" role="status" aria-live="polite">
+        <div class="boot-skeleton-title">正在展卷整理民国账簿与故人名录…</div>
+        <div class="boot-skeleton-sub">十八类出生家庭 · 十二部家族与羁绊剧目 · 城埠八坊正在就绪</div>
+        <div class="boot-skeleton-bar"></div>
+      </div>
+    </section>
 
     <!-- 屏二：三栏沉浸式游玩主舞台 -->
     <section class="screen" id="screen-play" aria-label="人生游玩主舞台">
@@ -76,7 +84,5 @@
   <noscript>
     <p style="padding:24px;text-align:center">请启用浏览器 JavaScript（支持原生 ES Modules），并通过本地或静态 HTTP 服务打开本页游玩。</p>
   </noscript>
-
-  <script type="module" src="./src/ui/app.js"></script>
 </body>
 </html>
