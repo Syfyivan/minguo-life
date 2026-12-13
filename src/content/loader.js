@@ -13,7 +13,10 @@ import { DYNAMIC_LIFE_EVENTS, DYNAMIC_LIFE_DECISIONS, ensureAllGenderDomainVaria
 import { TOWN_PACK } from './town-pack.js';
 import { CRISIS_SCENARIOS } from './crises-pack.js';
 import { ENCOUNTERS_PACK } from './encounters-pack.js';
+import { TAILORED_ENCOUNTERS_PACK } from './tailored-encounters-pack.js';
 import { STORY_ARCS_PACK } from './story-arcs-pack.js';
+import { FLAGSHIP_STORY_ARCS } from './flagship-arcs-pack.js';
+import { FLAGSHIP_FAMILY_DECISIONS, FLAGSHIP_ORDINARY_EVENTS, applyFlagshipLifePack } from './flagship-life-pack.js';
 
 const LEGACY_HANDCRAFTED_FILES = [
   'game-content',
@@ -119,8 +122,8 @@ function buildContentRegistries(C) {
   });
 
   C.contentRegistries = {
-    version: '2.2.0',
-    designVersion: 'design-v4.3.0',
+    version: '2.3.0',
+    designVersion: 'design-v4.4.0',
     scenes,
     people,
     histories,
@@ -170,16 +173,18 @@ export async function loadContent() {
   C.post1949DomainJobs = POST1949_DOMAIN_JOBS;
   C.townPack = TOWN_PACK;
   C.crisisScenarios = CRISIS_SCENARIOS.slice();
-  C.encountersPack = ENCOUNTERS_PACK.slice();
-  C.storyArcsPack = STORY_ARCS_PACK.slice();
+  C.encountersPack = ENCOUNTERS_PACK.concat(TAILORED_ENCOUNTERS_PACK);
+  C.storyArcsPack = STORY_ARCS_PACK.concat(FLAGSHIP_STORY_ARCS);
 
   appendUniqueById(C.decisions, WORK_ARRANGEMENT_DECISIONS);
   appendUniqueById(C.decisions, POST1949_DECISIONS);
   appendUniqueById(C.decisions, ERA_CRISIS_DECISIONS);
   appendUniqueById(C.decisions, DYNAMIC_LIFE_DECISIONS);
+  appendUniqueById(C.decisions, FLAGSHIP_FAMILY_DECISIONS);
 
   appendUniqueById(C.ordinaryEvents, POST1949_ORDINARY_EVENTS);
   appendUniqueById(C.ordinaryEvents, DYNAMIC_LIFE_EVENTS);
+  appendUniqueById(C.ordinaryEvents, FLAGSHIP_ORDINARY_EVENTS);
   appendUniqueById(C.actions, POST1949_ACTIONS);
   appendUniqueById(C.events, EXTRA_ERA_ANCHORS);
 
@@ -188,6 +193,9 @@ export async function loadContent() {
 
   // 全局去公文体清洗、时空隔离加固、假退出修复与合成元数据标记
   sanitizeContent(C);
+
+  // 在旧三家人物补全之后挂载四大样板熟人跨年代 lifeBeats、清洗剧透角色与成年结识门控
+  applyFlagshipLifePack(C);
 
   // 构建统一可审计内容总库
   buildContentRegistries(C);

@@ -1,7 +1,7 @@
 // 决策与 5 分类内联行动面板（v4.1.0 纯精力预算制：无死板 2/3 槽上限，凭剩余精神自由排程 + 休养限 1 次 + 透支预警）
 import { esc, renderEffectChips } from './shared.js';
 
-export function renderActionOrDecisionPanel({ Game, state, plan, ffStrategy }) {
+export function renderActionOrDecisionPanel({ Game, state, plan, ffStrategy, morePassionsOpen = false }) {
   // 若有待决关键抉择：焦点朱红卡，必须先决断
   if (state.pendingDecision) {
     const dec = state.pendingDecision;
@@ -34,9 +34,10 @@ export function renderActionOrDecisionPanel({ Game, state, plan, ffStrategy }) {
   const townVisited = state.townState?.visitedThisSeason || [];
   const pack = Game.selectTurnActions(state, { includeLockedPreview: true });
   const curated = pack.actions || [];
+  const extraPassions = pack.extraPassions || [];
   const locked = pack.locked || [];
 
-  const actionMap = new Map(curated.map((a) => [a.id, a]));
+  const actionMap = new Map([...curated, ...extraPassions].map((a) => [a.id, a]));
   const evalRes = Game.evaluatePlanSpirit(state, plan, actionMap);
 
   // 可视化 12 格精力条（已留存 / 本回合将消耗 / 已耗空）
@@ -74,55 +75,67 @@ export function renderActionOrDecisionPanel({ Game, state, plan, ffStrategy }) {
     ? `<div class="overwork-warn" role="alert">⚠ 日程排得太满：本回合结束后仅余 <b>${evalRes.projectedEndSpirit} / ${state.spiritMax}</b> 精神，强撑会暗损健康（${isSeasonal ? '-1' : '-2'}），且下回合起手只剩 <b>${evalRes.nextTurnSpirit}</b> 点精神。</div>`
     : '';
 
-  const catOrder = ['urgent', 'livelihood', 'people', 'growth', 'project'];
+  const renderTile = (act, cat) => {
+    const pickedTimes = plan.filter((id) => id === act.id).length;
+    const cost = Game.effectiveActionSpirit(state, act.spirit);
+    const isRecovery = cost < 0;
+    const singleUse = Game.isSingleUseAction(act);
+    const cantAddMore = isRecovery
+      ? evalRes.recoveryUsed
+      : (singleUse && pickedTimes > 0) || (cost > evalRes.spendableRemaining);
+    const preview = Game.describeActionEffects(state, act);
+    const nextEfficiency = Math.round((1 / (1 + pickedTimes * 0.35)) * 100);
+    const disabledReason = cantAddMore && pickedTimes === 0
+      ? (isRecovery ? '本回合已排休养' : '剩余精神不足')
+      : '';
+    const repeatHint = !singleUse && pickedTimes > 0
+      ? (cost <= evalRes.spendableRemaining
+        ? `已排 ×${pickedTimes} · 再点可继续专攻（本次收益约 ${nextEfficiency}%）`
+        : `已排 ×${pickedTimes} · 余神不足再加`)
+      : (singleUse && pickedTimes > 0 ? '已排入日程（再点可撤下）' : '');
+    return `
+      <div class="action-tile-wrap">
+        <button type="button"
+          class="action-tile ${pickedTimes > 0 ? 'selected' : ''} ${cat === 'urgent' ? 'urgent' : ''}"
+          data-action="toggle-plan" data-action-id="${esc(act.id)}"
+          ${cantAddMore && (!singleUse || pickedTimes === 0) ? 'disabled' : ''}>
+          <div>
+            <div class="action-tile-top">
+              <b>${esc(act.name)}${pickedTimes > 1 ? ` ×${pickedTimes}` : ''}</b>
+              <span class="action-cost ${isRecovery ? 'recover' : ''}">${isRecovery ? `休养 +${Math.abs(cost)}` : `精神 -${cost}`}</span>
+            </div>
+            <div class="action-note">${esc(act.note || '')}</div>
+            ${disabledReason ? `<div class="tile-limit-hint">${esc(disabledReason)}</div>` : ''}
+            ${repeatHint ? `<div class="tile-repeat-hint">${esc(repeatHint)}</div>` : ''}
+          </div>
+          ${renderEffectChips(preview, false)}
+        </button>
+        ${!singleUse && pickedTimes > 0 ? `<button type="button" class="tile-dec-btn" data-action="dec-plan" data-action-id="${esc(act.id)}" title="撤下 1 次">−1</button>` : ''}
+      </div>
+    `;
+  };
+
+  const catOrder = ['urgent', 'livelihood', 'people', 'growth', 'passion', 'project'];
   const catLabels = Game.ACTION_CATEGORY_LABELS || {};
   const groupedHtml = catOrder.map((cat) => {
     const items = curated.filter((a) => (a.category || 'growth') === cat);
-    if (!items.length) return '';
+    if (!items.length && !(cat === 'passion' && extraPassions.length)) return '';
     return `
       <div class="cat-group">
         <div class="cat-title">${esc(catLabels[cat] || cat)}</div>
         <div class="action-grid">
-          ${items.map((act) => {
-            const pickedTimes = plan.filter((id) => id === act.id).length;
-            const cost = Game.effectiveActionSpirit(state, act.spirit);
-            const isRecovery = cost < 0;
-            const singleUse = Game.isSingleUseAction(act);
-            const cantAddMore = isRecovery
-              ? evalRes.recoveryUsed
-              : (singleUse && pickedTimes > 0) || (cost > evalRes.spendableRemaining);
-            const preview = Game.describeActionEffects(state, act);
-            const nextEfficiency = Math.round((1 / (1 + pickedTimes * 0.35)) * 100);
-            const disabledReason = cantAddMore && pickedTimes === 0
-              ? (isRecovery ? '本回合已排休养' : '剩余精神不足')
-              : '';
-            const repeatHint = !singleUse && pickedTimes > 0
-              ? (cost <= evalRes.spendableRemaining
-                ? `已排 ×${pickedTimes} · 再点可继续专攻（本次收益约 ${nextEfficiency}%）`
-                : `已排 ×${pickedTimes} · 余神不足再加`)
-              : (singleUse && pickedTimes > 0 ? '已排入日程（再点可撤下）' : '');
-            return `
-              <div class="action-tile-wrap">
-                <button type="button"
-                  class="action-tile ${pickedTimes > 0 ? 'selected' : ''} ${cat === 'urgent' ? 'urgent' : ''}"
-                  data-action="toggle-plan" data-action-id="${esc(act.id)}"
-                  ${cantAddMore && (!singleUse || pickedTimes === 0) ? 'disabled' : ''}>
-                  <div>
-                    <div class="action-tile-top">
-                      <b>${esc(act.name)}${pickedTimes > 1 ? ` ×${pickedTimes}` : ''}</b>
-                      <span class="action-cost ${isRecovery ? 'recover' : ''}">${isRecovery ? `休养 +${Math.abs(cost)}` : `精神 -${cost}`}</span>
-                    </div>
-                    <div class="action-note">${esc(act.note || '')}</div>
-                    ${disabledReason ? `<div class="tile-limit-hint">${esc(disabledReason)}</div>` : ''}
-                    ${repeatHint ? `<div class="tile-repeat-hint">${esc(repeatHint)}</div>` : ''}
-                  </div>
-                  ${renderEffectChips(preview, false)}
-                </button>
-                ${!singleUse && pickedTimes > 0 ? `<button type="button" class="tile-dec-btn" data-action="dec-plan" data-action-id="${esc(act.id)}" title="撤下 1 次">−1</button>` : ''}
-              </div>
-            `;
-          }).join('')}
+          ${items.map((act) => renderTile(act, cat)).join('')}
         </div>
+        ${cat === 'passion' && extraPassions.length ? `
+          <details id="morePassionsDetails" style="margin-top:8px" ${morePassionsOpen ? 'open' : ''}>
+            <summary style="cursor:pointer;font-size:12.5px;color:var(--pine);font-weight:600">
+              展开更多已解锁才艺与志趣（写诗文 / 书画 / 唱戏 / 习乐 / 练武 / 外文 / 厨艺 / 摄影 / 演剧社 · 另 +${extraPassions.length} 项）
+            </summary>
+            <div class="action-grid" style="margin-top:8px">
+              ${extraPassions.map((act) => renderTile(act, 'passion')).join('')}
+            </div>
+          </details>
+        ` : ''}
       </div>
     `;
   }).join('');

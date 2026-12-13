@@ -206,6 +206,20 @@ export function enterRouteCareer(C, state, routeKey, customProfile = null, custo
   arr.supervisor = profile.supervisor || null;
 
   installRouteContacts(C, state, routeKey, customContacts);
+
+  // 离乡进城进厂或远行路线同步切换所在地点、城埠地域与厂内同事结识状态
+  if (state.year < 1950) {
+    if (routeKey === 'subei-millworker') {
+      state.identity.place = '城埠纱厂工房';
+      if (state.townState && !state.townState.customRegionKey) state.townState.customRegionKey = 'shanghai';
+      if (state.contacts?.chen_fusheng) state.contacts.chen_fusheng.minAge = 0;
+    } else if (routeKey === 'subei-soldier') {
+      state.identity.place = '军营与驻防行途';
+    } else if (routeKey === 'subei-refugee' || routeKey === 'shen-refugee') {
+      state.identity.place = '流离异乡客埠';
+    }
+  }
+
   if (!silent) {
     addFact(state, {
       id: `career-start:${routeKey}:${state.year}`,

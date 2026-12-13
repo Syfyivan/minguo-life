@@ -1,5 +1,5 @@
 // 突发波澜（twist）、熟人主动叩门（knock）、罕见写实奇迹（miracle）与跨年延迟因果回响引擎
-import { clamp, round1, has, addUnique, random, stableIndex, applyDelta, applyContactEffects, addChannels, addFact, addLog, syncMoneyFromLedger } from './utils.js';
+import { clamp, round1, has, addUnique, random, stableIndex, applyDelta, applyContactEffects, addChannels, addFact, addLog, syncMoneyFromLedger, isContactMet } from './utils.js';
 import { applyEconomyDelta, computeClassPosition } from './economy.js';
 import { describeEffects } from './actions.js';
 
@@ -67,10 +67,23 @@ export function processDelayedPayoffs(C, state) {
   return payoff;
 }
 
-function pickLivingContact(state, seedKey) {
-  const living = Object.values(state.contacts || {}).filter((c) => c && c.status !== 'deceased' && c.status !== 'missing');
+function pickLivingContact(state, seedKey, preferredIds = null) {
+  const living = Object.values(state.contacts || {}).filter((c) => isContactMet(state, c));
   if (!living.length) return null;
+  if (Array.isArray(preferredIds) && preferredIds.length) {
+    const preferred = living.filter((c) => preferredIds.includes(c.id));
+    if (preferred.length) return preferred[stableIndex(`${state.seed}:${state.year}:${seedKey}:pref`, preferred.length)];
+  }
   return living[stableIndex(`${state.seed}:${state.year}:${seedKey}`, living.length)];
+}
+
+function isTailoredEncounter(def) {
+  return Boolean(
+    (Array.isArray(def?.families) && def.families.length)
+    || def?.gender
+    || (Array.isArray(def?.domains) && def.domains.length)
+    || (Array.isArray(def?.routes) && def.routes.length)
+  );
 }
 
 function evaluateEncounterOption(state, opt) {
@@ -142,9 +155,17 @@ function matchesEncounterDef(state, def) {
   if (def.maxYear != null && state.year > def.maxYear) return false;
   if (def.post1949Only && state.year < 1950) return false;
   if (def.pre1949Only && state.year >= 1950) return false;
+  if (def.excludeMainlandPlanned && state.year >= 1956 && state.year <= 1979 && (!state.post1949Choice || state.post1949Choice === 'mainland')) return false;
+  if (Array.isArray(def.families) && def.families.length && !def.families.includes(state.familyKey)) return false;
+  if (def.gender && def.gender !== state.identity?.gender) return false;
+  if (Array.isArray(def.domains) && def.domains.length && !def.domains.includes(state.routeDomainKey)) return false;
+  if (Array.isArray(def.routes) && def.routes.length && !def.routes.includes(state.routeKey)) return false;
   if (def.tier === 'knock') {
-    const hasContact = Object.values(state.contacts || {}).some((c) => c && c.status !== 'deceased' && c.status !== 'missing');
-    if (!hasContact) return false;
+    const living = Object.values(state.contacts || {}).filter((c) => isContactMet(state, c));
+    if (!living.length) return false;
+    if (def.requirePreferredContact && Array.isArray(def.preferredContactIds) && def.preferredContactIds.length) {
+      if (!living.some((c) => def.preferredContactIds.includes(c.id))) return false;
+    }
   }
   if (typeof def.condition === 'function' && !def.condition(state)) return false;
   return true;
@@ -171,7 +192,7 @@ export function checkAndTriggerEncounter(C, state, opts = {}) {
   if (opts.forceId) {
     const forcedDef = pack.find((d) => d.id === opts.forceId);
     if (forcedDef) {
-      const contact = (forcedDef.tier === 'knock' || forcedDef.usesContact) ? pickLivingContact(state, forcedDef.id) : null;
+      const contact = (forcedDef.tier === 'knock' || forcedDef.usesContact) ? pickLivingContact(state, forcedDef.id, forcedDef.preferredContactIds) : null;
       const enc = presentEncounter(C, state, forcedDef, contact);
       enc.resumeFinishYear = Boolean(opts.resumeFinishYear);
       state.activeEncounter = enc;
@@ -195,9 +216,13 @@ export function checkAndTriggerEncounter(C, state, opts = {}) {
         : ((state.age >= 46 && state.miraclesCount === 0) ? 0.032 : 0.011);
       const miracleChance = opts.forceTier === 'miracle' ? 1.0 : (hasHighUrgencyMiracle ? 0.16 : pityBoost);
       if (random(state) < miracleChance) {
-        const prioritized = hasHighUrgencyMiracle ? miracles.filter((m) => m.highPriority && m.highPriority(state)) : miracles;
+        let prioritized = hasHighUrgencyMiracle ? miracles.filter((m) => m.highPriority && m.highPriority(state)) : miracles;
+        if (!hasHighUrgencyMiracle) {
+          const tailoredMiracles = prioritized.filter(isTailoredEncounter);
+          if (tailoredMiracles.length && random(state) < 0.72) prioritized = tailoredMiracles;
+        }
         const chosenDef = prioritized[Math.floor(random(state) * prioritized.length)];
-        const contact = chosenDef.usesContact ? pickLivingContact(state, chosenDef.id) : null;
+        const contact = chosenDef.usesContact ? pickLivingContact(state, chosenDef.id, chosenDef.preferredContactIds) : null;
         const enc = presentEncounter(C, state, chosenDef, contact);
         enc.resumeFinishYear = Boolean(opts.resumeFinishYear);
         state.activeEncounter = enc;
@@ -220,12 +245,14 @@ export function checkAndTriggerEncounter(C, state, opts = {}) {
   });
   if (!normalPool.length) return null;
 
-  // 优先平衡 twist 与 knock，让熟人主动上门和市井突发交错出现
-  const wantKnock = random(state) < 0.36;
-  const subPool = normalPool.filter((d) => d.tier === (wantKnock ? 'knock' : 'twist'));
-  const pickFrom = subPool.length ? subPool : normalPool;
+  // 优先提升本家/性别/行业专属突发与具名叩门的出场权重（68% 优先专属池），让不同出身与性别体感鲜明分叉
+  const tailoredNormal = normalPool.filter(isTailoredEncounter);
+  const activePool = (tailoredNormal.length && random(state) < 0.68) ? tailoredNormal : normalPool;
+  const wantKnock = random(state) < 0.38;
+  const subPool = activePool.filter((d) => d.tier === (wantKnock ? 'knock' : 'twist'));
+  const pickFrom = subPool.length ? subPool : activePool;
   const chosenDef = pickFrom[Math.floor(random(state) * pickFrom.length)];
-  const contact = (chosenDef.tier === 'knock' || chosenDef.usesContact) ? pickLivingContact(state, chosenDef.id) : null;
+  const contact = (chosenDef.tier === 'knock' || chosenDef.usesContact) ? pickLivingContact(state, chosenDef.id, chosenDef.preferredContactIds) : null;
   const enc = presentEncounter(C, state, chosenDef, contact);
   enc.resumeFinishYear = Boolean(opts.resumeFinishYear);
   state.activeEncounter = enc;

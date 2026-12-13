@@ -1,5 +1,5 @@
 // 年度行动可用性、5 分类 8–14 项动态精选算法、定性预览与年度行动结算
-import { clone, clamp, round1, has, addUnique, applyDelta, applySubjectEffects, applyContactEffects, addChannels, addLog, subjectIsDead } from './utils.js';
+import { clone, clamp, round1, has, addUnique, applyDelta, applySubjectEffects, applyContactEffects, addChannels, addLog, subjectIsDead, isContactMet } from './utils.js';
 import { ensureEconomyLedger, convertHolding, applyEconomyDelta } from './economy.js';
 import { ensureEmployment, effectiveWorkStatus, resolveEmployment, recordAnnualCareerWork, eligibleCareerTransitions, submitCareerApplication } from './career.js';
 import { ensurePublicLife, applyPublicEffect, publicConditionResult } from './public-life.js';
@@ -20,6 +20,14 @@ export function nextSpiritRecoveryOf(C, state) {
     return (state.season || 0) >= 3 ? 5 : 4;
   }
   return C?.yearlySpiritRecovery || 6;
+}
+
+export function isWorkingAwayFromHome(state) {
+  if (!state) return false;
+  if (['subei-millworker', 'subei-soldier', 'subei-refugee', 'shen-refugee'].includes(state.routeKey)) return true;
+  if (state.townState?.customRegionKey) return true;
+  if (state.year >= 1950 && state.post1949Choice && state.post1949Choice !== 'mainland') return true;
+  return false;
 }
 
 export function isSingleUseAction(action) {
@@ -93,6 +101,7 @@ export const ACTION_CATEGORY_LABELS = {
   livelihood: '谋生与经营',
   people: '家人与人情',
   growth: '学识与身心',
+  passion: '才艺与志趣',
   project: '企划与远路',
 };
 
@@ -328,9 +337,107 @@ export function buildDynamicTurnActions(C, state) {
     });
   }
 
-  // 6. 主动结交或照看当年在世具名亲友（修复旧三家硬编码 Bug，适用全部 18 家庭！）
+  // 5.5 离乡进厂/在外埠谋生与在职行当专属进阶动作（进了工厂或步入行当后，能做与不能做的事发生真实变化！）
+  const awayFromHome = isWorkingAwayFromHome(state);
+  const motherDead = subjectIsDead(state.subjects?.mother) || Boolean(state.lived?.parents?.mother?.deathYear);
+  const fatherDead = subjectIsDead(state.subjects?.father) || Boolean(state.lived?.parents?.father?.deathYear);
+  if (awayFromHome && state.age >= 13 && (!motherDead || !fatherDead)) {
+    dynamic.push({
+      id: 'dyn-remit-home',
+      name: '寄工钱与平安家书回老家',
+      category: 'people',
+      spirit: 1,
+      delta: { relation: 3, mind: 1, fame: 1 },
+      channels: ['correspondence'],
+      note: h.cash >= 2.5
+        ? '人在外埠做工回不去灶边，托同乡或邮局捎回 1 份现钞与报平安的家书，让家里老人宽心。'
+        : '眼下手头现钞紧巴，先认真写一封报平安的家书托顺路同乡捎回老家。',
+      _handler: 'remit-home',
+    });
+  }
+
+  const dom = state.routeDomainKey;
+  if (state.routeKey && effectiveWorkStatus(state) === 'full' && ensureEmployment(state).status !== 'retired') {
+    if (['D07', 'D08', 'D09', 'D11', 'D12'].includes(dom) || state.routeKey === 'subei-millworker') {
+      dynamic.push({
+        id: 'dyn-job-master-craft',
+        name: '向老领班偷师修车与看纱支',
+        category: 'livelihood',
+        spirit: 2,
+        careerAction: true,
+        allowPost1949: true,
+        delta: { craft: 3, knowledge: 1, position: 1 },
+        note: '趁换班间隙跟着机修老师傅摸清纺机与机台脾气，为日后升任领班或转做技术员攒底子。',
+        _handler: 'job-master-craft',
+      });
+      dynamic.push({
+        id: 'dyn-job-coworker-coop',
+        name: '与工友核计件账、办互助存会',
+        category: 'people',
+        spirit: 2,
+        delta: { network: 3, fame: 2, relation: 2 },
+        economyDelta: { cash: 0.6 },
+        channels: ['conversation'],
+        note: '跟同班工友互相核清计件工牌、凑小额互助会应急，既防工头糊弄工钱也攒下厂里好人缘。',
+        _handler: 'job-coworker-coop',
+      });
+    } else if (['D01', 'D02', 'D03', 'D04', 'D05', 'D06'].includes(dom)) {
+      dynamic.push({
+        id: 'dyn-job-master-craft',
+        name: '打磨本行手艺与精记农时水土账',
+        category: 'livelihood',
+        spirit: 2,
+        careerAction: true,
+        allowPost1949: true,
+        delta: { craft: 3, mind: 1 },
+        economyDelta: { grain: 0.5 },
+        note: '趁晴好把家伙什修整利索、把历年收成与手艺窍门记牢，稳稳攒下过冬余粮与口碑。',
+        _handler: 'job-master-craft',
+      });
+    } else if (['D13', 'D14', 'D16', 'D17', 'D32', 'D35', 'D45', 'D46', 'D47', 'D48'].includes(dom)) {
+      dynamic.push({
+        id: 'dyn-job-master-craft',
+        name: '核清往来细账与各埠商情牌价',
+        category: 'livelihood',
+        spirit: 2,
+        careerAction: true,
+        allowPost1949: true,
+        delta: { mind: 2, knowledge: 2, network: 2 },
+        channels: ['market'],
+        note: '灯下把各埠行市、往来账期与老客信用摸个通透，为升二掌柜或自立字号练就铁算盘。',
+        _handler: 'job-master-craft',
+      });
+    } else if (['D25', 'D26', 'D27', 'D28', 'D29', 'D30'].includes(dom)) {
+      dynamic.push({
+        id: 'dyn-job-master-craft',
+        name: '灯下抄录验方脉案与炮制辨药',
+        category: 'livelihood',
+        spirit: 2,
+        careerAction: true,
+        allowPost1949: true,
+        delta: { knowledge: 2, craft: 3, fame: 1 },
+        note: '收诊后把疑难病案与地道药性逐条理清，练出一手让病家和同行皆信服的硬本事。',
+        _handler: 'job-master-craft',
+      });
+    } else if (['D19', 'D20', 'D21', 'D22', 'D23', 'D24', 'D31', 'D33', 'D34', 'D36'].includes(dom)) {
+      dynamic.push({
+        id: 'dyn-job-master-craft',
+        name: '灯下校稿备课与整理实用档案',
+        category: 'livelihood',
+        spirit: 2,
+        careerAction: true,
+        allowPost1949: true,
+        delta: { knowledge: 3, fame: 2, mind: 1 },
+        channels: ['newspaper'],
+        note: '伏案打磨笔墨、译注与实用实务，让自己的专业名声在同道间渐渐传开。',
+        _handler: 'job-master-craft',
+      });
+    }
+  }
+
+  // 6. 主动结交或照看当年已结识且在世的具名亲友（严守结识年龄门槛，杜绝 12 岁提前刷出夜校工友！）
   if (state.age >= 10) {
-    const aliveContacts = Object.values(state.contacts || {}).filter((c) => c.status !== 'deceased');
+    const aliveContacts = Object.values(state.contacts || {}).filter((c) => isContactMet(state, c));
     if (aliveContacts.length) {
       const target = aliveContacts.slice().sort((a, b) => (a.lastInteractYear || 0) - (b.lastInteractYear || 0))[0];
       dynamic.push({
@@ -346,6 +453,118 @@ export function buildDynamicTurnActions(C, state) {
         _contactId: target.id,
       });
     }
+  }
+
+  // 7. 才艺、文艺、音乐、戏曲、武术、外文、厨艺、摄影与演剧社（满足年龄与属性条件即解锁，人生不止埋头苦干！）
+  if (state.age >= 9) {
+    dynamic.push(
+      {
+        id: 'act-passion-write',
+        name: '灯下写诗文、向报刊副刊投稿',
+        category: 'passion',
+        minAge: 11,
+        gate: { knowledge: 35 },
+        spirit: 2,
+        delta: { knowledge: 2, fame: 3, mind: 2 },
+        channels: ['newspaper'],
+        note: (state.attrs?.knowledge || 0) >= 60
+          ? '你的文笔早已老练，写乡土见闻、车间实录或白话新诗投给报馆副刊，常能赚回实在稿费与名气。'
+          : '趁灯下安静写几段世态随笔与白话小诗寄往报馆副刊，学识愈厚，越容易铅字见报赚稿费。',
+        _handler: 'passion-write',
+      },
+      {
+        id: 'act-passion-paint',
+        name: '研墨临画、学书画或木刻版画',
+        category: 'passion',
+        minAge: 10,
+        gate: { mind: 32 },
+        spirit: 2,
+        delta: { craft: 2, mind: 3, fame: 2 },
+        note: '铺开宣纸练笔墨、描扇面小画或学刻木刻版画，画艺精进后还能替街坊写对联卖扇面换零钱。',
+        _handler: 'passion-paint',
+      },
+      {
+        id: 'act-passion-opera',
+        name: '学唱京剧评弹 / 戏园票友吊嗓',
+        category: 'passion',
+        minAge: 10,
+        gate: { relation: 30 },
+        spirit: 1,
+        delta: { network: 2, fame: 2, mind: 2 },
+        channels: ['storytelling'],
+        note: '清晨河边吊嗓、傍晚去茶楼戏园跟着老票友学青衣老生或地方评弹，既抒胸中郁气，唱出名堂还能登台客串。',
+        _handler: 'passion-opera',
+      },
+      {
+        id: 'act-passion-music',
+        name: '习二胡笛子或弹练西洋风琴',
+        category: 'passion',
+        minAge: 10,
+        gate: { mind: 35 },
+        spirit: 1,
+        delta: { mind: 3, relation: 2, health: 1 },
+        note: '工余拉一段胡琴、吹一曲竹笛，或去学堂礼拜堂蹭弹风琴乐谱，养心静气、结交几名爱乐同好。',
+        _handler: 'passion-music',
+      },
+      {
+        id: 'act-passion-martial',
+        name: '清晨练武术太极 / 参加田径球赛',
+        category: 'passion',
+        minAge: 9,
+        gate: { body: 32 },
+        spirit: 1,
+        delta: { body: 3, health: 3, mind: 1 },
+        note: '趁晨露在空地打套太极拳脚或去操场踢球长跑，强筋健骨少生病痛，乱世里也多一分护身底气。',
+        _handler: 'passion-martial',
+      },
+      {
+        id: 'act-passion-lang',
+        name: '啃外文课本、练英文书信与速记',
+        category: 'passion',
+        minAge: 12,
+        gate: { knowledge: 42 },
+        spirit: 2,
+        delta: { knowledge: 3, network: 2, position: 1 },
+        channels: ['overseas', 'newspaper'],
+        note: '背洋文词本、练外贸电报格式与双语速记，为将来进洋行、译书、考学或远赴海外铺下硬本事。',
+        _handler: 'passion-lang',
+      },
+      {
+        id: 'act-passion-cooking',
+        name: '钻研拿手好菜、酿甜酒或品茗宴客',
+        category: 'passion',
+        minAge: 12,
+        gate: { relation: 32 },
+        spirit: 1,
+        delta: { relation: 3, network: 2, craft: 1 },
+        note: '把寻常食材做出拿手好味、泡一壶好茶邀街坊同好小聚，平淡岁月也能过出满屋热腾腾的烟火气。',
+        _handler: 'passion-cooking',
+      },
+      {
+        id: 'act-passion-craft-photo',
+        name: '摆弄老相机暗房 / 精雕刺绣手工',
+        category: 'passion',
+        minAge: 13,
+        gate: { craft: 36 },
+        spirit: 2,
+        delta: { craft: 3, fame: 2 },
+        economyDelta: { cash: 0.9 },
+        note: '趁闲暇钻研胶片暗房冲洗、精细苏绣或巧木雕件，既留住时代眉眼，佳作还能替人定制换实在酬金。',
+        _handler: 'passion-craft-photo',
+      },
+      {
+        id: 'act-passion-salon',
+        name: '逛读书会、业余话剧社与讲演堂',
+        category: 'passion',
+        minAge: 14,
+        gate: { knowledge: 45, network: 30 },
+        spirit: 2,
+        delta: { fame: 3, network: 3, knowledge: 2, mind: 1 },
+        channels: ['newspaper', 'conversation'],
+        note: '走进读书社、新剧团或名流讲演堂，畅论文艺时局、登台排戏，结交一众跨越出身界限的志同道合者。',
+        _handler: 'passion-salon',
+      },
+    );
   }
 
   return dynamic;
@@ -378,12 +597,25 @@ export function actionAvailability(C, state, action) {
     if (state.lived?.health?.current?.status === 'active') return { ok: false, hidden: true, reason: '已有对应病症急诊安排' };
     if (state.res.health >= 58) return { ok: false, hidden: true, reason: '眼下身子骨尚康健，无须破费抓药' };
   }
-  if (action.id === 'learn-characters' && state.age > 14) {
-    return { ok: false, hidden: true, reason: '年长后已转入夜校读书与看报' };
+  if (action.id === 'learn-characters' && (state.age > 14 || Boolean(state.routeKey) || (state.attrs?.knowledge || 0) >= 45)) {
+    return { ok: false, hidden: true, reason: '已识得常用字并步入读书或做工阶段' };
   }
+  const awayFromHome = isWorkingAwayFromHome(state);
+  if (awayFromHome) {
+    // 离乡进城/进厂住工房后，收起老家农村灶边扫院与乡下赶集行动，由「寄钱家书回家」与厂区行动接替
+    if (['chores', 'market-trade', 'care-mother', 'help-father'].includes(action.id)) {
+      return { ok: false, hidden: true, reason: '已离乡在外谋生，改为寄钱写信照应老家' };
+    }
+    if (action.id === 'chat-neighbors' && state.familyKey === 'subeipoor') {
+      return { ok: false, hidden: true, reason: '身在城埠工房，改与工友同乡往来' };
+    }
+  }
+  const effectiveMinAge = (action.id === 'workers-night-school' && state.routeKey === 'subei-millworker')
+    ? 13
+    : action.minAge;
   if (action.minYear != null && state.year < action.minYear) return { ok: false, hidden: true, reason: `需到 ${action.minYear} 年后方出现。` };
   if (action.maxYear != null && state.year > action.maxYear) return { ok: false, hidden: true, reason: `仅适用于 ${action.maxYear} 年前。` };
-  if (action.minAge != null && state.age < action.minAge) return { ok: false, hidden: action.minAge - state.age > 3, reason: `需年满 ${action.minAge} 岁（当前 ${state.age} 岁）。` };
+  if (effectiveMinAge != null && state.age < effectiveMinAge) return { ok: false, hidden: effectiveMinAge - state.age > 3, reason: `需年满 ${effectiveMinAge} 岁（当前 ${state.age} 岁）。` };
   if (action.maxAge != null && state.age > action.maxAge) return { ok: false, hidden: true, reason: `仅适用于 ${action.maxAge} 岁以前。` };
   const motherDead = subjectIsDead(state.subjects?.mother) || Boolean(state.lived?.parents?.mother?.deathYear);
   const fatherDead = subjectIsDead(state.subjects?.father) || Boolean(state.lived?.parents?.father?.deathYear);
@@ -444,8 +676,8 @@ export function selectTurnActions(C, state, options = {}) {
     return s;
   };
 
-  const quotas = { urgent: 3, livelihood: 4, people: 3, growth: 3, project: 2 };
-  const buckets = { urgent: [], livelihood: [], people: [], growth: [], project: [] };
+  const quotas = { urgent: 2, livelihood: 3, people: 3, growth: 2, passion: 3, project: 2 };
+  const buckets = { urgent: [], livelihood: [], people: [], growth: [], passion: [], project: [] };
   enabled.sort((a, b) => scoreAction(b) - scoreAction(a)).forEach((a) => {
     const cat = buckets[a.category] ? a.category : 'growth';
     if (buckets[cat].length < quotas[cat]) buckets[cat].push(a);
@@ -456,6 +688,7 @@ export function selectTurnActions(C, state, options = {}) {
     ...buckets.livelihood,
     ...buckets.people,
     ...buckets.growth,
+    ...buckets.passion,
     ...buckets.project,
   ];
   const pickedIds = new Set(picked.map((a) => a.id));
@@ -476,9 +709,12 @@ export function selectTurnActions(C, state, options = {}) {
 
   const trimmed = picked.slice(0, 14);
   if (options.includeLockedPreview) {
+    const trimmedIds = new Set(trimmed.map((a) => a.id));
+    const extraPassions = enabled.filter((a) => a.category === 'passion' && !trimmedIds.has(a.id));
     return {
       actions: trimmed,
-      locked: disabled.slice(0, 2),
+      extraPassions,
+      locked: disabled.slice(0, 4),
       totalEnabled: enabled.length,
     };
   }
@@ -642,6 +878,57 @@ export function processActions(C, state, actionIds) {
         outcomes.push('屋檐下烟火安稳，你在父母照看中又长实了一岁。');
       } else if (action._handler === 'toddler-explore') {
         outcomes.push('在院里跌跌撞撞认全了家里器物和街坊面孔，嘴里开始冒出整句乡音。');
+      } else if (action._handler === 'remit-home') {
+        state.remittedHomeCount = (state.remittedHomeCount || 0) + 1;
+        if ((state.economyLedger?.holdings?.cash || 0) >= 2.5) {
+          applyEconomyDelta(state, { cash: -1.0 });
+          outcomes.push('你省下 1.0 现钞连同平安家书托顺路同乡捎回老家，父母收到后心里踏实了不少。');
+        } else {
+          outcomes.push('虽暂时手头紧巴没能寄钱，你仍仔仔细细写了一封平安家书托人带回老家报安康。');
+        }
+      } else if (action._handler === 'job-master-craft') {
+        outcomes.push('你趁工余沉下心把本行核心手艺与门道琢磨透了几分，同行老师傅见你肯钻研，也多指点了几句真诀窍。');
+      } else if (action._handler === 'job-coworker-coop') {
+        outcomes.push('下工后你同姐妹工友围在工房灯下核清计件单、商定小额互助存会，既防了克扣又结下过硬情分。');
+      } else if (action._handler && action._handler.startsWith('passion-')) {
+        if (!state.passionCounts || typeof state.passionCounts !== 'object') state.passionCounts = {};
+        const pk = action._handler.replace('passion-', '');
+        state.passionCounts[pk] = (state.passionCounts[pk] || 0) + 1;
+        if (pk === 'write') {
+          if ((state.attrs?.knowledge || 0) >= 60) {
+            const fee = isSeasonal ? 1.2 : 2.0;
+            applyEconomyDelta(state, { cash: fee });
+            outcomes.push(`灯下写就的一篇世态杂文与小诗竟被报馆副刊选用见报！拿到实在稿费现钞 +${fee}，还有读者来信夸你笔锋真切。`);
+          } else {
+            outcomes.push('灯下写了半本诗文随笔寄去报馆副刊，虽暂未见报，胸中块垒却舒展不少，文笔也日渐凝练。');
+          }
+        } else if (pk === 'paint') {
+          if ((state.attrs?.craft || 0) >= 45 || (state.attrs?.knowledge || 0) >= 55) {
+            applyEconomyDelta(state, { cash: 1.0 });
+            outcomes.push('你画就的几柄水墨折扇与木刻小品极受街坊喜爱，有人出钱润笔请去挂在厅堂（现钞 +1.0），艺名渐开。');
+          } else {
+            outcomes.push('铺纸研墨静静临完一幅山水小品与木刻草图，浮躁心气随之沉定下来。');
+          }
+        } else if (pk === 'opera') {
+          if ((state.passionCounts.opera || 0) >= 2 && (state.attrs?.network || 0) >= 40) {
+            applyEconomyDelta(state, { cash: 0.8 });
+            outcomes.push('在戏园票友雅集上登台唱了一折拿手选段，满堂叫好声里收了茶坊客串赏银（现钞 +0.8），结识了不少梨园同好。');
+          } else {
+            outcomes.push('清晨吊嗓、傍晚跟着茶楼老票友学了一段地道唱腔身段，唱完一身舒畅，连街坊都夸你嗓子亮。');
+          }
+        } else if (pk === 'music') {
+          outcomes.push('工余拉了一曲婉转胡琴、又顺着乐谱练熟半首新调，琴声引来几位邻院同好驻足拍手，满身疲惫消了一半。');
+        } else if (pk === 'martial') {
+          outcomes.push('趁晨风练完两趟拳脚舒筋活血，浑身热汗透体，连夜里睡眠都比往常沉实了许多。');
+        } else if (pk === 'lang') {
+          outcomes.push('一笔一划背熟了几页洋文商信与电报缩语，再看洋行告示和英文报眉时已不再像看天书。');
+        } else if (pk === 'cooking') {
+          outcomes.push('细火慢炖出一桌香气扑鼻的家常好菜邀三五熟人小聚，酒酣耳热间平淡日子也显得分外滚烫。');
+        } else if (pk === 'craft-photo') {
+          outcomes.push('在暗房灯下冲出几张眉眼清晰的老街照片（连同精巧手作小件），有人爱不释手出钱收走，雅趣亦能生财。');
+        } else if (pk === 'salon') {
+          outcomes.push('走进读书会与业余演剧社，同各行各业的年轻同道激辩文艺、排演新剧，眼界与格局豁然开朗。');
+        }
       } else if (action._handler === 'visit-contact') {
         const c = state.contacts[action._contactId];
         if (c) {

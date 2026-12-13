@@ -11,10 +11,14 @@ export function renderStoryArcView({ state }) {
     return `<span class="arc-dot ${cls}" aria-hidden="true"></span>`;
   }).join('');
 
+  const arcTagPrefix = act.category === 'family-saga'
+    ? '家族列传'
+    : (act.category === 'gender-saga' ? '身世行路' : '长线羁绊');
+
   return `
     <section class="story-arc-card" id="storyArcFocus" tabindex="-1" aria-live="polite">
       <div class="encounter-head">
-        <span class="encounter-badge arc">长线羁绊 · 《${esc(act.arcTitle)}》</span>
+        <span class="encounter-badge arc">${arcTagPrefix} · 《${esc(act.arcTitle)}》</span>
         <span class="story-year-tag">${esc(timeTag)} · 第 ${act.actNumber} / ${act.totalActs} 幕</span>
       </div>
       <div class="arc-progress-row" aria-label="剧情进度第 ${act.actNumber} 幕共 ${act.totalActs} 幕">

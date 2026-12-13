@@ -15,6 +15,7 @@ import { resetTownSeasonCounters, getTownProfile } from './town.js';
 import { checkAndTriggerCrisis, resolveCrisisStep as resolveCrisisStepCore } from './crisis.js';
 import { checkAndTriggerEncounter, resolveEncounter as resolveEncounterCore } from './encounters.js';
 import { checkAndTriggerStoryArc, resolveStoryArcStep as resolveStoryArcStepCore } from './story-arcs.js';
+import { evaluateMilestones } from './milestones.js';
 
 const MAJOR_TURNING_YEARS = new Set([1937, 1945, 1948, 1949]);
 
@@ -186,6 +187,7 @@ function executeFullAnnualRollover(C, state, actionIds, quarterOnlyForWage) {
   const socialNote = tickAutonomousPeople(C, state);
   tickPublicLifeDynamics(C, state);
   tickHealthAndBody(C, state);
+  evaluateMilestones(C, state);
 
   const hadWorkThisYear = state.lived.career?.lastWork?.year === state.year;
   const workRecord = hadWorkThisYear ? state.lived.career.lastWork : recordAnnualCareerWork(C, state, 'routine');
@@ -247,6 +249,7 @@ export function advanceSeason(C, state, actionIds = []) {
 
   processActions(C, state, actionIds);
   const seasonEcon = settleSeasonalEconomy(C, state);
+  evaluateMilestones(C, state);
   if (seasonEcon.seasonalNote) {
     addLog(state, `【时令·${seasonName}】${seasonEcon.seasonalNote}`, 'info', 'season');
   }
@@ -405,6 +408,7 @@ export function choose(C, state, optionId) {
   state.decisionHistory.push({ year: state.year, decisionId: decision.id, optionId: option.id });
   if (state.lived?.lastYear) state.lived.lastYear.decision = `${decision.title}：${option.label}`;
   addUnique(state.firedDecisions, decision.id);
+  evaluateMilestones(C, state);
 
   state.pendingDecision = state.pendingDecisionQueue.shift() || null;
   if (!state.pendingDecision && !state.activeCrisis && !state.storyArcs?.active && !state.activeEncounter) finishYear(C, state);

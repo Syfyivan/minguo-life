@@ -87,16 +87,17 @@ function actReadyForState(state, prog, actDef) {
   if (actDef.maxAge != null && state.age > actDef.maxAge) return false;
   if (actDef.minYear != null && state.year < actDef.minYear) return false;
   if (actDef.maxYear != null && state.year > actDef.maxYear) return false;
+  if (typeof actDef.condition === 'function' && !actDef.condition(state, prog)) return false;
   const minGap = Number(actDef.minGapYears || 0);
   if (prog && prog.lastActYear != null && (state.year - prog.lastActYear) < minGap) return false;
   return true;
 }
 
-// 检查并触发一条连续剧情线（优先推进已开启的剧目下一幕；若当前开启的民国期剧目 < 2 条，则按种子与出身开启新剧目；1953+ 自动开启后半生专属剧目）
+// 检查并触发一条连续剧情线（优先推进已开启的剧目下一幕；若当前出身具备专属 family-saga 则首格必开；随后搭配性别/时代长线与 1953+ 后半生剧目）
 export function checkAndTriggerStoryArc(C, state, opts = {}) {
   const sa = ensureStoryArcs(state);
   if (state.over || state.activeCrisis || state.pendingDecision || state.activeEncounter || sa.active) return null;
-  if (state.age < 15) return null;
+  if (state.age < 14) return null;
 
   const pack = C.storyArcsPack || [];
   if (!pack.length) return null;
@@ -156,23 +157,43 @@ export function checkAndTriggerStoryArc(C, state, opts = {}) {
     }
   }
 
-  // 2. 开启新剧目：每局最多开启 2 条民国期剧目（保证复玩新鲜感、不拥挤） + 1 条 1950+ 新天地剧目
+  // 2. 开启新剧目：每局最多开启 2 条民国期剧目（有家族专属列传者首格必启本家列传，次格高概率搭配性别专属线或经典江湖线） + 1 条 1950+ 新天地剧目
   const pre49Started = Object.values(sa.progress).filter((p) => p.category !== 'post1949').length;
   const candidates = pack.filter((def) => {
     if (sa.progress[def.id]) return false;
     if (def.category !== 'post1949' && pre49Started >= 2) return false;
+    if (Array.isArray(def.families) && def.families.length && !def.families.includes(state.familyKey)) return false;
+    if (def.gender && def.gender !== state.identity?.gender) return false;
     if (typeof def.startCondition === 'function' && !def.startCondition(state)) return false;
     return actReadyForState(state, null, def.acts[0]);
   });
 
   if (!candidates.length) return null;
 
-  // 优先让 post1949 剧目在 1953-1960 必开
+  // 优先级：1. 本家专属 family-saga（必开保底） -> 2. 1953+ post1949 剧目 -> 3. 性别专属线与经典长线
+  const familySagaCand = candidates.find((d) => d.category === 'family-saga');
   const post49Cand = candidates.find((d) => d.category === 'post1949');
-  const startChance = opts.force ? 1.0 : (post49Cand ? 0.45 : (state.timeMode === 'seasonal' ? 0.24 : 0.48));
-  if (random(state) >= startChance) return null;
+  const genderSagaCand = candidates.find((d) => d.category === 'gender-saga');
 
-  const chosenDef = post49Cand || candidates[stableIndex(`${state.seed}:arc:${state.year}:${pre49Started}`, candidates.length)];
+  let chosenDef = null;
+  let startChance = state.timeMode === 'seasonal' ? 0.24 : 0.48;
+  if (familySagaCand) {
+    chosenDef = familySagaCand;
+    const act0 = familySagaCand.acts[0];
+    const nearDeadline = (act0.maxAge != null && state.age >= act0.maxAge - 2)
+      || (act0.maxYear != null && state.year >= act0.maxYear - 2);
+    startChance = nearDeadline ? 1.0 : (state.timeMode === 'seasonal' ? 0.56 : 0.85);
+  } else if (post49Cand) {
+    chosenDef = post49Cand;
+    startChance = 0.48;
+  } else if (genderSagaCand && random(state) < 0.58) {
+    chosenDef = genderSagaCand;
+    startChance = state.timeMode === 'seasonal' ? 0.30 : 0.56;
+  } else {
+    chosenDef = candidates[stableIndex(`${state.seed}:arc:${state.year}:${pre49Started}`, candidates.length)];
+  }
+  if (opts.force) startChance = 1.0;
+  if (random(state) >= startChance) return null;
   const prog = {
     id: chosenDef.id,
     title: chosenDef.title,
@@ -245,9 +266,10 @@ export function resolveStoryArcStep(C, state, optionId, onCompleteYearCallback =
     state._turnHighlight = { type: 'story-arc-complete', title: def.title };
   }
 
+  const badgePrefix = def.category === 'family-saga' ? '家族列传' : (def.category === 'gender-saga' ? '身世行路' : '长线羁绊');
   sa.lastOutcome = {
     tier: 'arc',
-    badge: prog.completed ? `羁绊终章 · ${def.title}` : `长线羁绊 · ${def.title}（第 ${active.actNumber}/${active.totalActs} 幕）`,
+    badge: prog.completed ? `${badgePrefix}终章 · ${def.title}` : `${badgePrefix} · ${def.title}（第 ${active.actNumber}/${active.totalActs} 幕）`,
     title: active.actTitle,
     choiceLabel,
     outcome: outcomeText,

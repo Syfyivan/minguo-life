@@ -1,9 +1,10 @@
 {
   "name": "minguo-life-text-demo",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "《民国人生》v2.2.0 零构建原生 ES Modules 连续羁绊四幕剧目、弹性四季、纯精力预算、城埠置产迁徙沙盒、危机微距与突发奇遇完整文字原型（对齐 design-v4.3.0 / schema 8）",
   "scripts": {
+    "start": "node scripts/serve-local.mjs",
     "audit": "node scripts/audit-content-quality.mjs",
     "test": "node --test tests/v3-*.test.mjs tests/v4-*.test.mjs",
     "regression": "node demo-regression.mjs",

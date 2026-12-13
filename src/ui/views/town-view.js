@@ -1,6 +1,7 @@
 // 城埠八坊自由沙盒视图：不耗精神即时打理柜台 + 纯精力实地走动 + 任意健在联系人登门三态谈判
 import { esc, domainNameOf } from './shared.js';
 import { ADULT_ONLY_DISTRICTS } from '../../engine/town.js';
+import { isContactMet } from '../../engine/utils.js';
 
 export function renderTownView({ Game, state, activeDistrict, selectedContactId, relocateCityKey }) {
   const profile = Game.getTownProfile(state);
@@ -138,7 +139,7 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
       </div>
     `;
   } else if (dist.id === 'contacts') {
-    const living = Object.values(state.contacts || {}).filter((c) => c.status !== 'deceased' && c.status !== 'missing');
+    const living = Object.values(state.contacts || {}).filter((c) => isContactMet(state, c));
     const chosen = living.find((c) => c.id === selectedContactId) || living[0] || null;
     const relStatus = state.lived?.relationship?.status || 'single';
     const canRemarry = state.age >= 24 && ['single', 'delayed', 'single-by-choice', 'widowed', 'divorced'].includes(relStatus);

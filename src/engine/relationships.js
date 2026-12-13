@@ -1,5 +1,5 @@
 // 父母、配偶/亲密关系、差异化子女成长与自主联系人谈判引擎
-import { clamp, round1, random, stableIndex, addFact, addLog, subjectIsDead } from './utils.js';
+import { clamp, round1, random, stableIndex, addFact, addLog, subjectIsDead, isContactMet } from './utils.js';
 import { applyEconomyDelta } from './economy.js';
 import { submitCareerApplication } from './career.js';
 
@@ -439,6 +439,14 @@ export function tickAutonomousPeople(C, state) {
 
   contacts.forEach((c) => {
     if (c.status === 'deceased' || parentNames.includes(c.label)) return;
+    // 尚未达到结识年纪的成年同事/同学先不触发老去与动态；首次满龄时记一笔自然结识
+    if (c.minAge != null && state.age < c.minAge) return;
+    if (c.minAge != null && !c._metLogged && state.age >= c.minAge) {
+      c._metLogged = true;
+      c.lastInteractYear = state.year;
+      c.lastUpdateYear = state.year;
+      addLog(state, `【新结故交】年岁渐长，你在读书谋生间结识了${c.label}（${c.role}）。`, 'info', 'social');
+    }
     // 自然辞世
     const born = c.born || (state.identity.born - 6);
     const deathAge = c.targetDeathAge || (70 + stableIndex(`${state.seed}:${c.id}:death`, 18));
@@ -460,23 +468,52 @@ export function tickAutonomousPeople(C, state) {
     }
   });
 
-  // 每年挑 1 名在世且过冷却期的非父母联系人触发真实自主动态
-  const candidates = contacts.filter((c) => c.status !== 'deceased' && !parentNames.includes(c.label) && state.year >= (c.proactiveCooldownYear || 0));
+  // 每年挑 1 名在世且过冷却期的非父母联系人触发真实自主动态（优先推进已到年份/年龄窗口的个人命运节点 lifeBeats）
+  const findReadyBeat = (c) => {
+    const npcAge = state.year - (c.born || state.identity.born);
+    return (c.lifeBeats || []).find((b) => {
+      if (!b || b._fired) return false;
+      if (b.minAge != null && npcAge < b.minAge) return false;
+      if (b.minYear != null && state.year < b.minYear) return false;
+      if (b.maxYear != null && state.year > b.maxYear) return false;
+      if (b.onlyGender && b.onlyGender !== state.identity?.gender) return false;
+      return true;
+    }) || null;
+  };
+
+  const candidates = contacts.filter((c) => isContactMet(state, c) && !parentNames.includes(c.label) && state.year >= (c.proactiveCooldownYear || 0));
   if (candidates.length && !highlight) {
-    const picked = candidates[stableIndex(`${state.seed}:npc:${state.year}`, candidates.length)];
-    picked.proactiveCooldownYear = state.year + 4;
+    const beatReady = candidates.filter((c) => Boolean(findReadyBeat(c)));
+    const pool = (beatReady.length && random(state) < 0.78) ? beatReady : candidates;
+    const picked = pool[stableIndex(`${state.seed}:npc:${state.year}`, pool.length)];
+    picked.proactiveCooldownYear = state.year + (beatReady.includes(picked) ? 3 : 4);
     picked.lastUpdateYear = state.year;
 
-    const npcAge = state.year - (picked.born || state.identity.born);
-    const beat = (picked.lifeBeats || []).find((b) => npcAge >= b.minAge && !b._fired);
+    const beat = findReadyBeat(picked);
 
-    // 1. 触发该联系人独立的人生节点
+    // 1. 触发该联系人独立的人生节点（更新职业/近况/去向并记入对方生平）
     if (beat) {
       beat._fired = true;
       picked.currentActivity = beat.text;
+      if (beat.roleUpdate) picked.role = beat.roleUpdate;
+      if (beat.agendaUpdate) picked.agenda = beat.agendaUpdate;
+      if (beat.locationUpdate) picked.location = beat.locationUpdate;
+      if (beat.relationDelta) picked.relation = clamp(round1((picked.relation || 25) + Number(beat.relationDelta)), 0, 100);
       picked.lastWords = beat.quote || '“各自保重，有空常通个信。”';
+      if (!Array.isArray(picked.history)) picked.history = [];
+      picked.history.push({ year: state.year, text: beat.text });
+      if (picked.history.length > 12) picked.history.shift();
       highlight = `${picked.label}近况：${beat.text}`;
-      addLog(state, `【故人近况】${highlight}`, 'info', 'social');
+      if (beat.fact) {
+        addFact(state, {
+          id: `npc-beat:${picked.id}:${state.year}`,
+          kind: 'social',
+          text: beat.fact,
+          source: 'npc-lifebeat',
+          ending: Boolean(beat.endingFact),
+        });
+      }
+      addLog(state, `【故人命运·${picked.label}】${beat.text}`, 'info', 'social');
     } else if (picked.canIntroduceTransition && (picked.relation || 0) >= 42 && state.age >= 18 && state.year <= 1948) {
       // 2. 信任足够时，主动引荐跨领域试工机会！
       const res = submitCareerApplication(C, state, picked.canIntroduceTransition);

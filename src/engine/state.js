@@ -9,11 +9,12 @@ import { ensureTownState } from './town.js';
 import { ensureCrisisFields, markPastHistoricalCrises } from './crisis.js';
 import { ensureEncounterFields } from './encounters.js';
 import { ensureStoryArcs } from './story-arcs.js';
+import { ensureMilestonesState } from './milestones.js';
 import { buildEndingFacts, buildEndingNarrative } from './ending.js';
 
 export const SAVE_SCHEMA_VERSION = 8;
-export const ENGINE_VERSION = '2.2.0';
-export const REGISTRY_VERSION = 'design-v4.3.0';
+export const ENGINE_VERSION = '2.3.0';
+export const REGISTRY_VERSION = 'design-v4.4.0';
 
 export function computeTimeMode(age, pacePreference = 'adaptive') {
   if (pacePreference === 'annual-fast') return 'annual';
@@ -246,6 +247,7 @@ export function createGame(C, options = {}) {
   ensureCrisisFields(state);
   ensureEncounterFields(state);
   ensureStoryArcs(state);
+  ensureMilestonesState(state);
   buildGenderContext(C, state);
   syncMoneyFromLedger(state);
   state.classPosition = computeClassPosition(state);
@@ -305,9 +307,21 @@ export function importGame(C, payload) {
     if (state[k] == null) state[k] = clone(base[k]);
   });
 
-  // 合并缺失嵌套结构，绝不伪造历史事实
+  // 合并缺失嵌套结构，绝不伪造历史事实；同时向下同步新版联系人结识门槛、清洗后身份与跨年代 lifeBeats
   state.subjects = Object.assign(clone(base.subjects), state.subjects || {});
   state.contacts = Object.assign(clone(base.contacts), state.contacts || {});
+  Object.keys(base.contacts || {}).forEach((cid) => {
+    const saved = state.contacts[cid];
+    const fresh = base.contacts[cid];
+    if (!saved || !fresh) return;
+    if (fresh.minAge != null && saved.minAge == null) saved.minAge = fresh.minAge;
+    if ((!Array.isArray(saved.lifeBeats) || !saved.lifeBeats.length) && Array.isArray(fresh.lifeBeats) && fresh.lifeBeats.length) {
+      saved.lifeBeats = clone(fresh.lifeBeats);
+    }
+    if (fresh.role && /后来|婚或不婚|长大后自己选择|核进货|核设备|核货单|核件数|为自己的判断|说明护理/.test(saved.role || '')) {
+      saved.role = fresh.role;
+    }
+  });
   state.post1949 = Object.assign(clone(base.post1949), state.post1949 || {});
   state.life = Object.assign(clone(base.life), state.life || {});
 
@@ -330,6 +344,14 @@ export function importGame(C, payload) {
   ensureCrisisFields(state);
   ensureEncounterFields(state);
   ensureStoryArcs(state);
+  ensureMilestonesState(state);
+
+  // 向下兼容正在进行中的纱厂女工旧档：若已入职 subei-millworker 但所在地仍停在苏北乡村，自动同步迁入城埠纱厂工房
+  if (state.year < 1950 && state.routeKey === 'subei-millworker') {
+    if (state.identity.place === '苏北乡村') state.identity.place = '城埠纱厂工房';
+    if (state.townState && !state.townState.customRegionKey) state.townState.customRegionKey = 'shanghai';
+    if (state.contacts?.chen_fusheng) state.contacts.chen_fusheng.minAge = 0;
+  }
 
   // 兼容旧版 v0.4 在 1949 年即结束的存档，无缝续接到 1950 年后半生
   if (!state.life.deathOccurredYear && state.over && state.year <= 1949) {

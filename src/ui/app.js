@@ -26,6 +26,9 @@ export async function bootApp() {
     drawerTab: 'people',
     logPage: 0,
     showExactNumbers: false,
+    attrsOpen: true,
+    milestonesDoneOpen: false,
+    morePassionsOpen: false,
     ffStrategy: 'steady',
     plan: [],
     planYear: null,
@@ -147,7 +150,14 @@ export async function bootApp() {
       }
       if (els.leftSidebar) {
         els.leftSidebar.classList.toggle('open', ui.leftDrawerOpen);
-        els.leftSidebar.innerHTML = renderLeftLedger({ Game, C, state: s, showExactNumbers: ui.showExactNumbers });
+        els.leftSidebar.innerHTML = renderLeftLedger({
+          Game,
+          C,
+          state: s,
+          showExactNumbers: ui.showExactNumbers,
+          attrsOpen: ui.attrsOpen,
+          milestonesDoneOpen: ui.milestonesDoneOpen,
+        });
       }
       if (els.centerStage) {
         els.centerStage.innerHTML = renderCenterStage({
@@ -160,6 +170,7 @@ export async function bootApp() {
           activeDistrict: ui.activeDistrict,
           selectedContactId: ui.selectedContactId,
           relocateCityKey: ui.relocateCityKey,
+          morePassionsOpen: ui.morePassionsOpen,
         });
       }
       if (els.rightSidebar) {
@@ -220,8 +231,9 @@ export async function bootApp() {
 
   function togglePlanAction(actionId) {
     if (isModalLocked()) return;
-    const curated = Game.selectTurnActions(ui.state);
-    const act = curated.find((a) => a.id === actionId);
+    const allEnabled = Game.allAvailableActions(ui.state, { includeDisabled: false });
+    const act = allEnabled.find((a) => a.id === actionId);
+    if (!act) return;
     const singleUse = Game.isSingleUseAction(act);
     const existingIdx = ui.plan.lastIndexOf(actionId);
 
@@ -525,6 +537,21 @@ export async function bootApp() {
       reader.readAsText(file, 'utf-8');
     });
   }
+
+  // 持久记住左栏「六维能力」与「已达成成就」折叠状态，避免点击行动重渲染时自动折上
+  document.addEventListener('toggle', (event) => {
+    const el = event.target;
+    if (!el || el.tagName !== 'DETAILS') return;
+    if (el.id === 'attrsDetails') {
+      ui.attrsOpen = Boolean(el.open);
+      const sum = el.querySelector('summary');
+      if (sum) sum.textContent = ui.attrsOpen ? '收起六维能力' : '展开六维能力';
+    } else if (el.id === 'milestonesDoneDetails') {
+      ui.milestonesDoneOpen = Boolean(el.open);
+    } else if (el.id === 'morePassionsDetails') {
+      ui.morePassionsOpen = Boolean(el.open);
+    }
+  }, true);
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {

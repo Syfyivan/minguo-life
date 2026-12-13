@@ -24,6 +24,8 @@ const FORBIDDEN_PLAYER_TERMS = [
   '0 槽', '1 槽', '行动槽', '企划槽',
   '真实党派', '均为坊间', '不是纯粹数值', '不只是属性', '不能只看“健康”数字',
   '等你调用', '硬插进去', '不是失败结局', '道德结论', '没有被写成', '越俎代庖',
+  // v4.4.0 禁止人物角色文案中出现未来剧透与策划规格语
+  '后来可能', '后来进入', '后来经营', '后来的教书', '后转学', '婚或不婚', '长大后自己选择',
 ];
 
 const PLAYER_VISIBLE_FIELDS = [
@@ -223,7 +225,7 @@ async function main() {
     }
   });
 
-  console.log('=== 《民国人生》v2.2.0 内容质量审计报告 ===');
+  console.log('=== 《民国人生》v2.3.0 内容质量审计报告 ===');
   console.log(`- 出生家庭：${stats.families} / 18`);
   console.log(`- 人生领域：${stats.domains} / 48（双家庭普通可达：${48 - singleFamilyDomains.length} / 48）`);
   console.log(`- 谋生路线：${stats.routes}（全男女双变体：${Object.keys(C.routeCareerProfilesByGender || {}).length} / ${stats.routes}）`);

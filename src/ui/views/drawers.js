@@ -1,5 +1,6 @@
 // 右栏 4 活字标签档案抽屉：家口与往来 / 履历与企业 / 公共与史料（含独立虚构声明）/ 分页生平轨迹与曲线
 import { esc, DISCLOSURE_HTML, WORK_STATUS_LABELS, SCALE_TIER_LABELS, domainNameOf } from './shared.js';
+import { isContactMet } from '../../engine/utils.js';
 
 function renderLifeCurveSvg(curve) {
   if (!curve || curve.length < 2) {
@@ -42,8 +43,9 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
     const rel = state.lived?.relationship || {};
     const children = state.lived?.children || [];
     const contacts = Object.values(state.contacts || {});
-    const activeContacts = contacts.filter((c) => c.status !== 'deceased').slice(0, 6);
-    const moreContacts = contacts.filter((c) => c.status !== 'deceased').slice(6);
+    const metLivingContacts = contacts.filter((c) => isContactMet(state, c));
+    const activeContacts = metLivingContacts.slice(0, 6);
+    const moreContacts = metLivingContacts.slice(6);
     const deceasedContacts = contacts.filter((c) => c.status === 'deceased');
     const storyArcsList = Object.values(state.storyArcs?.progress || {});
 
@@ -88,15 +90,18 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
       </div>
 
       <div class="drawer-section">
-        <h4>近来活跃往来（${activeContacts.length} / ${contacts.length}）</h4>
-        ${activeContacts.map((c) => `
+        <h4>近来活跃往来（${activeContacts.length} / ${metLivingContacts.length}）</h4>
+        ${activeContacts.map((c) => {
+          const latestBeat = Array.isArray(c.history) && c.history.length ? c.history[c.history.length - 1] : null;
+          return `
           <div class="person-item">
             <b>${esc(c.label)}</b>
-            <small>${esc(c.role)} · 情谊 ${Math.round(c.relation || 0)}</small>
-            ${c.agenda ? `<div class="person-agenda">所图：${esc(c.agenda)}</div>` : ''}
-            ${c.boundary ? `<small>底线：${esc(c.boundary)}</small>` : ''}
+            <small>${esc(c.role)} · 情谊 ${Math.round(c.relation || 0)}${c.location ? ` · ${esc(c.location)}` : ''}</small>
+            ${latestBeat ? `<div class="person-agenda">近况（${latestBeat.year} 年）：${esc(latestBeat.text)}</div>` : (c.agenda ? `<div class="person-agenda">所图：${esc(c.agenda)}</div>` : '')}
+            ${c.lastWords && latestBeat ? `<small>原话：${esc(c.lastWords)}</small>` : (c.boundary ? `<small>底线：${esc(c.boundary)}</small>` : '')}
           </div>
-        `).join('')}
+        `;
+        }).join('')}
         ${moreContacts.length ? `
           <details>
             <summary style="cursor:pointer;font-size:12px;color:var(--muted)">展开其余 ${moreContacts.length} 位相识故交</summary>

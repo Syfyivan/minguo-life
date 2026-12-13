@@ -54,8 +54,12 @@ export function buildLifePortrait(C, state) {
     : '此生未养育子女，财产与照料悉依自身与亲友安排。';
 
   const contacts = Object.values(state.contacts || {});
+  const beatHighlights = contacts
+    .filter((c) => Array.isArray(c.history) && c.history.length > 0)
+    .slice(0, 3)
+    .map((c) => `${c.label}（${c.history[c.history.length - 1].year} 年：${c.history[c.history.length - 1].text}）`);
   const friendsText = contacts.length
-    ? `一生共结识 ${contacts.length} 名具名往来者，其中包括${contacts.slice(0, 8).map((c) => `${c.label}（${c.role}）`).join('、')}等，各有自己的家计与归宿。`
+    ? `一生共结识 ${contacts.length} 名具名往来者，其中包括${contacts.slice(0, 8).map((c) => `${c.label}（${c.role}）`).join('、')}等，各有自己的家计与归宿。${beatHighlights.length ? `故人浮沉犹在眼前：${beatHighlights.join('；')}。` : ''}`
     : '往来人物稀少。';
 
   const episodes = (lived.health?.history || []).filter((e) => e.type === 'episode' || (e.condition && e.type !== 'treatment'));
@@ -87,6 +91,7 @@ export function buildLifeChapters(C, state) {
   const emp = ensureEmployment(state);
   const death = state.life || {};
   const completedProjects = (state.projects || []).filter((p) => p.status === 'completed').map((p) => `「${p.title}」`);
+  const achievedMs = (state.achievedMilestones || []).map((m) => `《${m.title}》`);
   const crisisWarFacts = (state.facts || [])
     .filter((f) => String(f.id || '').startsWith('crisis-done:') || (Number(f.year || 0) >= 1931 && Number(f.year || 0) <= 1949 && (f.kind === 'era' || f.kind === 'economy' || /抗战|战争|空袭|金圆券|通胀|溃堤|撤|逃难|沦陷|日军|船票/.test(f.text))))
     .slice(0, 4)
@@ -107,6 +112,24 @@ export function buildLifeChapters(C, state) {
     .map((f) => f.text)
     .join(' ');
 
+  const passionNames = {
+    write: '灯下诗文投稿',
+    paint: '研墨书画木刻',
+    opera: '戏园票友吊嗓',
+    music: '丝竹琴韵自娱',
+    martial: '清晨习武强身',
+    lang: '研习外文书信',
+    cooking: '烹茗好菜宴客',
+    'craft-photo': '摄影暗房精工',
+    salon: '读书演剧雅集',
+  };
+  const topPassions = Object.entries(state.passionCounts || {})
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([k]) => passionNames[k] || k);
+  const passionSentence = topPassions.length ? `平生闲趣雅好：偏爱${topPassions.join('、')}，在柴米风浪之外留住了一份自我天地。` : '';
+
   return [
     {
       key: 'birth-family',
@@ -116,7 +139,7 @@ export function buildLifeChapters(C, state) {
     {
       key: 'livelihood',
       title: '二、成年谋生与跨行履历',
-      text: `${portrait.career}${completedProjects.length ? `半生曾立志并落成企划：${completedProjects.join('、')}。` : ''}`,
+      text: `${portrait.career}${completedProjects.length ? `半生曾立志并落成企划：${completedProjects.join('、')}。` : ''}${achievedMs.length ? `平生陆续达成的阶段志向包括：${achievedMs.slice(0, 6).join('、')}${achievedMs.length > 6 ? `等共 ${achievedMs.length} 项` : ''}。` : ''}`,
     },
     {
       key: 'war',
@@ -138,7 +161,7 @@ export function buildLifeChapters(C, state) {
     {
       key: 'late-life',
       title: '六、中晚年、半生羁绊与奇遇回响',
-      text: `${([state.post1949?.livelihoodLater, state.post1949?.correspondence, state.post1949?.care, state.post1949?.legacy].filter(Boolean).join('；') || '晚年放慢脚步，整理旧信与余生照料').replace(/[。；]$/, '')}。${arcSummarySentence}${miracleAndPayoffFacts.length ? `平生难忘奇遇与因果回响：${miracleAndPayoffFacts.join(' ')} ` : ''}${portrait.children}${portrait.health}`,
+      text: `${([state.post1949?.livelihoodLater, state.post1949?.correspondence, state.post1949?.care, state.post1949?.legacy].filter(Boolean).join('；') || '晚年放慢脚步，整理旧信与余生照料').replace(/[。；]$/, '')}。${passionSentence}${arcSummarySentence}${miracleAndPayoffFacts.length ? `平生难忘奇遇与因果回响：${miracleAndPayoffFacts.join(' ')} ` : ''}${portrait.children}${portrait.health}`,
     },
     {
       key: 'death',

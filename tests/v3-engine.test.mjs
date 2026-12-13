@@ -19,7 +19,7 @@ test('all 18 families x 2 genders initialize cleanly in schema 8 with >= 6 conta
     for (const gender of ['男', '女']) {
       const state = Game.createGame({ familyKey: fk, gender, seed: 101 });
       assert.equal(state.schemaVersion, 8);
-      assert.equal(state.version, '2.2.0');
+      assert.equal(state.version, '2.3.0');
       assert.ok(Object.keys(state.contacts).length >= 6, `${fk} should have >= 6 initial contacts`);
       assert.ok(state.economyLedger && state.economyLedger.holdings, `${fk} should initialize economyLedger`);
       assert.ok(state.genderContext && state.genderContext.workAccess, `${fk} should initialize genderContext`);

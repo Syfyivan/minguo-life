@@ -69,6 +69,14 @@ export function subjectIsDead(subject) {
   return Boolean(subject && (subject.status === 'dead-unconfirmed' || subject.status === 'dead-confirmed'));
 }
 
+// 校验联系人是否已在世且达到结识年纪（杜绝 12 岁孩童提前在通讯录里看见“夜校工友/成年同事”）
+export function isContactMet(state, contact) {
+  if (!contact) return false;
+  if (contact.status === 'deceased' || contact.status === 'missing') return false;
+  if (contact.minAge != null && Number(state?.age || 0) < Number(contact.minAge)) return false;
+  return true;
+}
+
 export function upsertEntity(list, id, record) {
   const existing = list.find((item) => item.id === id);
   if (existing) {

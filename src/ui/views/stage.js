@@ -6,7 +6,7 @@ import { renderCrisisView } from './crisis-view.js';
 import { renderEncounterView, renderEncounterOutcomeBanner } from './encounter-view.js';
 import { renderStoryArcView } from './story-arc-view.js';
 
-export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
+export function renderLeftLedger({ Game, C, state, showExactNumbers, attrsOpen = true, milestonesDoneOpen = false }) {
   const ledger = state.economyLedger || { holdings: {}, currencyRegime: 'silver' };
   const h = ledger.holdings || {};
   const regimeLabel = Game.CURRENCY_REGIME_LABELS?.[ledger.currencyRegime] || '银元期';
@@ -93,11 +93,43 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
       ${statRow('精神', Math.round((state.spirit / Math.max(1, state.spiritMax)) * 100), true)}
       ${statRow('处境', state.res.position, true)}
       ${statRow('人情', state.res.relation, true)}
-      <details style="margin-top:6px">
-        <summary style="cursor:pointer;font-size:12px;color:var(--muted)">展开六维能力</summary>
+      <details id="attrsDetails" style="margin-top:6px" ${attrsOpen ? 'open' : ''}>
+        <summary style="cursor:pointer;font-size:12px;color:var(--muted)">${attrsOpen ? '收起六维能力' : '展开六维能力'}</summary>
         ${C.attributes.map((a) => statRow(a.name, state.attrs[a.key], false)).join('')}
       </details>
     </div>
+
+    ${(() => {
+      const activeMs = Game.getActiveMilestones ? Game.getActiveMilestones(state, 3) : [];
+      const doneMs = Array.isArray(state.achievedMilestones) ? state.achievedMilestones : [];
+      const recentMs = state.lastMilestoneNotice;
+      return `
+      <div class="ledger-box">
+        <h3>阶段志向 <span style="font-weight:400;font-size:11px;color:var(--muted)">可选·无惩罚·有奖（已成 ${doneMs.length}）</span></h3>
+        ${recentMs && recentMs.year === state.year
+          ? `<div class="meta-line" style="color:var(--pine);font-weight:700;margin-bottom:6px">★ 新达成《${esc(recentMs.title)}》（${esc(recentMs.rewardText)}）</div>`
+          : ''}
+        ${activeMs.length
+          ? activeMs.map((m) => `
+              <div class="project-mini" style="margin-top:6px">
+                <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px">
+                  <strong>${esc(m.title)}</strong>
+                  <span style="font-size:11px;color:var(--seal)">${esc(m.stage)}</span>
+                </div>
+                <div class="meta-line">${esc(m.progress)}</div>
+                <div class="meta-line" style="color:var(--pine)">奖：${esc(m.rewardText)}</div>
+              </div>
+            `).join('')
+          : '<div class="meta-line">当前阶段可选志向皆已圆满达成！</div>'}
+        ${doneMs.length ? `
+          <details id="milestonesDoneDetails" style="margin-top:6px" ${milestonesDoneOpen ? 'open' : ''}>
+            <summary style="cursor:pointer;font-size:11.5px;color:var(--muted)">已达成成就（${doneMs.length}）</summary>
+            ${doneMs.slice().reverse().map((d) => `<div class="meta-line">✓ ${d.year}年 · 《${esc(d.title)}》</div>`).join('')}
+          </details>
+        ` : ''}
+      </div>
+      `;
+    })()}
 
     <div class="ledger-box">
       <h3>个人企划（${activeProjs.length} / 2）</h3>
@@ -118,7 +150,7 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers }) {
   `;
 }
 
-export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, centerTab = 'tasks', activeDistrict = 'market', selectedContactId = null, relocateCityKey = null }) {
+export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, centerTab = 'tasks', activeDistrict = 'market', selectedContactId = null, relocateCityKey = null, morePassionsOpen = false }) {
   // 0. 若存在激活中的「危机时间缩放（4 步微距）」，红头号外置顶接管主舞台！
   if (state.activeCrisis) {
     return renderCrisisView({ state });
@@ -241,7 +273,7 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, ce
 
   const interactiveHtml = effectiveTab === 'town'
     ? renderTownView({ Game, state, activeDistrict, selectedContactId, relocateCityKey })
-    : renderActionOrDecisionPanel({ Game, state, plan, ffStrategy });
+    : renderActionOrDecisionPanel({ Game, state, plan, ffStrategy, morePassionsOpen });
 
   return `${ffHtml}${encounterOutcomeHtml}${storyHtml}${eraHtml}${outcomesHtml}${voiceHtml}${workspaceTabsHtml}${interactiveHtml}`;
 }

@@ -4,6 +4,7 @@ import { stageOf, selectTurnActions, allAvailableActions, recommendedActions, de
 import { advanceSeason, advanceYear, choose, resolveCrisisStep, resolveStoryArcStep, resolveEncounter, fastForwardToNextEvent } from './loop.js';
 import { checkAndTriggerEncounter, processDelayedPayoffs, ENCOUNTER_TIER_META } from './encounters.js';
 import { checkAndTriggerStoryArc } from './story-arcs.js';
+import { getActiveMilestones, evaluateMilestones } from './milestones.js';
 import { attemptRemarriage } from './relationships.js';
 import { buildLifeChapters, buildLifePortrait, buildEndingFacts, buildEndingNarrative, buildAtlasRecord } from './ending.js';
 import { startProject, pauseOrAbandonProject, availableProjectTemplates } from './projects.js';
@@ -69,6 +70,8 @@ export function createEngine(C) {
     startProject: (state, projectId) => startProject(C, state, projectId),
     pauseOrAbandonProject: (state, projectId, status) => pauseOrAbandonProject(C, state, projectId, status),
     availableProjectTemplates: (state) => availableProjectTemplates(C, state),
+    getActiveMilestones: (state, limit) => getActiveMilestones(state, limit),
+    evaluateMilestones: (state) => evaluateMilestones(C, state),
 
     beginWorkArrangement: (state, mode, opts) => beginWorkArrangement(C, state, mode, opts),
     submitCareerApplication: (state, transitionId) => submitCareerApplication(C, state, transitionId),

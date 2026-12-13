@@ -1,9 +1,10 @@
 // 城埠八坊自由沙盒引擎：不耗精神即时打理（粮金买卖/还债/急借/自主告假离岗/随时跨行申请）与纯精力实地走动（含任意健在联系人三态登门面谈）
-import { clamp, round1, addUnique, applyDelta, addChannels, addLog, addFact, syncMoneyFromLedger } from './utils.js';
+import { clamp, round1, addUnique, applyDelta, addChannels, addLog, addFact, syncMoneyFromLedger, isContactMet } from './utils.js';
 import { ensureEconomyLedger, computeSeasonalPrices, applyEconomyDelta, computeClassPosition, SEASON_NAMES } from './economy.js';
 import { beginWorkArrangement, submitCareerApplication, eligibleCareerTransitions, effectiveWorkStatus } from './career.js';
 import { startProject, pauseOrAbandonProject, advanceMatchingProjects } from './projects.js';
 import { computeSubjectResponse, attemptRemarriage } from './relationships.js';
+import { evaluateMilestones } from './milestones.js';
 
 export const PRE1949_RELOCATE_CITIES = [
   { key: 'shanghai', label: '上海商埠', place: '上海市区', note: '十里洋场与工厂行栈林立，营生门路最广' },
@@ -303,6 +304,7 @@ export function executeFreeTownOp(C, state, op = {}) {
   ts.lastTownNote = message;
   state.classPosition = computeClassPosition(state);
   syncMoneyFromLedger(state);
+  evaluateMilestones(C, state);
   addLog(state, `【城埠打理】${message}`, 'info', 'town');
   return { ok: true, message, state };
 }
@@ -404,9 +406,9 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
     }
   } else if (districtId === 'contacts') {
     const contactId = opts.contactId;
-    const contact = contactId ? state.contacts?.[contactId] : Object.values(state.contacts || {}).find((c) => c.status !== 'deceased' && c.status !== 'missing');
-    if (!contact || contact.status === 'deceased') {
-      return { ok: false, message: '请选择一位目前仍在世且可联络的熟人登门拜访。' };
+    const contact = contactId ? state.contacts?.[contactId] : Object.values(state.contacts || {}).find((c) => isContactMet(state, c));
+    if (!contact || !isContactMet(state, contact)) {
+      return { ok: false, message: '请选择一位目前已结识且在世的熟人登门拜访。' };
     }
     const intent = opts.intent || 'chat';
     label = `登门拜访${contact.label}`;
@@ -549,6 +551,7 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
 
   state.classPosition = computeClassPosition(state);
   syncMoneyFromLedger(state);
+  evaluateMilestones(C, state);
   addLog(state, `【城埠漫步·${distMeta.name}】${outcomeText}`, 'good', 'town');
   return { ok: true, message: outcomeText, state };
 }
