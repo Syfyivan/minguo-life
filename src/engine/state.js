@@ -1,6 +1,6 @@
 // schema 8 状态创建、确定性导出/校验和、以及 schema 4 / 5 / 6 / 7 -> 8 向下兼容迁移
 import { clone, clamp, addUnique, stableIndex, fnv1aChecksum, addFact, addLog, syncMoneyFromLedger } from './utils.js';
-import { createInitialEconomyLedger, emptyEconomicLife, ensureEconomicLife, ensureEconomyLedger, computeClassPosition, SEASON_NAMES } from './economy.js';
+import { createInitialEconomyLedger, emptyEconomicLife, ensureEconomicLife, ensureEconomyLedger, ensureLivingAssets, computeClassPosition, SEASON_NAMES } from './economy.js';
 import { buildGenderContext, ensureBodyLife, computeNaturalDeathAge } from './health-gender.js';
 import { ensureWorkArrangement, ensureCareerApplications, ensureEmployment, routeDomainKey, routeLabelFor, enterRouteCareer, recordCanonicalRoute } from './career.js';
 import { ensurePublicLife } from './public-life.js';
@@ -248,6 +248,7 @@ export function createGame(C, options = {}) {
   ensureEncounterFields(state);
   ensureStoryArcs(state);
   ensureMilestonesState(state);
+  ensureLivingAssets(state);
   buildGenderContext(C, state);
   syncMoneyFromLedger(state);
   state.classPosition = computeClassPosition(state);
@@ -345,6 +346,7 @@ export function importGame(C, payload) {
   ensureEncounterFields(state);
   ensureStoryArcs(state);
   ensureMilestonesState(state);
+  ensureLivingAssets(state);
 
   // 向下兼容正在进行中的纱厂女工旧档：若已入职 subei-millworker 但所在地仍停在苏北乡村，自动同步迁入城埠纱厂工房
   if (state.year < 1950 && state.routeKey === 'subei-millworker') {

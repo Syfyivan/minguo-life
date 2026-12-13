@@ -32,6 +32,8 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
   let detailControlsHtml = '';
 
   if (dist.id === 'market') {
+    const ownedHeirlooms = new Set((state.heirlooms || []).map((x) => x.id));
+    const catalog = Game.HEIRLOOM_CATALOG || [];
     detailControlsHtml = `
       <div class="town-counter">
         <div class="town-counter-head">
@@ -46,6 +48,30 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
           <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="sell-grain" data-amount="3" ${canFreeTrade && (h.grain || 0) >= 3 ? '' : 'disabled'}>卖 3 份粮（+${Math.round(prices.grainSell * 30) / 10}钞）</button>
         </div>
       </div>
+      ${state.age >= 15 && catalog.length ? `
+        <div class="town-counter" style="margin-top:8px">
+          <div class="town-counter-head">
+            <strong>传家雅物与耐用器物（不耗精神 · 已藏 ${ownedHeirlooms.size}/${catalog.length}）</strong>
+          </div>
+          <div class="town-list-rows">
+            ${catalog.map((item) => {
+              const owned = ownedHeirlooms.has(item.id);
+              const canBuy = !owned && (h.cash || 0) >= item.cost;
+              return `
+                <div class="town-list-item">
+                  <div>
+                    <strong>${esc(item.name)}</strong>
+                    <div class="meta-line">${esc(item.desc)}</div>
+                  </div>
+                  ${owned
+                    ? '<span class="town-visited-tag">已珍藏</span>'
+                    : `<button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="buy-heirloom" data-heirloom-id="${esc(item.id)}" ${canBuy ? '' : 'disabled'}>购置（-${item.cost}钞）</button>`}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      ` : ''}
     `;
   } else if (dist.id === 'bank') {
     const pp = Game.computePropertyPrice(state);
@@ -80,6 +106,37 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
     const isRetired = Boolean(state.lived?.career?.retiredYear || state.post1949?.employment?.status === 'retired');
     const hasJob = Boolean(state.routeKey || state.lived?.career?.role) && !isRetired;
     const statusMap = { full: '正常当值', 'reduced-hours': '半日轻班', 'on-leave': '告假休养中', 'awaiting-shift': '调班候复中', ended: '已离岗待新路' };
+    const operatingBiz = (state.economicLife?.enterprises || []).filter((e) => e.status === 'operating');
+    const stratCatalog = Game.ENTERPRISE_STRATEGIES || {};
+    const upgradeCatalog = Game.ENTERPRISE_TIER_UPGRADES || {};
+    const bizHtml = operatingBiz.map((ent) => {
+      const curStrat = ent.strategy || 'steady';
+      const upSpec = upgradeCatalog[ent.scaleTier || 'B1'] || null;
+      const canUpgrade = Boolean(upSpec && (h.cash || 0) >= upSpec.cashCost && !(state.year >= 1956 && state.year <= 1978 && (!state.post1949Choice || state.post1949Choice === 'mainland')));
+      const canHandover = state.year > ent.openedYear || (ent.yearsOperating || 0) >= 1;
+      return `
+        <div class="town-counter" style="margin-top:8px">
+          <div class="town-counter-head">
+            <strong>字号经营台：${esc(ent.name)}（${esc(ent.scaleTier || 'B1')} · 雇员 ${ent.employees || 1} 人）</strong>
+            <span>备付金 <b>${ent.cash ?? 0}</b> · 方略：<b>${esc(stratCatalog[curStrat]?.label || '稳健现结')}</b></span>
+          </div>
+          ${ent.lastAnnualSummary ? `<div class="meta-line" style="margin-bottom:6px">${esc(ent.lastAnnualSummary)}</div>` : ''}
+          <div class="town-btn-row" style="margin-bottom:6px">
+            ${Object.values(stratCatalog).map((st) => `
+              <button type="button" class="btn btn-sm ${curStrat === st.key ? 'btn-pine' : ''}"
+                data-action="town-free-op" data-op-type="biz-strategy" data-enterprise-id="${esc(ent.id)}" data-strategy="${esc(st.key)}"
+                title="${esc(st.desc)}" ${curStrat === st.key ? 'disabled' : ''}>方略：${esc(st.label)}</button>
+            `).join('')}
+          </div>
+          <div class="town-btn-row">
+            ${upSpec ? `<button type="button" class="btn btn-sm btn-primary" data-action="town-free-op" data-op-type="biz-upgrade" data-enterprise-id="${esc(ent.id)}" ${canUpgrade ? '' : 'disabled'}>扩充至 ${upSpec.nextTier}（-${upSpec.cashCost}钞）</button>` : ''}
+            <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="biz-inject" data-enterprise-id="${esc(ent.id)}" data-amount="3" ${(h.cash || 0) >= 1 ? '' : 'disabled'}>注资周转（最多 -3钞）</button>
+            <button type="button" class="btn btn-sm" data-action="town-free-op" data-op-type="biz-withdraw" data-enterprise-id="${esc(ent.id)}" ${(ent.cash || 0) >= 4 ? '' : 'disabled'}>提取盈余</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="town-free-op" data-op-type="biz-handover" data-enterprise-id="${esc(ent.id)}" ${canHandover ? '' : 'disabled'}>体面盘出交接</button>
+          </div>
+        </div>
+      `;
+    }).join('');
     detailControlsHtml = `
       <div class="town-counter">
         <div class="town-counter-head">
@@ -93,6 +150,7 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
           ${hasJob && state.age >= 60 ? `<button type="button" class="btn btn-sm btn-pine" data-action="town-free-op" data-op-type="retire-work">办理正式荣休交接</button>` : ''}
         </div>
       </div>
+      ${bizHtml}
     `;
   } else if (dist.id === 'teahouse') {
     const transitions = Game.eligibleCareerTransitions(state);
@@ -121,6 +179,12 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
     const templates = Game.availableProjectTemplates(state);
     const activeCount = (state.projects || []).filter((p) => p.status === 'active').length;
     const kids = state.lived?.children || [];
+    const resTiers = Game.RESIDENCE_TIERS || [];
+    const curResTier = state.residenceTier || 0;
+    const curRes = resTiers[curResTier] || { name: '简陋租屋 / 老屋', desc: '' };
+    const nextRes = resTiers[curResTier + 1] || null;
+    const isMainlandRestricted = state.year >= 1950 && state.year <= 1987 && (!state.post1949Choice || state.post1949Choice === 'mainland');
+    const canUpRes = Boolean(state.age >= 15 && nextRes && (h.cash || 0) >= nextRes.cost && !(isMainlandRestricted && nextRes.tier >= 2));
     detailControlsHtml = `
       <div class="town-counter">
         <div class="town-counter-head">
@@ -140,6 +204,20 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
             </div>`
           : `<div class="meta-line">${activeCount >= 2 ? '当前两项企划名额已满，可在左栏放下旧企划后再立新项。' : '尚在少年或暂未达立项门槛，长成后可在此谋划创业、考证、还债或远行。'}</div>`}
       </div>
+      ${state.age >= 15 ? `
+        <div class="town-counter" style="margin-top:8px">
+          <div class="town-counter-head">
+            <strong>居所品质与修葺（不耗精神 · 当前：${esc(curRes.name)}）</strong>
+          </div>
+          <div class="meta-line" style="margin-bottom:6px">${esc(curRes.desc)}${nextRes ? ` 下一档「${esc(nextRes.name)}」：${esc(nextRes.desc)}` : ' 已达最高安居档次。'}</div>
+          ${nextRes && isMainlandRestricted && nextRes.tier >= 2 ? '<div class="meta-line" style="margin-bottom:6px;color:var(--seal)">1950–1987 年大陆暂不开放私人置办独院洋楼，可待 1988 年后或移居港澳台海外再置。</div>' : ''}
+          ${nextRes ? `
+            <div class="town-btn-row">
+              <button type="button" class="btn btn-sm btn-pine" data-action="town-free-op" data-op-type="upgrade-residence" ${canUpRes ? '' : 'disabled'}>升级至「${esc(nextRes.name)}」（-${nextRes.cost}钞）</button>
+            </div>
+          ` : ''}
+        </div>
+      ` : ''}
       ${kids.length ? `
         <div class="town-counter" style="margin-top:8px">
           <div class="town-counter-head">

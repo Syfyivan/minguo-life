@@ -404,6 +404,9 @@ export async function bootAppWithLoader(loadContentFn) {
         mode: target.dataset.mode,
         transitionId: target.dataset.transitionId,
         templateId: target.dataset.templateId,
+        enterpriseId: target.dataset.enterpriseId,
+        strategy: target.dataset.strategy,
+        heirloomId: target.dataset.heirloomId,
       };
       const res = Game.executeFreeTownOp(ui.state, op);
       if (res.ok) scheduleAutoSave(Game, ui.state);

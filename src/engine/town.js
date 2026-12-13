@@ -1,6 +1,6 @@
 // 城埠八坊自由沙盒引擎：不耗精神即时打理（粮金买卖/还债/急借/自主告假离岗/随时跨行申请）与纯精力实地走动（含任意健在联系人三态登门面谈）
-import { clamp, round1, addUnique, applyDelta, addChannels, addLog, addFact, syncMoneyFromLedger, isContactMet } from './utils.js';
-import { ensureEconomyLedger, computeSeasonalPrices, applyEconomyDelta, computeClassPosition, SEASON_NAMES, recordLedgerTransaction } from './economy.js';
+import { clamp, round1, addUnique, applyDelta, addChannels, addLog, addFact, syncMoneyFromLedger, isContactMet, stableIndex } from './utils.js';
+import { ensureEconomyLedger, computeSeasonalPrices, applyEconomyDelta, computeClassPosition, SEASON_NAMES, recordLedgerTransaction, manageEnterprise, upgradeResidence, buyHeirloom } from './economy.js';
 import { beginWorkArrangement, submitCareerApplication, eligibleCareerTransitions, effectiveWorkStatus, retireFromWork } from './career.js';
 import { startProject, pauseOrAbandonProject, advanceMatchingProjects } from './projects.js';
 import { computeSubjectResponse, attemptRemarriage, courtContact, renameChild } from './relationships.js';
@@ -304,6 +304,28 @@ export function executeFreeTownOp(C, state, op = {}) {
     if (!res.ok) return res;
     ts.currentDistrict = 'home';
     message = res.message;
+  } else if (op.type === 'upgrade-residence') {
+    const res = upgradeResidence(C, state);
+    if (!res.ok) return res;
+    ts.currentDistrict = 'home';
+    message = res.message;
+  } else if (op.type === 'buy-heirloom') {
+    const res = buyHeirloom(C, state, op.heirloomId);
+    if (!res.ok) return res;
+    ts.currentDistrict = 'market';
+    message = res.message;
+  } else if (['biz-strategy', 'biz-upgrade', 'biz-inject', 'biz-withdraw', 'biz-handover'].includes(op.type)) {
+    const actionMap = {
+      'biz-strategy': 'strategy',
+      'biz-upgrade': 'upgrade',
+      'biz-inject': 'inject',
+      'biz-withdraw': 'withdraw',
+      'biz-handover': 'handover',
+    };
+    const res = manageEnterprise(C, state, op.enterpriseId, actionMap[op.type], { strategy: op.strategy, amount: op.amount });
+    if (!res.ok) return res;
+    ts.currentDistrict = 'workplace';
+    message = res.message;
   } else if (op.type === 'apply-transition') {
     const res = submitCareerApplication(C, state, op.transitionId);
     if (!res.ok) return { ok: false, message: res.reason || '当前不满足跨行申请条件。' };
@@ -329,6 +351,18 @@ export function executeFreeTownOp(C, state, op = {}) {
   evaluateMilestones(C, state);
   addLog(state, `【城埠打理】${message}`, 'info', 'town');
   return { ok: true, message, state };
+}
+
+// 按种子+年份+季节抽取城埠各坊活态街头微奇遇（让每次进城都有新景致与实在收获）
+export function rollDistrictMicroEvent(C, state, districtId) {
+  const pool = C.townPack?.districtMicroEvents?.[districtId];
+  if (!Array.isArray(pool) || !pool.length) return null;
+  const idx = stableIndex(`${state.seed}:${state.year}:${state.season || 0}:${districtId}:micro`, pool.length);
+  const picked = pool[idx];
+  if (!picked) return null;
+  if (picked.delta) applyDelta(C, state, picked.delta);
+  if (picked.econ) applyEconomyDelta(state, picked.econ, { kind: 'town', title: `城埠偶得（${districtId}）` });
+  return picked.text;
 }
 
 // 耗精力实地走动（纯精力预算制：只要剩余精神够即可走访各坊区，同坊区每季限实地走访 1 次，休养类限每回合 1 次；严守年龄常识）
@@ -379,17 +413,20 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
 
   if (districtId === 'home') {
     applyDelta(C, state, { mind: 1, relation: 1, health: 1 });
-    outcomeText = `在${distMeta.name}收拾屋舍、清点柴米账簿，同家人围坐喝了碗热汤，紧绷的神经缓了下来。`;
+    const micro = rollDistrictMicroEvent(C, state, 'home');
+    outcomeText = `在${distMeta.name}收拾屋舍、清点柴米账簿。${micro || '同家人围坐喝了碗热汤，紧绷的神经缓了下来。'}`;
   } else if (districtId === 'workplace') {
     applyDelta(C, state, { craft: 1, fame: 1 });
     applyEconomyDelta(state, { cash: 0.7 }, { kind: 'town', title: `${distMeta.name}加班零用` });
     const projOuts = advanceMatchingProjects(C, state, { careerAction: true });
-    outcomeText = `在${distMeta.name}加了半晌班、把积压的活计与账单理顺，多挣回 0.7 零花钱，同业与管事都看在眼里。${projOuts.length ? ' ' + projOuts.join(' ') : ''}`;
+    const micro = rollDistrictMicroEvent(C, state, 'workplace');
+    outcomeText = `在${distMeta.name}加了半晌班、把积压的活计理顺（零用 +0.7）。${micro ? micro : ''}${projOuts.length ? ' ' + projOuts.join(' ') : ''}`;
   } else if (districtId === 'market') {
     applyDelta(C, state, { network: 1, mind: 1 });
     addChannels(state, ['market', 'conversation']);
     const p = profile.prices;
-    outcomeText = `在${distMeta.name}挨个摊位问过行市：眼下糙米卖价 ${p.grainBuy}、收购价 ${p.grainSell}。街坊议论纷纷，你把物价冷暖记进了心里。`;
+    const micro = rollDistrictMicroEvent(C, state, 'market');
+    outcomeText = `在${distMeta.name}问过行市（糙米卖价 ${p.grainBuy}、回收 ${p.grainSell}）。${micro || '街坊议论纷纷，你把物价冷暖记进了心里。'}`;
   } else if (districtId === 'bank') {
     applyDelta(C, state, { knowledge: 1, network: 1 });
     addChannels(state, ['correspondence']);
@@ -397,20 +434,23 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
       ? '柜台老伙计压低声音提醒：纸钞一日薄过一日，手里留余粮或硬通货才稳妥。'
       : state.year >= 1935 && state.year <= 1945
         ? '掌柜拨着算盘叹气：时局动荡，法币购买力暗暗走低，能置办些实物莫全压现钞。'
-        : '银号柜面秩序尚稳，掌柜也认得你是个守信之人，日后若有急用还可再议。';
-    outcomeText = `在${distMeta.name}向老账房打听市面银根与兑率。${regimeHint}`;
+        : '';
+    const micro = rollDistrictMicroEvent(C, state, 'bank');
+    outcomeText = `在${distMeta.name}探询市面银根与兑率。${regimeHint ? regimeHint + ' ' : ''}${micro || '老掌柜也认得你是个守信之人。'}`;
   } else if (districtId === 'teahouse') {
     applyDelta(C, state, { knowledge: 1, network: 1 });
     addChannels(state, ['newspaper', 'conversation']);
     const transitions = eligibleCareerTransitions(C, state);
     const transHint = transitions.length
-      ? `邻桌熟人顺口说起，眼下城里正有「${transitions.slice(0, 2).map((t) => t.title).join('」「')}」等几处空缺可递投帖。`
-      : '茶客们正传阅新印的日报，谈论各地战讯与物价起落。';
-    outcomeText = `花一壶茶钱在${distMeta.name}从头翻完今日报纸，听街坊细谈时局。${transHint}`;
+      ? `眼下城里正有「${transitions.slice(0, 2).map((t) => t.title).join('」「')}」等几处空缺可递投帖。`
+      : '';
+    const micro = rollDistrictMicroEvent(C, state, 'teahouse');
+    outcomeText = `花一壶茶钱在${distMeta.name}翻阅今日报纸。${micro || ''}${transHint ? ' ' + transHint : ''}`;
   } else if (districtId === 'clinic') {
     const res = applyMedicalTreatment(C, state, distMeta.name);
     if (!res.ok) return res;
-    outcomeText = res.message;
+    const micro = res.stage === 'wellness' ? rollDistrictMicroEvent(C, state, 'clinic') : null;
+    outcomeText = micro ? `${res.message} ${micro}` : res.message;
   } else if (districtId === 'contacts') {
     const contactId = opts.contactId;
     const contact = contactId ? state.contacts?.[contactId] : Object.values(state.contacts || {}).find((c) => isContactMet(state, c));
@@ -524,8 +564,9 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
       addChannels(state, ['correspondence']);
       const projOuts = advanceMatchingProjects(C, state, { projectKind: 'migration' });
       const kinOuts = advanceMatchingProjects(C, state, { projectKind: 'search-kin' });
+      const micro = rollDistrictMicroEvent(C, state, 'port');
       const extra = [...projOuts, ...kinOuts].join(' ');
-      outcomeText = `赴${distMeta.name}打听近日水陆船期车票、顺道托邮路寄出家书，把往来通途的价码与路条规矩摸了个明白。${extra ? ' ' + extra : ''}`;
+      outcomeText = `赴${distMeta.name}打听近日水陆船期车票、顺道托邮路寄出家书。${micro || ''}${extra ? ' ' + extra : ''}`;
     }
   } else {
     return { ok: false, message: `未知的城埠坊区：${districtId}` };

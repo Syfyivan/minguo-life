@@ -10,7 +10,7 @@ import { computeMedicalFee } from './health-gender.js';
 import { buildLifeChapters, buildLifePortrait, buildEndingFacts, buildEndingNarrative, buildAtlasRecord } from './ending.js';
 import { startProject, pauseOrAbandonProject, availableProjectTemplates } from './projects.js';
 import { beginWorkArrangement, submitCareerApplication, eligibleCareerTransitions, routeCareerProfileFor, routeLabelFor, effectiveWorkStatus, retireFromWork } from './career.js';
-import { CURRENCY_REGIME_LABELS, SEASON_NAMES, computeSeasonalPrices, computeClassPosition, getExpenseBreakdown } from './economy.js';
+import { CURRENCY_REGIME_LABELS, SEASON_NAMES, ENTERPRISE_STRATEGIES, ENTERPRISE_TIER_UPGRADES, RESIDENCE_TIERS, HEIRLOOM_CATALOG, computeSeasonalPrices, computeClassPosition, getExpenseBreakdown, manageEnterprise, upgradeResidence, buyHeirloom } from './economy.js';
 import { TOWN_DISTRICTS, PRE1949_RELOCATE_CITIES, computePropertyPrice, getTownProfile, executeFreeTownOp, performDistrictVisit, remainingSeasonSlots, seasonSlotCap } from './town.js';
 import { checkAndTriggerCrisis } from './crisis.js';
 import { exposureSummaryText } from './public-life.js';
@@ -28,6 +28,10 @@ export function createEngine(C) {
     TOWN_DISTRICTS,
     PRE1949_RELOCATE_CITIES,
     ENCOUNTER_TIER_META,
+    ENTERPRISE_STRATEGIES,
+    ENTERPRISE_TIER_UPGRADES,
+    RESIDENCE_TIERS,
+    HEIRLOOM_CATALOG,
 
     createGame: (options) => createGame(C, options),
     stageOf: (age) => stageOf(C, age),
@@ -70,6 +74,9 @@ export function createEngine(C) {
     computeSeasonalPrices,
     computePropertyPrice,
     getExpenseBreakdown: (state) => getExpenseBreakdown(C, state),
+    manageEnterprise: (state, enterpriseId, action, opts) => manageEnterprise(C, state, enterpriseId, action, opts),
+    upgradeResidence: (state) => upgradeResidence(C, state),
+    buyHeirloom: (state, heirloomId) => buyHeirloom(C, state, heirloomId),
     executeFreeTownOp: (state, op) => executeFreeTownOp(C, state, op),
     performDistrictVisit: (state, districtId, opts) => performDistrictVisit(C, state, districtId, opts),
 

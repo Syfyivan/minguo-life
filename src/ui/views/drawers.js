@@ -161,6 +161,7 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
           <div class="holding-cell"><span>家底净值</span><b>${netWorth}</b></div>
           <div class="holding-cell"><span>物价指数</span><b>×${ledger.inflationIndex || 1}</b></div>
         </div>
+        <div class="meta-line" style="margin-top:6px">居所档次：<b>${esc(Game.RESIDENCE_TIERS?.[state.residenceTier || 0]?.name || '简陋租屋 / 老屋')}</b>${(state.heirlooms || []).length ? ` · 珍藏雅物：${state.heirlooms.map((x) => esc(x.name)).join('、')}` : ''}</div>
         ${bd ? `
           <div class="person-item" style="margin-top:8px">
             <b>预计年度收支参考</b>
@@ -282,8 +283,8 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
         <h4>企业经营与阶层位置（${esc(SCALE_TIER_LABELS[cls.highestTier] || '个体谋生')}）</h4>
         ${enterprises.length ? enterprises.map((e) => `
           <div class="person-item">
-            <b>${esc(e.name)}（${esc(SCALE_TIER_LABELS[e.scaleTier] || '小铺')} · ${e.status === 'operating' ? '在营' : e.status === 'liquidated' ? '已清算' : '已止'}）</b>
-            <small>${e.openedYear} 年起${e.closedYear ? `至 ${e.closedYear} 年` : ''} · 雇员 ${e.employees || 1} 人</small>
+            <b>${esc(e.name)}（${esc(SCALE_TIER_LABELS[e.scaleTier] || '小铺')} · ${e.status === 'operating' ? `在营/${esc(Game.ENTERPRISE_STRATEGIES?.[e.strategy]?.label || '稳健现结')}` : e.status === 'liquidated' ? '已清算' : '已交接'}）</b>
+            <small>${e.openedYear} 年起${e.closedYear ? `至 ${e.closedYear} 年` : ''} · 雇员 ${e.employees || 1} 人${e.status === 'operating' ? ` · 备付金 ${e.cash ?? 0}` : ''}</small>
             ${e.lastAnnualSummary ? `<small>${esc(e.lastAnnualSummary)}</small>` : ''}
           </div>
         `).join('') : '<div class="meta-line">当前以受薪或小本谋生为主，尚未挂牌经营字号。</div>'}

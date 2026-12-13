@@ -223,3 +223,118 @@ test('Phase 2: free courtship from real contacts, spouse co-life, child rearing/
   assert.equal(stage2.ok, true);
   assert.equal(med.lived.health.current, null, '恢复期再次复诊调理后应彻底断根康复');
 });
+
+test('Phase 3: enterprise management desk, residence & heirloom consumption loop, project mid-way crossroads, and living town micro-events', () => {
+  // 1. 字号经营台：方略切换、扩充规模、注资/提现、体面盘出
+  const biz = Game.createGame({ familyKey: 'shanghaigongshang', gender: '男', seed: 77 });
+  biz.year = 1930;
+  biz.age = 22;
+  biz.economyLedger.holdings.cash = 35;
+  biz.economicLife.enterprises.push({
+    id: 'ent-test-1',
+    name: '振华印染行',
+    domainKey: 'D43',
+    scaleTier: 'B1',
+    strategy: 'steady',
+    employees: 2,
+    cash: 6,
+    debt: 0,
+    openedYear: 1928,
+    yearsOperating: 2,
+    status: 'operating',
+  });
+  const townWork = renderTownView({ Game, state: biz, activeDistrict: 'workplace' });
+  assert.ok(townWork.includes('字号经营台') && townWork.includes('振华印染行'), '营生坊应渲染在营字号经营台');
+
+  assert.equal(Game.executeFreeTownOp(biz, { type: 'biz-strategy', enterpriseId: 'ent-test-1', strategy: 'generous' }).ok, true);
+  assert.equal(biz.economicLife.enterprises[0].strategy, 'generous');
+
+  assert.equal(Game.executeFreeTownOp(biz, { type: 'biz-upgrade', enterpriseId: 'ent-test-1' }).ok, true);
+  assert.equal(biz.economicLife.enterprises[0].scaleTier, 'B2', '注资扩充后字号规模应由 B1 升至 B2');
+  assert.equal(biz.economicLife.enterprises[0].employees, 5);
+
+  const beforeInject = biz.economicLife.enterprises[0].cash;
+  assert.equal(Game.executeFreeTownOp(biz, { type: 'biz-inject', enterpriseId: 'ent-test-1', amount: 3 }).ok, true);
+  assert.ok(biz.economicLife.enterprises[0].cash > beforeInject);
+
+  const beforeWithdrawCash = biz.economyLedger.holdings.cash;
+  assert.equal(Game.executeFreeTownOp(biz, { type: 'biz-withdraw', enterpriseId: 'ent-test-1' }).ok, true);
+  assert.ok(biz.economyLedger.holdings.cash > beforeWithdrawCash);
+
+  assert.equal(Game.executeFreeTownOp(biz, { type: 'biz-handover', enterpriseId: 'ent-test-1' }).ok, true);
+  assert.equal(biz.economicLife.enterprises[0].status, 'ended-or-transferred');
+
+  // 2. 居所升级与传家雅物购置消费循环（含 1950-1987 大陆购置独院守卫）
+  const live = Game.createGame({ familyKey: 'subeipoor', gender: '女', seed: 88 });
+  live.year = 1933;
+  live.age = 23;
+  live.economyLedger.holdings.cash = 40;
+  assert.equal(live.residenceTier, 0);
+  assert.equal(Game.executeFreeTownOp(live, { type: 'upgrade-residence' }).ok, true);
+  assert.equal(live.residenceTier, 1);
+  assert.equal(Game.executeFreeTownOp(live, { type: 'upgrade-residence' }).ok, true);
+  assert.equal(live.residenceTier, 2);
+
+  // 验证 1960 年大陆不开放升至私人洋楼
+  live.year = 1960;
+  live.post1949Choice = 'mainland';
+  const blockedRes = Game.executeFreeTownOp(live, { type: 'upgrade-residence' });
+  assert.equal(blockedRes.ok, false, '1950-1987 大陆不应允许私人购置独院洋楼');
+
+  // 雅购传家器物并校验终局传记与抽屉显示
+  assert.equal(Game.executeFreeTownOp(live, { type: 'buy-heirloom', heirloomId: 'heirloom-books' }).ok, true);
+  assert.equal(Game.executeFreeTownOp(live, { type: 'buy-heirloom', heirloomId: 'heirloom-books' }).ok, false, '传家雅物不可重复购置');
+  assert.equal(live.heirlooms.length, 1);
+  const billsHtml = renderRightDrawer({ Game, C, state: live, activeTab: 'bills', logPage: 0 });
+  assert.ok(billsHtml.includes('善本古籍与新学丛书箱'), '账单抽屉应展示珍藏雅物与居所档次');
+  const chsLive = Game.buildLifeChapters(live);
+  assert.ok(chsLive[5].text.includes('善本古籍与新学丛书箱') && chsLive[5].text.includes('宽敞厢房'), '终局第六章应织入居所与传家雅物');
+
+  // 3. 企划 50% 中盘风波抉择
+  const pr = Game.createGame({ familyKey: 'tianjinclerks', gender: '男', seed: 23 });
+  pr.year = 1931;
+  pr.age = 20;
+  pr.pacePreference = 'annual-fast';
+  pr.timeMode = 'annual';
+  pr.economyLedger.holdings.cash = 12;
+  const tpl = Game.availableProjectTemplates(pr)[0];
+  assert.ok(tpl, '20 岁应存在可立项个人企划');
+  assert.equal(Game.startProject(pr, tpl.id).ok, true);
+  pr.projects[0].progress = 52;
+  pr.lastEncounterStep = 0;
+  pr.storyArcs.lastFiredStep = 0;
+  Game.advanceYear(pr, ['rest']);
+  while (pr.activeCrisis || pr.storyArcs?.active || pr.activeEncounter) resolveAllBlockingModals(pr);
+  let sawCrossroad = false;
+  while (pr.pendingDecision) {
+    if (String(pr.pendingDecision.id).startsWith('project-crossroad:')) {
+      sawCrossroad = true;
+      Game.choose(pr, 'push-cash');
+      break;
+    }
+    const o = pr.pendingDecision.options.find((x) => x.enabled && !x.hidden);
+    Game.choose(pr, o.id);
+  }
+  assert.equal(sawCrossroad, true, '企划进度过半应触发中盘风波抉择');
+  assert.equal(pr.projects[0].crossroadDone, true);
+  assert.ok(pr.projects[0].progress >= 76, `选择现钞加码后企划进度应跃升（实际 ${pr.projects[0].progress}）`);
+
+  // 4. 城埠八坊活态街头微奇遇：不同年份走访同一坊区呈现不同街头景致
+  const tv = Game.createGame({ familyKey: 'hankoucommerce', gender: '男', seed: 101 });
+  tv.year = 1928;
+  tv.age = 18;
+  tv.spirit = 12;
+  const v1 = Game.performDistrictVisit(tv, 'market');
+  assert.equal(v1.ok, true);
+  tv.year = 1929;
+  tv.townState.visitedThisSeason = [];
+  tv.spirit = 12;
+  const v2 = Game.performDistrictVisit(tv, 'market');
+  assert.equal(v2.ok, true);
+  tv.year = 1930;
+  tv.townState.visitedThisSeason = [];
+  tv.spirit = 12;
+  const v3 = Game.performDistrictVisit(tv, 'market');
+  assert.equal(v3.ok, true);
+  assert.ok(new Set([v1.message, v2.message, v3.message]).size >= 2, '连年走访城埠粮市应随活态微奇遇呈现不同街头景致');
+});

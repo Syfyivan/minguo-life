@@ -5,7 +5,7 @@ import { buildGenderContext, tickHealthAndBody, shouldDieThisYear } from './heal
 import { setRoute, beginWorkArrangement, processWorkArrangement, processCareerApplications, submitCareerApplication, resolveEmployment, resolveLaterLifeEmployment, recordAnnualCareerWork, routeCareerProfileFor, syncCareerSeniorityAndRetirement, retireFromWork } from './career.js';
 import { tickParentsLifecycle, tickSpouseAndMarriage, tickChildrenLifecycle, tickAutonomousPeople, applyRelationshipEntry, applyRelationshipResolution, resolvePost1949Relationship, applyFamilyFuture, buildChildMilestoneDecisions, applyChildMilestoneChoice } from './relationships.js';
 import { applyPublicEffect, tickPublicLifeDynamics, publicConditionResult } from './public-life.js';
-import { startProject } from './projects.js';
+import { startProject, buildProjectCrossroadDecisions, applyProjectCrossroadChoice } from './projects.js';
 import { matchesScope, processOrdinaryLife, processEraEvents, resolveSceneText, composeSeasonalStory } from './events.js';
 import { gateResult, describeEffects, processActions, recommendedActions } from './actions.js';
 import { composeInnerThought } from './inner-voice.js';
@@ -56,8 +56,8 @@ export function optionAvailability(C, state, option) {
 }
 
 export function presentDecision(C, state, decision) {
-  // 动态子女择校/分流/婚嫁抉择已自带完整 options 与可用性
-  if (String(decision.id || '').startsWith('child-')) {
+  // 动态子女择校/分流/婚嫁抉择与企划 50% 中盘风波已自带完整 options 与可用性
+  if (String(decision.id || '').startsWith('child-') || String(decision.id || '').startsWith('project-crossroad:')) {
     return Object.assign({ year: state.year }, decision);
   }
   const promptByGender = decision.promptByGender?.[state.identity.gender];
@@ -111,13 +111,15 @@ export function collectDecisions(C, state) {
   });
 
   const childDecs = buildChildMilestoneDecisions(state);
-  const allMatched = [...matched, ...childDecs];
+  const projectDecs = buildProjectCrossroadDecisions(state);
+  const allMatched = [...matched, ...childDecs, ...projectDecs];
 
   const priorityOf = (dec) => {
     if (dec.id === 'final-1949' || dec.id === 'post49-arrival') return 100;
     if (dec.urgency === 'critical' || dec.year === 1937 || dec.year === 1948) return 85;
     if (has(deferredIds, dec.id)) return 75;
     if (String(dec.id || '').startsWith('child-')) return 70;
+    if (String(dec.id || '').startsWith('project-crossroad:')) return 68;
     if (dec.families && dec.families.length) return 65;
     return 50;
   };
@@ -127,7 +129,9 @@ export function collectDecisions(C, state) {
   const thisYear = allMatched.slice(0, cap);
   const overflow = allMatched.slice(cap);
 
-  state.deferredDecisions = overflow.filter((d) => !String(d.id || '').startsWith('child-')).map((d) => d.id);
+  state.deferredDecisions = overflow
+    .filter((d) => !String(d.id || '').startsWith('child-') && !String(d.id || '').startsWith('project-crossroad:'))
+    .map((d) => d.id);
   thisYear.forEach((d) => {
     const idx = state.deferredDecisions.indexOf(d.id);
     if (idx >= 0) state.deferredDecisions.splice(idx, 1);
@@ -468,6 +472,7 @@ export function choose(C, state, optionId) {
   if (option.relationshipResolution) applyRelationshipResolution(state, option.relationshipResolution);
   if (decision.id === 'family-future') applyFamilyFuture(C, state, option.id);
   if (String(decision.id || '').startsWith('child-')) applyChildMilestoneChoice(C, state, decision.id, option.id);
+  if (String(decision.id || '').startsWith('project-crossroad:')) applyProjectCrossroadChoice(C, state, decision.id, option.id);
   if (option.enterpriseStart) startDecisionEnterprise(C, state, option.enterpriseStart, `decision:${decision.id}:${option.id}`);
   if (option.spouseStatus && state.subjects?.spouse) state.subjects.spouse.status = option.spouseStatus;
 

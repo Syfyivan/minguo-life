@@ -1,7 +1,7 @@
 // 死亡发生与确认、7 章个人传记 + 8 张具体生活画像与跨局「民国众生图鉴」提取
 import { addFact, addLog } from './utils.js';
 import { routeLabelFor, ensureEmployment } from './career.js';
-import { ensureEconomicLife } from './economy.js';
+import { ensureEconomicLife, RESIDENCE_TIERS, ENTERPRISE_STRATEGIES } from './economy.js';
 import { ensurePublicLife } from './public-life.js';
 
 export function deathCause(state) {
@@ -31,7 +31,10 @@ export function buildLifePortrait(C, state) {
   const lived = state.lived || {};
   const career = lived.career || {};
   const econ = ensureEconomicLife(state);
-  const operatingOrPast = econ.enterprises.map((e) => `${e.name}（${SCALE_TIER_NAMES[e.scaleTier] || '街面小铺'}，${e.closedYear ? `${e.openedYear}–${e.closedYear}` : `${e.openedYear} 年起`}）`);
+  const operatingOrPast = econ.enterprises.map((e) => {
+    const stratLabel = ENTERPRISE_STRATEGIES[e.strategy]?.label;
+    return `${e.name}（${SCALE_TIER_NAMES[e.scaleTier] || '街面小铺'}${stratLabel ? `·${stratLabel}` : ''}，${e.closedYear ? `${e.openedYear}–${e.closedYear}` : `${e.openedYear} 年起`}）`;
+  });
   const domainChain = (state.domainHistory || []).map((d) => `${domainNameFor(C, d.domainKey)}（${d.startYear}${d.endYear ? `–${d.endYear}` : '起'}）`).join(' → ');
 
   const careerText = career.role
@@ -132,6 +135,14 @@ export function buildLifeChapters(C, state) {
     .slice(0, 3)
     .map(([k]) => passionNames[k] || k);
   const passionSentence = topPassions.length ? `平生闲趣雅好：偏爱${topPassions.join('、')}，在柴米风浪之外留住了一份自我天地。` : '';
+  const resName = (state.residenceTier || 0) >= 1 ? RESIDENCE_TIERS[state.residenceTier]?.name : '';
+  const heirloomNames = (state.heirlooms || []).map((x) => `「${x.name}」`);
+  const livingSentence = [
+    resName ? `生前安居于「${resName}」` : '',
+    heirloomNames.length ? `家中珍藏传家雅物：${heirloomNames.slice(0, 4).join('、')}` : '',
+  ].filter(Boolean).join('，');
+  const livingTail = livingSentence ? `${livingSentence}。` : '';
+
   const seniorSentence = [
     state.seniorMemoirCount ? `晚年灯下整理平生口述回忆录 ${state.seniorMemoirCount} 册留传后人` : '',
     state.seniorCharityCount ? `捐资修桥助学与街坊义诊 ${state.seniorCharityCount} 次` : '',
@@ -170,7 +181,7 @@ export function buildLifeChapters(C, state) {
     {
       key: 'late-life',
       title: '六、中晚年、半生羁绊与奇遇回响',
-      text: `${([state.post1949?.livelihoodLater, state.post1949?.correspondence, state.post1949?.care, state.post1949?.legacy].filter(Boolean).join('；') || '晚年放慢脚步，整理旧信与余生照料').replace(/[。；]$/, '')}。${seniorTail}${passionSentence}${arcSummarySentence}${miracleAndPayoffFacts.length ? `平生难忘奇遇与因果回响：${miracleAndPayoffFacts.join(' ')} ` : ''}${portrait.children}${portrait.health}`,
+      text: `${([state.post1949?.livelihoodLater, state.post1949?.correspondence, state.post1949?.care, state.post1949?.legacy].filter(Boolean).join('；') || '晚年放慢脚步，整理旧信与余生照料').replace(/[。；]$/, '')}。${livingTail}${seniorTail}${passionSentence}${arcSummarySentence}${miracleAndPayoffFacts.length ? `平生难忘奇遇与因果回响：${miracleAndPayoffFacts.join(' ')} ` : ''}${portrait.children}${portrait.health}`,
     },
     {
       key: 'death',

@@ -234,6 +234,289 @@ function baseRoleAnnualIncome(C, state) {
   return base * genderPayFactor;
 }
 
+export const ENTERPRISE_STRATEGIES = {
+  steady: {
+    key: 'steady',
+    label: '稳健现结',
+    desc: '现银结账、低负债稳步经营，风浪最轻',
+    revFactor: 1.0,
+    swingBase: 0.88,
+    swingSpan: 0.24,
+    payrollFactor: 1.0,
+    fameDelta: 0,
+  },
+  expand: {
+    key: 'expand',
+    label: '薄利扩销',
+    desc: '放账扩产、营收上限高但现金流起伏更大',
+    revFactor: 1.22,
+    swingBase: 0.76,
+    swingSpan: 0.48,
+    payrollFactor: 1.04,
+    fameDelta: 1,
+  },
+  generous: {
+    key: 'generous',
+    label: '厚薪分红',
+    desc: '善待伙计与老主顾，分红稍薄但口碑声望稳升、遇险更抗压',
+    revFactor: 0.96,
+    swingBase: 0.90,
+    swingSpan: 0.20,
+    payrollFactor: 1.12,
+    fameDelta: 2,
+  },
+};
+
+export const ENTERPRISE_TIER_UPGRADES = {
+  B0: { nextTier: 'B1', label: '租下固定铺面挂牌', cashCost: 4.5, addEmployees: 1, fameGain: 2 },
+  B1: { nextTier: 'B2', label: '添置机具扩充字号', cashCost: 9.0, addEmployees: 3, fameGain: 3 },
+  B2: { nextTier: 'B3', label: '开设联号与专职账房', cashCost: 16.0, addEmployees: 6, fameGain: 4 },
+  B3: { nextTier: 'B4', label: '扩建厂栈成商埠名号', cashCost: 26.0, addEmployees: 12, fameGain: 6 },
+  B4: { nextTier: 'B5', label: '联合财团建区域大字号', cashCost: 42.0, addEmployees: 22, fameGain: 8 },
+};
+
+export const RESIDENCE_TIERS = [
+  { tier: 0, name: '简陋租屋 / 老屋', cost: 0, desc: '挡风遮雨的起家之处，省俭度日。', healthKeep: 0, mindGain: 0, positionGain: 0, fameGain: 0 },
+  { tier: 1, name: '整饬砖瓦安居', cost: 6, desc: '翻修屋瓦、添置齐整家具与炉具，冬暖夏凉，年终稳健养身。', healthKeep: 1, mindGain: 2, positionGain: 3, fameGain: 1 },
+  { tier: 2, name: '宽敞厢房 / 独院小宅', cost: 16, desc: '自置独立堂屋与院落，招待亲友、延师课子皆体面从容。', healthKeep: 1, mindGain: 3, positionGain: 5, fameGain: 3 },
+  { tier: 3, name: '敞亮洋楼 / 书香大院', cost: 32, desc: '院落宽深、窗明几净，备有独立书房与药柜，足慰平生辛劳。', healthKeep: 2, mindGain: 4, positionGain: 6, fameGain: 6 },
+];
+
+export const HEIRLOOM_CATALOG = [
+  { id: 'heirloom-books', name: '善本古籍与新学丛书箱', cost: 4.5, desc: '囊括经史、报刊合订与实用算学书，灯下翻阅受益终身。', delta: { knowledge: 3, mind: 2 } },
+  { id: 'heirloom-sewing', name: '脚踏铁架缝纫机', cost: 6.0, desc: '全家衣裳缝补与接零活的传家耐用品，逢荒年还能替人裁衣贴补。', delta: { craft: 3, relation: 2 }, econ: { toolsAndStock: 2 } },
+  { id: 'heirloom-gramophone', name: '手摇留声机与京昆唱片', cost: 7.5, desc: '逢年过节摇起曲柄，满屋京韵丝竹，亲友街坊都爱来坐。', delta: { mind: 3, relation: 3 } },
+  { id: 'heirloom-camera', name: '折叠胶片相机与暗房盒', cost: 10.0, desc: '替一家老小与老街旧友留住半世容颜，闲时亦能冲印寄人。', delta: { craft: 3, fame: 3 } },
+  { id: 'heirloom-scroll', name: '名家水墨中堂立轴', cost: 14.0, desc: '悬于堂屋正中，文人客商登门皆赞主家雅趣与眼界。', delta: { fame: 4, mind: 3 } },
+  { id: 'heirloom-watch', name: '瑞士金壳怀表', cost: 18.0, desc: '走时分秒不差，既是商埠体面信物，乱世亦具硬通货成色。', delta: { fame: 4, position: 3 }, econ: { goldOrFx: 2 } },
+];
+
+export function ensureLivingAssets(state) {
+  if (!state) return;
+  if (!Number.isInteger(state.residenceTier)) {
+    const tier = FAMILY_ECONOMY_PRESETS[state.familyKey]?.tier || 'artisan';
+    state.residenceTier = ['gentry', 'merchant', 'qiaoxiang', 'capitalist'].includes(tier) ? 1 : 0;
+  }
+  state.residenceTier = clamp(state.residenceTier, 0, RESIDENCE_TIERS.length - 1);
+  if (!Array.isArray(state.heirlooms)) state.heirlooms = [];
+}
+
+export function upgradeResidence(C, state) {
+  ensureLivingAssets(state);
+  const ledger = ensureEconomyLedger(state);
+  const h = ledger.holdings;
+  const nextTier = state.residenceTier + 1;
+  if (nextTier >= RESIDENCE_TIERS.length) {
+    return { ok: false, message: '居所已是最敞亮体面的院落，无需再行扩建。' };
+  }
+  const spec = RESIDENCE_TIERS[nextTier];
+  const isMainlandRestricted = state.year >= 1950 && state.year <= 1987 && (!state.post1949Choice || state.post1949Choice === 'mainland');
+  if (isMainlandRestricted && nextTier >= 2) {
+    return { ok: false, message: '1950–1987 年大陆实行公有与单位分房制度，暂不开放私人置办独院洋楼（但仍可整饬翻修当前居室）。' };
+  }
+  if ((h.cash || 0) < spec.cost) {
+    return { ok: false, message: `升级至「${spec.name}」需现钞 ${spec.cost}（当前仅 ${h.cash || 0}）。` };
+  }
+  h.cash = round1(h.cash - spec.cost);
+  if (nextTier >= 2) {
+    h.property = round1((h.property || 0) + (nextTier === 2 ? 2 : 4));
+  }
+  state.residenceTier = nextTier;
+  state.res.position = clamp(round1((state.res.position || 20) + spec.positionGain), 0, 100);
+  state.attrs.mind = clamp(round1((state.attrs.mind || 20) + spec.mindGain), 0, 100);
+  if (spec.fameGain) state.attrs.fame = clamp(round1((state.attrs.fame || 10) + spec.fameGain), 0, 100);
+  state.res.health = clamp(round1((state.res.health || 50) + 2), 0, 100);
+
+  recordLedgerTransaction(state, {
+    kind: 'living',
+    title: `居所升级：${spec.name}`,
+    cash: -spec.cost,
+    property: nextTier >= 2 ? (nextTier === 2 ? 2 : 4) : 0,
+    note: spec.desc,
+  });
+  addFact(state, {
+    id: `residence-tier:${nextTier}`,
+    kind: 'life',
+    text: `${state.year} 年攒资将居所升级为「${spec.name}」，一家老小住得更安稳体面。`,
+    source: 'living-assets',
+    ending: nextTier >= 2,
+  });
+  syncMoneyFromLedger(state);
+  return {
+    ok: true,
+    tier: nextTier,
+    message: `花费现钞 ${spec.cost} 置办妥当，一家人搬进「${spec.name}」——${spec.desc}`,
+  };
+}
+
+export function buyHeirloom(C, state, heirloomId) {
+  ensureLivingAssets(state);
+  const spec = HEIRLOOM_CATALOG.find((item) => item.id === heirloomId);
+  if (!spec) return { ok: false, message: '未找到这件器物。' };
+  if (state.heirlooms.some((x) => x.id === heirloomId)) {
+    return { ok: false, message: `家中已经珍藏了「${spec.name}」，不必重复购置。` };
+  }
+  const ledger = ensureEconomyLedger(state);
+  const h = ledger.holdings;
+  if ((h.cash || 0) < spec.cost) {
+    return { ok: false, message: `购置「${spec.name}」需现钞 ${spec.cost}（当前仅 ${h.cash || 0}）。` };
+  }
+  h.cash = round1(h.cash - spec.cost);
+  if (spec.econ) {
+    Object.entries(spec.econ).forEach(([k, v]) => {
+      h[k] = round1((h[k] || 0) + v);
+    });
+  }
+  Object.entries(spec.delta || {}).forEach(([k, v]) => {
+    if (k in state.attrs) state.attrs[k] = clamp(round1((state.attrs[k] || 0) + v), 0, 100);
+    else if (k in state.res) state.res[k] = clamp(round1((state.res[k] || 0) + v), 0, 100);
+  });
+  state.heirlooms.push({ id: spec.id, name: spec.name, year: state.year });
+  recordLedgerTransaction(state, Object.assign({
+    kind: 'living',
+    title: `雅购传家物：${spec.name}`,
+    cash: -spec.cost,
+    note: spec.desc,
+  }, spec.econ || {}));
+  addFact(state, {
+    id: `heirloom:${spec.id}`,
+    kind: 'life',
+    text: `${state.year} 年花现钞 ${spec.cost} 购入「${spec.name}」留作传家雅物。`,
+    source: 'living-assets',
+    ending: state.heirlooms.length <= 3,
+  });
+  syncMoneyFromLedger(state);
+  return {
+    ok: true,
+    item: spec,
+    message: `花现钞 ${spec.cost} 收入「${spec.name}」摆进家中——${spec.desc}`,
+  };
+}
+
+export function manageEnterprise(C, state, enterpriseId, action, opts = {}) {
+  const econ = ensureEconomicLife(state);
+  const ent = enterpriseId
+    ? econ.enterprises.find((e) => e.id === enterpriseId && e.status === 'operating')
+    : econ.enterprises.find((e) => e.status === 'operating');
+  if (!ent) return { ok: false, message: '名下当前没有正在经营的字号。' };
+  const ledger = ensureEconomyLedger(state);
+  const h = ledger.holdings;
+
+  if (action === 'strategy') {
+    const strat = ENTERPRISE_STRATEGIES[opts.strategy];
+    if (!strat) return { ok: false, message: '未知的字号经营方略。' };
+    if ((ent.strategy || 'steady') === strat.key) return { ok: false, message: `「${ent.name}」当前正是「${strat.label}」方略。` };
+    ent.strategy = strat.key;
+    return { ok: true, message: `将字号「${ent.name}」的经营方略调整为「${strat.label}」：${strat.desc}。` };
+  }
+
+  if (action === 'upgrade') {
+    const isMainlandRestricted = state.year >= 1956 && state.year <= 1978 && (!state.post1949Choice || state.post1949Choice === 'mainland');
+    if (isMainlandRestricted) {
+      return { ok: false, message: '1956–1978 年大陆实行公私合营与计划体制，暂不开放私营字号扩张升级。' };
+    }
+    const curTier = ent.scaleTier || 'B1';
+    const spec = ENTERPRISE_TIER_UPGRADES[curTier];
+    if (!spec) return { ok: false, message: `「${ent.name}」已达 ${curTier} 规模，眼下无更高扩张阶梯。` };
+    if ((h.cash || 0) < spec.cashCost) {
+      return { ok: false, message: `将「${ent.name}」扩充至 ${spec.nextTier}（${spec.label}）需现钞 ${spec.cashCost}（当前 ${h.cash || 0}）。` };
+    }
+    h.cash = round1(h.cash - spec.cashCost);
+    h.toolsAndStock = round1((h.toolsAndStock || 0) + 1.5);
+    ent.scaleTier = spec.nextTier;
+    ent.employees = (ent.employees || 1) + spec.addEmployees;
+    ent.cash = round1((ent.cash || 0) + Math.round(spec.cashCost * 0.25 * 10) / 10);
+    state.attrs.fame = clamp(round1((state.attrs.fame || 10) + spec.fameGain), 0, 100);
+    state.res.position = clamp(round1((state.res.position || 20) + 3), 0, 100);
+    if (state.lived?.career?.business) state.lived.career.business.employees = ent.employees;
+    recordLedgerTransaction(state, {
+      kind: 'enterprise',
+      title: `字号扩充：${ent.name}（升至 ${spec.nextTier}）`,
+      cash: -spec.cashCost,
+      toolsAndStock: 1.5,
+      note: `${spec.label}，雇员增至 ${ent.employees} 人`,
+    });
+    addFact(state, {
+      id: `enterprise-upgrade:${ent.id}:${spec.nextTier}`,
+      kind: 'enterprise',
+      text: `${state.year} 年注资扩充字号「${ent.name}」至 ${spec.nextTier}（${spec.label}，雇员 ${ent.employees} 人）。`,
+      source: 'enterprise-desk',
+      ending: true,
+    });
+    state.classPosition = computeClassPosition(state);
+    syncMoneyFromLedger(state);
+    return {
+      ok: true,
+      message: `投入现钞 ${spec.cashCost}，顺利替「${ent.name}」完成「${spec.label}」，规模升至 ${spec.nextTier}（雇员 ${ent.employees} 人，声望 +${spec.fameGain}）。`,
+    };
+  }
+
+  if (action === 'inject') {
+    const amt = Math.min(Number(opts.amount || 3.0), h.cash || 0);
+    if (amt < 1.0) return { ok: false, message: '手头现钞不足 1.0，暂无法向字号注资周转。' };
+    const cleanAmt = round1(amt);
+    h.cash = round1(h.cash - cleanAmt);
+    ent.cash = round1((ent.cash || 0) + cleanAmt);
+    if (ent.distressYears > 0 && ent.cash >= 0) ent.distressYears = Math.max(0, ent.distressYears - 1);
+    recordLedgerTransaction(state, {
+      kind: 'enterprise',
+      title: `向字号「${ent.name}」注资周转`,
+      cash: -cleanAmt,
+      note: `字号账面备付金增至 ${ent.cash}`,
+    });
+    syncMoneyFromLedger(state);
+    return { ok: true, message: `从家计账划出 ${cleanAmt} 现钞注入「${ent.name}」账面（字号备付金升至 ${ent.cash}），稳住了雇员工钱与货款周转。` };
+  }
+
+  if (action === 'withdraw') {
+    const reserve = Number(ent.cash || 0);
+    if (reserve < 4.0) return { ok: false, message: `「${ent.name}」账面备付金仅 ${reserve}（须留足 2.0 运营底金，满 4.0 方可提现）。` };
+    const draw = round1(Math.min(3.5, reserve - 2.0));
+    ent.cash = round1(reserve - draw);
+    h.cash = round1((h.cash || 0) + draw);
+    recordLedgerTransaction(state, {
+      kind: 'enterprise',
+      title: `从字号「${ent.name}」提取盈余`,
+      cash: draw,
+      note: `字号留存备付金 ${ent.cash}`,
+    });
+    syncMoneyFromLedger(state);
+    return { ok: true, message: `从「${ent.name}」账面盈余中提取 ${draw} 现钞转入家计账本（字号留存 ${ent.cash} 备付）。` };
+  }
+
+  if (action === 'handover') {
+    if (state.year <= ent.openedYear && (ent.yearsOperating || 0) < 1) {
+      return { ok: false, message: '字号刚刚挂牌尚不足一年，须至少经营满一年方可议价交接盘出。' };
+    }
+    const baseVal = (TIER_BASE_REVENUE[ent.scaleTier] || 5.0) * 0.72;
+    const payout = round1(clamp(baseVal + Math.max(0, ent.cash || 0) * 0.55, 2.0, 36.0));
+    ent.status = 'ended-or-transferred';
+    ent.closedYear = state.year;
+    ent.closureReason = '体面出让交接字号股权与商誉';
+    h.cash = round1((h.cash || 0) + payout);
+    if (state.lived?.career?.business) state.lived.career.business.active = false;
+    econ.history.push({ year: state.year, kind: 'enterprise-handover', entityId: ent.id, text: `体面出让交接「${ent.name}」，收回股本与商誉现钞 ${payout}。` });
+    recordLedgerTransaction(state, {
+      kind: 'enterprise',
+      title: `体面盘出交接字号「${ent.name}」`,
+      cash: payout,
+      note: `按 ${ent.scaleTier} 规模与账面存底议价结算`,
+    });
+    addFact(state, {
+      id: `enterprise-handover:${ent.id}:${state.year}`,
+      kind: 'enterprise',
+      text: `${state.year} 年将经营 ${Math.max(1, state.year - ent.openedYear)} 年的字号「${ent.name}」体面交接出让，收回股本 ${payout}。`,
+      source: 'enterprise-desk',
+      ending: true,
+    });
+    state.classPosition = computeClassPosition(state);
+    syncMoneyFromLedger(state);
+    return { ok: true, message: `请中人清点存货与商誉后，将「${ent.name}」体面交接出让，回笼现钞 ${payout}，此后一身轻省。` };
+  }
+
+  return { ok: false, message: `未知的字号操作：${action}` };
+}
+
 const TIER_BASE_REVENUE = { B0: 1.6, B1: 3.0, B2: 5.5, B3: 9.5, B4: 16.0, B5: 26.0, B6: 42.0 };
 
 function settleEnterprises(C, state, ledger) {
@@ -253,6 +536,8 @@ function settleEnterprises(C, state, ledger) {
 
     const tier = ent.scaleTier || (ent.employees >= 20 ? 'B4' : ent.employees >= 6 ? 'B3' : ent.employees >= 1 ? 'B2' : 'B1');
     ent.scaleTier = tier;
+    const strat = ENTERPRISE_STRATEGIES[ent.strategy] || ENTERPRISE_STRATEGIES.steady;
+    ent.strategy = strat.key;
     const baseRev = TIER_BASE_REVENUE[tier] || 5.0;
     const marketFactor = (state.year >= 1937 && state.year <= 1945) ? 0.70
       : (state.year === 1948 || state.year === 1949) ? 0.55
@@ -261,15 +546,15 @@ function settleEnterprises(C, state, ledger) {
       : 1.0;
 
     const skillBonus = 0.82 + 0.36 * clamp(((state.attrs.craft || 30) + (state.attrs.knowledge || 30) + (state.attrs.network || 30)) / 300, 0, 1);
-    const swing = 0.84 + random(state) * 0.34;
-    const revenue = round1(baseRev * marketFactor * skillBonus * swing);
-    const payroll = round1(Math.max(0.55, (ent.employees || 1) * 0.68));
+    const swing = strat.swingBase + random(state) * strat.swingSpan;
+    const revenue = round1(baseRev * marketFactor * skillBonus * strat.revFactor * swing);
+    const payroll = round1(Math.max(0.55, (ent.employees || 1) * 0.68 * strat.payrollFactor));
     const overhead = round1(baseRev * 0.40 * (ledger.inflationIndex > 1.2 ? 1.18 : 1.0));
     const debtCost = round1((ent.debt || 0) * 0.11);
     const net = round1(revenue - payroll - overhead - debtCost);
 
     ent.cash = round1((ent.cash ?? baseRev * 0.8) + net);
-    ent.lastAnnualSummary = `${state.year} 年营收 ${revenue}，工薪与成本 ${round1(payroll + overhead + debtCost)}，结余 ${net >= 0 ? '+' + net : net}`;
+    ent.lastAnnualSummary = `${state.year} 年（${strat.label}）营收 ${revenue}，成本 ${round1(payroll + overhead + debtCost)}，结余 ${net >= 0 ? '+' + net : net}（备付 ${ent.cash}）`;
     ent.yearsOperating = (ent.yearsOperating || 0) + 1;
 
     if (net > 0) {
@@ -277,7 +562,11 @@ function settleEnterprises(C, state, ledger) {
       const dividend = round1(net * shareRatio);
       totalOwnerNet += dividend;
       ent.cash = round1(ent.cash - dividend);
-    } else if (ent.cash < -baseRev * 0.7) {
+      if (strat.fameDelta) {
+        state.attrs.fame = clamp(round1((state.attrs.fame || 10) + strat.fameDelta), 0, 100);
+        if (strat.key === 'generous') state.res.relation = clamp(round1((state.res.relation || 40) + 1), 0, 100);
+      }
+    } else if (ent.cash < -baseRev * (strat.key === 'generous' ? 0.9 : 0.7)) {
       // 真实经营危机：可能陷入严重亏损或被迫清算
       ent.distressYears = (ent.distressYears || 0) + 1;
       if (ent.distressYears >= 2) {
@@ -676,6 +965,16 @@ export function settleAnnualEconomy(C, state, opts = {}) {
     });
   }
 
+  // 居所品质与传家雅物带来的细水长流滋养（宽裕生活换取真实身心余裕）
+  ensureLivingAssets(state);
+  const resSpec = RESIDENCE_TIERS[state.residenceTier || 0];
+  if (resSpec && resSpec.healthKeep > 0 && state.age >= 18) {
+    state.res.health = clamp(round1((state.res.health || 50) + resSpec.healthKeep), 0, 100);
+    if (state.residenceTier >= 2) {
+      state.attrs.mind = clamp(round1((state.attrs.mind || 20) + 0.5), 0, 100);
+    }
+  }
+
   // 更新多维阶层状态 classPosition
   state.classPosition = computeClassPosition(state);
 
@@ -742,6 +1041,7 @@ export function startDecisionEnterprise(C, state, config, sourceId) {
     domainKey,
     kind: config.kind || 'small-enterprise',
     scaleTier,
+    strategy: config.strategy || 'steady',
     workplace: config.workplace || state.lived?.career?.workplace || state.identity.place,
     supplier: config.supplier || null,
     product: config.product || null,

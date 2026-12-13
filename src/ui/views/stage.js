@@ -76,6 +76,7 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers, attrsOpen =
       <div class="year-badge">${esc(yearBadgeText)}</div>
       <div class="meta-line">所在：${esc(place)}</div>
       <div class="meta-line">营生：${esc(roleLine)}</div>
+      ${(state.residenceTier || 0) >= 1 || (state.heirlooms || []).length ? `<div class="meta-line">居所：${esc(Game.RESIDENCE_TIERS?.[state.residenceTier || 0]?.name || '老屋')}${(state.heirlooms || []).length ? ` · 传家雅物 ${state.heirlooms.length} 件` : ''}</div>` : ''}
       ${operatingBiz.length ? `<div class="meta-line" style="color:var(--pine)">在营字号：${operatingBiz.map((e) => `${esc(e.name)}（${esc(SCALE_TIER_LABELS[e.scaleTier] || '小铺')}）`).join('、')}</div>` : ''}
       ${state.lived?.health?.current?.status === 'active' ? `<div class="meta-line" style="color:var(--seal);font-weight:700">⚠ 眼下病痛：${esc(state.lived.health.current.condition)}</div>` : ''}
       ${state.lived?.health?.current?.status === 'recovering' ? `<div class="meta-line" style="color:var(--amber);font-weight:700">✚ 恢复静养：${esc(state.lived.health.current.condition)}（宜复诊忌透支）</div>` : ''}
