@@ -1,11 +1,13 @@
 {
-  "name": "minguo-life-text-prototype",
-  "version": "0.7.24",
+  "name": "minguo-life-text-demo",
+  "version": "1.0.0",
   "private": true,
-  "description": "民国人生从出生到死亡的具体生活文字验证版",
+  "description": "《民国人生》v1.0.0 零构建原生 ES Modules 具体生活文字版（对齐 design-v3.0.0 / schema 7）",
   "scripts": {
-    "test": "node --test tests/*.test.mjs",
+    "audit": "node scripts/audit-content-quality.mjs",
+    "test": "node --test tests/v3-*.test.mjs",
     "regression": "node demo-regression.mjs",
-    "verify": "npm test && npm run regression"
+    "balance": "node scripts/balance-sim.mjs",
+    "verify": "npm run audit && npm test && npm run regression && npm run balance"
   }
 }

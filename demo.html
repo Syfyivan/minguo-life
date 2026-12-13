@@ -1,625 +1,70 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="icon" href="data:,">
-<title>民国人生 · 具体生活文字版 Demo v0.7.24</title>
-<style>
-@font-face{font-family:Lora;src:url('./_shared/fonts/Lora-Regular.ttf') format('truetype');font-display:swap}
-@font-face{font-family:Lora;src:url('./_shared/fonts/Lora-Bold.ttf') format('truetype');font-weight:700;font-display:swap}
-@font-face{font-family:Pixel;src:url('./_shared/fonts/PixelifySans-Medium.ttf') format('truetype');font-display:swap}
-:root{--paper:#f3e9d6;--paper2:#eaddc4;--ink:#382c22;--muted:#76654f;--rule:#c9b184;--red:#9f332b;--green:#356b64;--gold:#bd7d15;--blue:#506d8b}
-*{box-sizing:border-box}
-body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.65 Lora,'Songti SC','STSong',serif;background-image:repeating-linear-gradient(0deg,transparent,transparent 31px,rgba(53,107,100,.05) 31px,rgba(53,107,100,.05) 32px)}
-button,input,select{font:inherit}
-button{cursor:pointer}
-button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.wrap{max-width:1040px;margin:auto;padding:0 22px 72px}
-.pix{font-family:Pixel,monospace;letter-spacing:.03em}
-.cover{text-align:center;padding:36px 20px 12px}
-.seal{display:inline-block;padding:7px 11px;color:#fff;background:var(--red);border:2px solid #74251f;border-radius:4px;transform:rotate(-3deg);font:12px/1.2 Pixel,monospace}
-h1{margin:.25em 0 .05em;font-size:32px}
-.sub{color:var(--muted);font-style:italic}
-.nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
-.nav a,.btn{border:1px solid var(--rule);border-radius:6px;background:var(--paper2);color:var(--ink);padding:7px 12px;text-decoration:none;font-family:Pixel,monospace}
-.btn:hover,.nav a:hover{border-color:var(--red);color:var(--red)}
-.btn.primary{background:var(--red);border-color:#74251f;color:#fff}
-.btn.green{background:var(--green);border-color:#244c47;color:#fff}
-.btn:disabled{opacity:.45;cursor:not-allowed}
-.screen{display:none}.screen.on{display:block}
-.note{margin:1em 0;padding:12px 16px;background:var(--paper2);border-left:4px solid var(--green);border-radius:0 6px 6px 0;font-size:14px}
-.note.warn{border-left-color:var(--red)}
-.tag{display:block;margin-bottom:3px;color:var(--green);font:12px Pixel,monospace}
-.families{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:1.2em 0}
-.family{padding:16px;background:var(--paper2);border:1px solid var(--rule);border-top:4px solid var(--green);border-radius:10px}
-.family h3{margin:0 0 4px}.family .place{color:var(--muted);font-size:13px}.family .motif{min-height:106px;font-size:13px}
-.start-fields{display:grid;grid-template-columns:1fr 76px minmax(122px,1.2fr);gap:8px;margin:12px 0}.start-fields label{font-size:12px;color:var(--muted)}
-.start-fields input,.start-fields select{width:100%;margin-top:3px;padding:7px;border:1px solid var(--rule);border-radius:5px;background:var(--paper)}
-.seed-row{display:flex;gap:5px;align-items:center}.seed-row input{min-width:0}.seed-row .btn{width:auto;padding:5px 8px;font-size:10px;white-space:nowrap}.field-help{display:block;margin-top:4px;color:var(--muted);font-size:10px;line-height:1.35}
-.family .btn{width:100%}
-.hud{position:sticky;top:0;z-index:10;margin:1em 0;padding:12px 16px;background:rgba(234,221,196,.96);border:1px solid var(--rule);border-radius:10px;box-shadow:0 2px 9px rgba(0,0,0,.08)}
-.hud-top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px dashed var(--rule);padding-bottom:8px;margin-bottom:8px}.who{font-weight:700}.stage{margin-left:7px;padding:2px 7px;border-radius:3px;color:#fff;background:var(--green);font:10px Pixel,monospace}.time{color:var(--red);font:13px Pixel,monospace}
-.bars{display:grid;grid-template-columns:repeat(2,1fr);gap:5px 20px}.bar{display:grid;grid-template-columns:56px 1fr 42px;gap:8px;align-items:center;font-size:12px}.track{height:8px;background:rgba(0,0,0,.09);border-radius:6px;overflow:hidden}.fill{display:block;height:100%;background:var(--green)}.bar.resource .fill{background:var(--gold)}.value{text-align:right;font:11px Pixel,monospace}
-.status-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:12px;margin:12px 0}.status-card{padding:12px 14px;background:var(--paper2);border:1px solid var(--rule);border-radius:8px}.status-card h3{margin:0 0 6px;font:14px Pixel,monospace;color:var(--green)}
-.subjects{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.subject{padding:7px;background:rgba(255,255,255,.28);border-radius:5px;font-size:11px}.subject b{display:block;font-size:12px}.subject span{color:var(--muted)}
-.contacts{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.contact{padding:9px;background:rgba(255,255,255,.28);border-radius:5px;font-size:11px}.contact b{display:block;font-size:12px}.contact span{display:block;color:var(--muted)}.contact .bond{margin-top:4px;color:var(--green);font-family:Pixel,monospace}
-.life-detail-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:12px 0}.life-detail{padding:13px 15px;background:rgba(255,255,255,.34);border:1px solid var(--rule);border-radius:8px}.life-detail h3{margin:0 0 7px;color:var(--green);font:14px Pixel,monospace}.detail-lead{font-weight:700;color:var(--red)}.detail-row{margin-top:6px;padding-top:6px;border-top:1px dashed var(--rule);font-size:12px}.detail-row b{color:var(--green)}.detail-quote{margin-top:5px;color:var(--blue)}.mind-card{border-left:4px solid var(--blue)}.health-card{border-left:4px solid var(--red)}.public-card{grid-column:1/-1;border-left:4px solid var(--gold)}
-.today{margin:12px 0;padding:13px 15px;background:rgba(255,255,255,.34);border:1px solid var(--rule);border-left:4px solid var(--gold);border-radius:7px}.today b{color:var(--red)}
-.era-update{margin:10px 0;padding:13px 15px;background:rgba(75,112,145,.1);border:1px solid rgba(75,112,145,.42);border-left:4px solid var(--blue);border-radius:7px}.era-update h3{margin:0 0 7px;color:var(--blue);font:14px Pixel,monospace}.era-item{padding:7px 0;border-top:1px dashed rgba(75,112,145,.32)}.era-item:first-of-type{border-top:0}.era-item b{display:block}.era-item.unknown b{color:var(--red)}.era-meta{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:6px;color:var(--muted);font-size:11px}.era-meta a{color:var(--blue)}.era-status{padding:2px 7px;border-radius:10px;background:rgba(255,255,255,.5)}
-.turn-feedback{margin:8px 0;padding:10px 13px;background:rgba(53,107,100,.08);border-left:4px solid var(--green);border-radius:6px;font-size:13px}.turn-feedback:empty{display:none}.milestone{margin:10px 0;padding:10px 13px;color:#fff;background:var(--blue);border-radius:7px;font-family:Pixel,monospace}.milestone:empty{display:none}
-.employment-state{margin-top:9px;padding:9px 11px;background:rgba(53,107,100,.09);border-left:3px solid var(--green);border-radius:5px}.employment-state b{color:var(--green)}.employment-state div{margin-top:3px}.employment-state .next{color:var(--blue)}.action-outcome{margin-top:7px;padding:8px 10px;background:rgba(255,255,255,.45);border:1px solid rgba(53,107,100,.28);border-radius:5px}.action-outcome b{color:var(--green)}
-.year-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:18px 0 7px}.year-head h2{margin:0;color:var(--red);font-size:20px}.spirit{padding:3px 9px;border:1px solid var(--rule);border-radius:12px;color:var(--green);font:12px Pixel,monospace}
-.slots{display:grid;gap:8px}.slot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:var(--paper2);border:1px solid var(--rule);border-radius:8px}.slot-no{padding:2px 7px;color:#fff;background:var(--green);border-radius:3px;font:10px Pixel,monospace}.picked{flex:1;min-width:180px}.picked.empty{color:var(--muted);font-style:italic}
-.actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:18px 0}
-.save-tools{display:flex;justify-content:center;gap:7px;flex-wrap:wrap;margin:8px 0 18px}.save-note{text-align:center;min-height:1.5em;color:var(--green);font-size:12px}
-.decision{margin:18px 0;padding:16px;background:var(--paper2);border:2px solid var(--red);border-radius:11px}.decision h2{margin:0 0 5px;color:var(--red);font-size:20px}.decision .prompt{font-style:italic}.choice{display:block;width:100%;margin:8px 0;padding:11px 13px;text-align:left;background:rgba(255,255,255,.35);border:1px solid var(--rule);border-radius:8px}.choice:hover:not(:disabled){border-color:var(--green);transform:translateX(3px)}.choice b{display:block}.choice small{color:var(--muted)}
-.curve{width:100%;height:190px;margin-top:14px;background:rgba(255,255,255,.3);border:1px solid var(--rule);border-radius:8px}.caption{text-align:center;color:var(--muted);font-size:12px}
-.log{max-height:310px;overflow:auto;padding:8px 14px;background:rgba(255,255,255,.28);border:1px solid var(--rule);border-radius:8px;font-size:13px}.log-row{padding:5px 0;border-bottom:1px dashed var(--rule)}.log-row:last-child{border:0}.log-year{display:inline-block;margin-right:6px;padding:1px 5px;color:#fff;background:var(--muted);border-radius:2px;font:9px Pixel,monospace}.log-row.info .log-year{background:var(--blue)}.log-row.route .log-year,.log-row.choice .log-year{background:var(--green)}.log-row.bad{color:#842a23}
-.ending{padding:22px;background:var(--paper2);border:2px solid var(--red);border-radius:12px}.ending h2{margin-top:0;color:var(--red)}.ending li{margin:7px 0}.facts{margin-top:16px;padding:12px;background:rgba(255,255,255,.3);border-radius:7px;font-size:13px}.portrait-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;margin:16px 0}.portrait-card{padding:12px;background:rgba(255,255,255,.4);border-left:4px solid var(--green);border-radius:7px}.portrait-card h3{margin:0 0 5px;color:var(--green);font:13px Pixel,monospace}.portrait-card p{margin:0;font-size:13px}.disc{text-align:center;color:var(--muted);font-size:12px;font-style:italic}
-.life-chapters{display:grid;grid-template-columns:repeat(2,1fr);gap:9px;margin:16px 0}.life-chapter{padding:12px;background:rgba(255,255,255,.35);border:1px solid var(--rule);border-radius:8px}.life-chapter h3{margin:0 0 5px;color:var(--green);font:13px Pixel,monospace}.life-chapter p{margin:0;font-size:13px}.death-summary{padding:12px 14px;color:#fff;background:var(--red);border-radius:8px}
-.mask{position:fixed;inset:0;z-index:40;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(45,36,28,.58)}.mask.on{display:flex}.panel{width:min(680px,100%);max-height:84vh;overflow:auto;background:var(--paper);border:2px solid var(--rule);border-radius:12px}.panel-head{display:flex;justify-content:space-between;padding:12px 16px;color:#fff;background:var(--green);font-family:Pixel,monospace}.close{border:0;background:none;color:#fff;font-size:18px}.panel-body{padding:12px 16px}.action-guide{margin:2px 0 10px;padding:9px 11px;background:rgba(53,107,100,.08);border-left:3px solid var(--green);color:var(--muted);font-size:12px}.action-option{width:100%;margin:7px 0;padding:10px 12px;text-align:left;background:var(--paper2);border:1px solid var(--rule);border-radius:7px}.action-option:hover:not(:disabled){border-color:var(--red)}.action-option b{display:block}.action-option small{display:block;color:var(--muted)}.effect-line{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}.effect-chip{padding:2px 7px;border-radius:10px;background:rgba(255,255,255,.48);color:var(--green);font-size:11px}.effect-chip.risk{color:var(--red)}.effect-chip.context{color:var(--blue)}.effect-chip.spirit{color:#7d5311}.unavailable{display:block;margin-top:5px;color:var(--red);font-size:11px}
-@media(max-width:760px){.families{grid-template-columns:1fr}.family .motif{min-height:0}.status-grid{grid-template-columns:1fr}.subjects{grid-template-columns:repeat(2,1fr)}.bars{grid-template-columns:1fr}.life-chapters,.life-detail-grid,.portrait-grid{grid-template-columns:1fr}h1{font-size:26px}}
-@media(max-width:760px){.contacts{grid-template-columns:1fr}.start-fields{grid-template-columns:1fr 1fr}.start-fields label:first-child{grid-column:1/-1}}
-@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>民国人生 · 文字版 v1.0.0</title>
+  <link rel="stylesheet" href="./src/ui/theme.css">
 </head>
 <body>
-<header class="cover">
-  <div class="seal">DEMO<br>v0.7.24</div>
-  <h1>民国人生 · 纯文字 Demo</h1>
-  <div class="sub">从出生家庭出发，让行动、关系与时代共同写出一条人生路径</div>
-  <nav class="nav">
-    <a href="index.html">◂ 人生总图</a>
-    <a href="current-design.html">◂ 当前设计</a>
-    <a href="PROTOTYPE_STATUS.md">◂ 版本状态</a>
-  </nav>
-</header>
-
-<main class="wrap">
-  <section class="screen on" id="screen-pick">
-    <div class="note warn"><span class="tag">当前定位</span>这是从出生持续玩到主人公真实死亡的具体生活文字验证版。1949 年只是中段分水岭；其后可进入大陆、香港、台湾、澳门、东南亚（当前抵达新加坡）、其他海外、继续流动或落点未定八种后半生。18 类出生家庭现在都已有可玩人生，共 71 条主要谋生路径、335 个年度行动、1165 个关键选项与 2180 个生活及选择后果场景；路线已映射设计表中的 48／48 个人生领域，但当前场景距离不少于 5000 条的完整门槛仍差 2820 条，因此“领域齐了”仍不等于完整设计完成。本轮给 71 条路线各补第一个完整工作日、主管／权限冲突、同事变化、顾客／服务对象答复四段，共 284 条；正文按实际路线和记录性别读取岗位、地点、雇主、同事与服务对象，不再只说“继续工作”。</div>
-    <div class="note"><span class="tag">玩法节奏</span>一回合是一年。你安排少量关键行动，随后会看到这一年具体在哪儿做什么工作、和谁发生了什么、身体怎样、心里在担心什么，再进入时代变化与关键抉择。想快速看设计可以使用“自动到下个抉择”，想仔细玩则可每年自行安排。</div>
-    <div class="note"><span class="tag">随机编号说明</span>“随机编号（世界种子）”只决定同等条件下抽到哪段日常、人物如何独立回应，不代表难度。可以填写任意正整数，也可以点“随机”；同一家庭、同一编号、相同行动与选择会复现同一段人生。</div>
-    <div id="savedStart"></div>
-    <h2 class="pix">选择出生家庭</h2>
-    <div class="families" id="familyGrid"></div>
-  </section>
-
-  <section class="screen" id="screen-play">
-    <div class="hud">
-      <div class="hud-top"><div><span class="who" id="hudWho"></span><span class="stage" id="hudStage"></span></div><div class="time" id="hudTime"></div></div>
-      <div class="bars" id="hudBars"></div>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand">
+        <div class="seal-stamp" aria-hidden="true">民国<br>人生</div>
+        <div>
+          <h1 class="brand-title">民国人生</h1>
+          <div class="brand-sub">从出生走到人生终章 · 民国账本文字版 v1.0.0</div>
+        </div>
+      </div>
+      <nav class="masthead-nav" aria-label="主导航">
+        <a class="btn btn-sm btn-ghost" href="index.html">人生总图</a>
+        <a class="btn btn-sm btn-ghost" href="current-design.html">当前设计</a>
+        <a class="btn btn-sm btn-ghost" href="PROTOTYPE_STATUS.md">版本状态</a>
+        <button type="button" class="btn btn-sm" data-action="open-atlas">众生图鉴</button>
+        <button type="button" class="btn btn-sm btn-ghost" data-action="open-disclosure">史料与虚构声明</button>
+      </nav>
     </div>
+  </header>
 
-    <div class="status-grid">
-      <section class="status-card"><h3>当前路径与知情边界</h3><div id="routeStatus"></div><div id="infoStatus"></div></section>
-      <section class="status-card"><h3>家庭与外围主体</h3><div class="subjects" id="subjectGrid"></div></section>
+  <main class="app-root">
+    <!-- 屏一：九大区域选家开局页 -->
+    <section class="screen on" id="screen-pick" aria-label="选择出生家庭"></section>
+
+    <!-- 屏二：三栏沉浸式游玩主舞台 -->
+    <section class="screen" id="screen-play" aria-label="人生游玩主舞台">
+      <div class="mobile-bar" id="mobileBar"></div>
+      <div class="play-grid">
+        <aside class="sidebar-left" id="leftSidebar" aria-label="身世与家计账本"></aside>
+        <div class="stage-center" id="centerStage" aria-label="本年叙事与决策舞台"></div>
+        <aside class="sidebar-right" id="rightSidebar" aria-label="生平档案抽屉"></aside>
+      </div>
+    </section>
+
+    <!-- 屏三：七章传记与八面画像终局页 -->
+    <section class="screen" id="screen-end" aria-label="人生终局传记"></section>
+
+    <!-- 屏四：跨局无排名民国众生图鉴 -->
+    <section class="screen" id="screen-atlas" aria-label="民国众生图鉴"></section>
+  </main>
+
+  <input type="file" id="importFile" accept=".json,application/json" class="sr-only" aria-label="导入 JSON 存档文件">
+
+  <!-- 首次开局史料与虚构边界独立声明弹窗（游戏正文内绝不再插播合规套话） -->
+  <div class="modal-mask" id="disclosureMask" role="dialog" aria-modal="true" aria-labelledby="disclosureTitle">
+    <div class="modal-panel">
+      <h3 id="disclosureTitle">史料与艺术虚构说明</h3>
+      <div id="disclosureBody" style="font-size:14px;line-height:1.75;color:var(--ink-soft)"></div>
+      <div style="margin-top:16px;text-align:right">
+        <button type="button" class="btn btn-primary" data-action="close-disclosure">我已了解，步入民国岁月 ▸</button>
+      </div>
     </div>
-    <div class="life-detail-grid">
-      <section class="life-detail" id="careerDetail" aria-live="polite"></section>
-      <section class="life-detail" id="familyDetail" aria-live="polite"></section>
-      <section class="life-detail health-card" id="healthDetail" aria-live="polite"></section>
-      <section class="life-detail mind-card" id="mindDetail" aria-live="polite"></section>
-      <section class="life-detail public-card" id="publicDetail" aria-live="polite"></section>
-    </div>
-    <section class="status-card"><h3>朋友、同事、雇主与往来的人</h3><div class="contacts" id="contactGrid"></div></section>
-    <div class="today" id="todayEvent" aria-live="polite"></div>
-    <section class="era-update" id="eraUpdate" aria-live="polite"></section>
-    <div class="turn-feedback" id="turnFeedback" aria-live="polite"></div>
-    <div class="milestone" id="milestoneBanner"></div>
+  </div>
 
-    <div class="year-head"><h2 id="yearTitle"></h2><span class="spirit" id="spiritTag"></span></div>
-    <div class="slots" id="slotGrid"></div>
-    <div class="actions">
-      <button class="btn" id="autoPlanBtn">自动安排</button>
-      <button class="btn green" id="fastForwardBtn">自动到下个抉择</button>
-      <button class="btn primary" id="advanceBtn">过完这一年 ▸</button>
-      <button class="btn" id="restartBtn">重开一生</button>
-    </div>
-    <div class="save-tools">
-      <button class="btn" id="saveBtn">保存进度</button>
-      <button class="btn" id="loadBtn">读取进度</button>
-      <button class="btn" id="exportBtn">导出存档</button>
-      <button class="btn" id="importBtn">导入存档</button>
-      <input id="importFile" type="file" accept="application/json,.json" hidden>
-    </div>
-    <div class="save-note" id="saveNote" aria-live="polite"></div>
+  <noscript>
+    <p style="padding:24px;text-align:center">请启用浏览器 JavaScript（支持原生 ES Modules），并通过本地或静态 HTTP 服务打开本页游玩。</p>
+  </noscript>
 
-    <div id="decisionMount"></div>
-    <svg class="curve" id="curve" viewBox="0 0 900 190" preserveAspectRatio="none"></svg>
-    <div class="caption">六维状态轨迹只记录变化，不代表人生高低。</div>
-    <h2 class="pix">人生流水账</h2>
-    <div class="log" id="logBox"></div>
-  </section>
-
-  <section class="screen" id="screen-end">
-    <div class="ending" id="endingBox"></div>
-    <div class="actions"><button class="btn primary" id="againBtn">再活一次</button><button class="btn" id="copyEndingBtn">复制人生摘要</button><button class="btn" id="exportEndingBtn">导出完整存档</button></div>
-  </section>
-
-  <p class="disc">人物与个人政治经历均为合成虚构；真实组织和时代事件附史实来源。玩法数值为设计示意值，终局只陈述已经发生、已经确认以及仍然未知的事实。</p>
-</main>
-
-<div class="mask" id="actionMask" role="dialog" aria-modal="true" aria-labelledby="actionTitle">
-  <div class="panel"><div class="panel-head"><span id="actionTitle">选择行动</span><button class="close" id="actionClose" aria-label="关闭">×</button></div><div class="panel-body" id="actionBody"></div></div>
-</div>
-
-<script src="./assets/game-content.js"></script>
-<script src="./assets/life-expansion.js"></script>
-<script src="./assets/complete-life.js"></script>
-<script src="./assets/postwar-era.js"></script>
-<script src="./assets/lived-life.js"></script>
-<script src="./assets/public-life.js"></script>
-<script src="./assets/family-expansion.js"></script>
-<script src="./assets/family-expansion-f17.js"></script>
-<script src="./assets/family-expansion-f18.js"></script>
-<script src="./assets/family-expansion-f05.js"></script>
-<script src="./assets/family-expansion-f10.js"></script>
-<script src="./assets/family-expansion-f13.js"></script>
-<script src="./assets/family-expansion-f14.js"></script>
-<script src="./assets/family-expansion-f11.js"></script>
-<script src="./assets/family-expansion-f08.js"></script>
-<script src="./assets/family-expansion-f12.js"></script>
-<script src="./assets/family-expansion-f09.js"></script>
-<script src="./assets/family-expansion-f15.js"></script>
-<script src="./assets/family-expansion-f02.js"></script>
-<script src="./assets/family-expansion-f03.js"></script>
-<script src="./assets/family-expansion-f07.js"></script>
-<script src="./assets/domain-expansion-education-knowledge.js?v=0.7.18"></script>
-<script src="./assets/domain-expansion-medical-public-health.js?v=0.7.19"></script>
-<script src="./assets/domain-expansion-care-professional-associations.js?v=0.7.20"></script>
-<script src="./assets/domain-expansion-wartime-relief-public-service.js?v=0.7.21"></script>
-<script src="./assets/domain-expansion-identity-finance-concession.js?v=0.7.22"></script>
-<script src="./assets/density-expansion-family-life.js?v=0.7.23"></script>
-<script src="./assets/density-expansion-route-work.js?v=0.7.24"></script>
-<script src="./assets/demo-engine.js?v=0.7.24"></script>
-<script>
-(function () {
-  'use strict';
-  var Game = window.MINGUO_GAME;
-  var Content = window.MINGUO_GAME_CONTENT;
-  var G = null;
-  var plan = [];
-  var planYear = null;
-  var AUTO_STORAGE_KEY = 'minguo-life-autosave-v1';
-  var MANUAL_STORAGE_KEY = 'minguo-life-manual-save-v1';
-  var LEGACY_STORAGE_KEY = 'minguo-life-save-v1';
-  var lastModalFocus = null;
-
-  function el(id) { return document.getElementById(id); }
-  function esc(value) { return String(value == null ? '' : value).replace(/[&<>'"]/g, function (char) { return ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'})[char]; }); }
-  function showScreen(name) {
-    var changed = !el('screen-' + name).classList.contains('on');
-    ['pick','play','end'].forEach(function (key) { el('screen-' + key).classList.toggle('on', key === name); });
-    if (changed) window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-  function keepReadingPosition(work) {
-    var left = window.scrollX || 0;
-    var top = window.scrollY || 0;
-    var result = work();
-    var restore = function () { window.scrollTo({ left: left, top: top, behavior: 'auto' }); };
-    restore();
-    if (window.requestAnimationFrame) window.requestAnimationFrame(restore);
-    return result;
-  }
-  function actionById(id) {
-    if (G) {
-      var presented = Game.availableActions(G, { includeDisabled: true, includeHidden: true }).find(function (action) { return action.id === id; });
-      if (presented) return presented;
-    }
-    return Content.actions.find(function (action) { return action.id === id; });
-  }
-  function randomSeed() {
-    if (window.crypto && window.crypto.getRandomValues) {
-      var values = new Uint32Array(1); window.crypto.getRandomValues(values); return values[0] || 1;
-    }
-    return Math.max(1, Math.floor((Date.now() * Math.random()) % 4294967295));
-  }
-  function effectChips(action) {
-    var preview = Game.describeActionEffects(G, action);
-    return qualitativeChips(preview, true);
-  }
-  function qualitativeChips(preview, includeSpirit) {
-    preview = preview || { gains: [], risks: [], affectedPeople: [], channels: [] };
-    var chips = [];
-    if (preview.gains.length) chips.push('<span class="effect-chip">主要收益 ↑ ' + esc(preview.gains.join('、')) + '</span>');
-    if (preview.risks.length) chips.push('<span class="effect-chip risk">代价或风险 ↓ ' + esc(preview.risks.join('、')) + '</span>');
-    if (preview.affectedPeople.length) chips.push('<span class="effect-chip context">影响人物与关系：' + esc(preview.affectedPeople.join('、')) + '</span>');
-    if (preview.channels.length) chips.push('<span class="effect-chip context">获得信息渠道：' + esc(preview.channels.join('、')) + '</span>');
-    if (includeSpirit) chips.push('<span class="effect-chip spirit">' + (preview.spiritKind === 'recover' ? '恢复精神 +' : '消耗精神 ') + preview.spiritAmount + '</span>');
-    if (!chips.length) chips.push('<span class="effect-chip context">直接改变生活安排，长期后果会在后续年份确认</span>');
-    return '<span class="effect-line">' + chips.join('') + '</span>';
-  }
-  function plannedSpirit(exceptIndex) { return plan.reduce(function (sum, id, index) { var action = index === exceptIndex ? null : actionById(id); return sum + (action ? action.spirit : 0); }, 0); }
-  function setSaveNote(message) { el('saveNote').textContent = message || ''; }
-  function readStoredSave(key) { try { return window.localStorage.getItem(key); } catch (error) { return null; } }
-  function writeStoredSave(key) { if (!G) return false; try { window.localStorage.setItem(key, Game.exportGame(G)); return true; } catch (error) { return false; } }
-  function readAutoSave() { return readStoredSave(AUTO_STORAGE_KEY) || readStoredSave(LEGACY_STORAGE_KEY); }
-  function writeAutoSave() { return writeStoredSave(AUTO_STORAGE_KEY); }
-
-  function renderFamilies() {
-    var grid = el('familyGrid'); grid.innerHTML = '';
-    Object.keys(Content.families).forEach(function (familyKey) {
-      var family = Content.families[familyKey];
-      var card = document.createElement('article'); card.className = 'family';
-      card.innerHTML = '<h3>' + esc(family.name) + '</h3><div class="place">' + esc(family.place) + ' · ' + family.born + ' 年出生</div><p class="motif">' + esc(family.motif) + '</p>' +
-        '<div class="start-fields"><label>角色姓名<input data-name value="' + esc(family.defaultNames['男']) + '"></label><label>性别<select data-gender><option value="男">男</option><option value="女">女</option></select></label><label>随机编号（世界种子，可不修改）<span class="seed-row"><input data-seed type="number" min="1" max="4294967295" step="1" value="' + esc(family.defaultSeed || (familyKey === 'subeipoor' ? 1108 : familyKey === 'jiangnanshen' ? 2108 : 3108)) + '"><button class="btn" data-random-seed type="button">随机</button></span><span class="field-help">可以随意填正整数；同一编号和相同选择会复现同一人生。</span></label></div>' +
-        '<button class="btn green" data-start type="button">从这个家庭开始</button>';
-      var genderSelect = card.querySelector('[data-gender]');
-      var nameInput = card.querySelector('[data-name]');
-      var seedInput = card.querySelector('[data-seed]');
-      genderSelect.onchange = function () {
-        var defaults = Object.keys(family.defaultNames || {}).map(function (key) { return family.defaultNames[key]; });
-        if (!nameInput.value.trim() || defaults.indexOf(nameInput.value) !== -1) nameInput.value = family.defaultNames[genderSelect.value];
-      };
-      card.querySelector('[data-random-seed]').onclick = function () { seedInput.value = randomSeed(); };
-      card.querySelector('[data-start]').onclick = function () { startFamily(familyKey, genderSelect.value, nameInput.value, Math.max(1, Math.floor(Number(seedInput.value) || 1))); };
-      grid.appendChild(card);
-    });
-    renderSavedStart();
-  }
-
-  function renderSavedStart() {
-    var mount = el('savedStart');
-    var raw = readAutoSave();
-    if (!raw) { mount.innerHTML = ''; return; }
-    try {
-      var saved = Game.importGame(raw); var summary = Game.saveSummary(saved);
-      mount.innerHTML = '<div class="note"><span class="tag">上次人生</span>' + esc(summary.name) + ' · ' + esc(summary.familyName) + ' · ' + summary.year + ' 年 · ' + esc(summary.routeName) + ' <button class="btn" id="continueSavedBtn" type="button">继续</button></div>';
-      el('continueSavedBtn').onclick = continueAutoSave;
-    } catch (error) {
-      mount.innerHTML = '<div class="note warn">本地存档无法读取，可以重新开始或导入存档。</div>';
-    }
-  }
-
-  function startFamily(familyKey, gender, name, seed) {
-    G = Game.createGame({ familyKey: familyKey, gender: gender || '男', name: name, seed: seed == null ? Date.now() % 100000 : seed });
-    plan = []; planYear = G.year; showScreen('play'); render(); return G;
-  }
-
-  function renderBars() {
-    var bars = el('hudBars'); bars.innerHTML = '';
-    Content.attributes.concat(Content.resources).forEach(function (meta) {
-      var resource = Content.resources.some(function (item) { return item.key === meta.key; });
-      var value = resource ? G.res[meta.key] : G.attrs[meta.key];
-      var row = document.createElement('div'); row.className = 'bar' + (resource ? ' resource' : '');
-      row.innerHTML = '<span>' + esc(meta.name) + '</span><span class="track"><span class="fill" style="width:' + Math.max(2, Math.min(100, Number(value))) + '%"></span></span><span class="value">' + Math.round(value) + '</span>';
-      bars.appendChild(row);
-    });
-  }
-
-  function renderStatus() {
-    var route = G.routeKey ? Content.routes[G.routeKey] : null;
-    var postPath = G.post1949Choice && Content.post1949Paths[G.post1949Choice];
-    var employment = G.post1949 && G.post1949.employment;
-    var employmentHtml = employment && employment.status !== 'not-started'
-      ? '<div class="employment-state"><b>当前谋生：' + esc((Content.employmentStatusLabels && Content.employmentStatusLabels[employment.status]) || employment.status) + '</b>' +
-        '<div>' + esc(employment.role || '还没有接下具体工作') + (employment.workplace ? ' · ' + esc(employment.workplace) : '') + '</div>' +
-        (employment.lastResult ? '<div>最近结果（' + employment.lastResultYear + '）：' + esc(employment.lastResult) + '</div>' : '') +
-        (employment.nextStep ? '<div class="next">下一步：' + esc(employment.nextStep) + '</div>' : '') + '</div>'
-      : '';
-    el('routeStatus').innerHTML = '<b>' + (route ? esc(route.name) : '路径尚未确定') + '</b>' + (route ? '<div>' + esc(route.summary) + '</div>' : '<div>童年行动正在形成后续门槛。</div>') + (postPath ? '<div style="margin-top:6px"><b>1949 年后：</b>' + esc(postPath.name) + (G.post1949.place ? ' · ' + esc(G.post1949.place) : '') + '</div>' : '') + employmentHtml;
-    var channels = G.information.channels.length ? G.information.channels.map(function (key) { return Content.channelLabels[key] || key; }).join(' / ') : '暂无稳定信息渠道';
-    var lifeStatus = G.life.dangerSince ? '身体从 ' + G.life.dangerSince + ' 年起进入明显风险期' : '主人公仍在生活中';
-    el('infoStatus').innerHTML = '<div style="margin-top:6px;color:var(--muted)">知情渠道：' + esc(channels) + '</div><div style="color:var(--muted)">生命状态：' + esc(lifeStatus) + '</div>';
-    var subjectGrid = el('subjectGrid'); subjectGrid.innerHTML = '';
-    Object.keys(G.subjects).forEach(function (key) {
-      var subject = G.subjects[key];
-      var item = document.createElement('div'); item.className = 'subject';
-      item.innerHTML = '<b>' + esc(subject.label + (subject.name ? ' · ' + subject.name : '')) + '</b><span>' + esc(Content.subjectStatusLabels[subject.status] || subject.status) + '</span>' + (subject.occupation ? '<span>' + esc(subject.occupation) + '</span>' : '');
-      subjectGrid.appendChild(item);
-    });
-    var contactGrid = el('contactGrid'); contactGrid.innerHTML = '';
-    var parentNames = Object.keys((G.lived && G.lived.parents) || {}).map(function (key) { return G.lived.parents[key].name; });
-    Object.keys(G.contacts || {}).forEach(function (key) {
-      var contact = G.contacts[key];
-      if (parentNames.indexOf(contact.label) >= 0) return;
-      var item = document.createElement('div'); item.className = 'contact';
-      item.innerHTML = '<b>' + esc(contact.label) + '</b><span>' + esc(contact.role) + '</span><span>' + esc(Content.contactStatusLabels[contact.status] || contact.status) + '</span>' +
-        (contact.currentActivity ? '<span>近况：' + esc(contact.currentActivity) + '</span>' : '') +
-        (contact.lastWords ? '<span class="detail-quote">最近的话：' + esc(contact.lastWords) + '</span>' : '') +
-        '<span class="bond">关系 ' + Math.round(contact.relation || 0) + (contact.lastUpdateYear ? ' · 最近记录 ' + contact.lastUpdateYear : '') + '</span>';
-      contactGrid.appendChild(item);
-    });
-  }
-
-  function renderLifeDetails() {
-    var lived = G.lived || {};
-    var career = lived.career || {};
-    var lastWork = career.lastWork;
-    el('careerDetail').innerHTML = '<h3>这份工作具体在做什么</h3>' + (career.role
-      ? '<div class="detail-lead">' + esc(career.role) + ' · ' + esc(career.workplace) + '</div>' +
-        '<div class="detail-row"><b>雇主／经营关系：</b>' + esc(career.employer || '自行承担') + '</div>' +
-        '<div class="detail-row"><b>每天实际负责：</b>' + esc(career.duties || '尚未留下职责记录') + '</div>' +
-        '<div class="detail-row"><b>老板、同事与客户：</b>' + esc([career.supervisor, career.colleague, career.publicPerson].filter(Boolean).join('、') || '尚未形成具名往来') + '</div>' +
-        (lastWork ? '<div class="detail-row"><b>最近一次工作现场：</b>' + esc(lastWork.text) + '</div>' : '') +
-        (career.nextStep ? '<div class="detail-row"><b>下一步：</b>' + esc(career.nextStep) + '</div>' : '')
-      : '<div>还没有进入成年营生。童年与少年阶段先记录家人的工作、学习和身体。</div>');
-
-    var parents = Object.keys((lived.parents || {})).map(function (key) { return lived.parents[key]; });
-    var parentHtml = parents.map(function (parent) {
-      var status = parent.deathYear ? (parent.status === 'dead-confirmed' ? '已去世并确认' : '已去世，消息待确认') : (Content.subjectStatusLabels[parent.status] || parent.status);
-      return '<div class="detail-row"><b>' + esc(parent.name) + ' · ' + esc(status) + '</b><div>' + esc(parent.occupation) + '</div><div>最近：' + esc(parent.deathYear ? ('于 ' + parent.deathYear + ' 年去世') : parent.lastActivity) + '</div><div class="detail-quote">对你说过：' + esc(parent.lastWords) + '</div></div>';
-    }).join('');
-    var relationship = lived.relationship || {};
-    var relationshipHtml = relationship.spouse
-      ? '<div class="detail-row"><b>配偶 ' + esc(relationship.spouse.name) + ' · ' + esc(relationship.spouse.occupation) + '</b><div>关系状态：' + esc((Content.relationshipStatusLabels && Content.relationshipStatusLabels[relationship.status]) || relationship.status) + '；明确争执 ' + Number(relationship.conflictCount || 0) + ' 次</div><div>' + esc(relationship.lastInteraction) + '</div></div>'
-      : '<div class="detail-row"><b>亲密生活</b><div>' + esc(relationship.lastInteraction || '尚未形成伴侣关系。') + '</div></div>';
-    var childrenHtml = (lived.children || []).map(function (child) { return '<div class="detail-row"><b>' + esc(child.name) + '</b><div>' + esc(child.status) + '；' + esc(child.lastUpdate) + '</div></div>'; }).join('');
-    el('familyDetail').innerHTML = '<h3>父母、配偶与孩子各自在做什么</h3>' + parentHtml + relationshipHtml + (childrenHtml || '<div class="detail-row">目前没有孩子的具体生活记录。</div>');
-
-    var health = lived.health || {};
-    var episodes = (health.history || []).filter(function (entry) { return entry.condition; });
-    el('healthDetail').innerHTML = '<h3>身体与疾病不是一个数字</h3>' + (health.current
-      ? '<div class="detail-lead">当前记录：' + esc(health.current.condition) + ' · ' + esc(health.current.status) + '</div><div class="detail-row">' + esc(health.current.text) + '</div><div class="detail-row"><b>处理结果：</b>' + esc(health.current.result || '还在观察') + '</div>'
-      : '<div>目前没有正在发作的疾病，但以后会记录症状、持续时间、求医和工作影响。</div>') +
-      '<div class="detail-row"><b>一生已记录：</b>' + episodes.length + ' 次具体身体发作' + (episodes.length ? '；最近包括 ' + esc(episodes.slice(-3).map(function (entry) { return entry.year + ' 年 ' + entry.condition; }).join('、')) : '') + '</div>';
-
-    var year = lived.lastYear;
-    el('mindDetail').innerHTML = '<h3>这一年我心里怎么想</h3><div class="detail-lead">' + esc((lived.inner && lived.inner.current) || '还没有形成这一年的心理记录。') + '</div>' +
-      (year && year.social ? '<div class="detail-row"><b>这一年的关系背景：</b>' + esc(year.social) + '</div>' : '') +
-      (year && year.decision ? '<div class="detail-row"><b>刚作出的决定：</b>' + esc(year.decision) + '</div>' : '');
-
-    var publicLife = G.publicLife || {};
-    var statusLabel = (Content.publicStatusLabels && Content.publicStatusLabels[publicLife.status]) || publicLife.status || '没有参加政治组织';
-    var organizationLabel = publicLife.pendingOrganizationKey && Content.publicOrganizations[publicLife.pendingOrganizationKey]
-      ? '申请' + Content.publicOrganizations[publicLife.pendingOrganizationKey].name + '，等待答复'
-      : (publicLife.organizationName || '没有加入政治组织');
-    var exposureLabel = Number(publicLife.exposure || 0) < 20 ? '目前较少被注意' : (Number(publicLife.exposure || 0) < 50 ? '已经被一些人注意，需要重新核对生活边界' : '公开身份已经承受很高暴露风险');
-    el('publicDetail').innerHTML = '<h3>公共生活与政治经历</h3><div class="detail-lead">' + esc(statusLabel) + ' · ' + esc(organizationLabel) + '</div>' +
-      '<div class="detail-row"><b>实际承担：</b>' + esc(publicLife.publicRole || '尚未承担公共事务') + '</div>' +
-      '<div class="detail-row"><b>身份边界：</b>' + esc((Content.publicSecrecyLabels && Content.publicSecrecyLabels[publicLife.secrecy]) || publicLife.secrecy || '公开') + '；' + esc((Content.familyKnowledgeLabels && Content.familyKnowledgeLabels[publicLife.familyKnowledge]) || '家人不知道') + '</div>' +
-      '<div class="detail-row"><b>当前风险：</b>' + esc(exposureLabel) + '。这里不显示“忠诚值”，也不会用身份标签代替实际行为。</div>' +
-      '<div class="detail-row"><b>最近一次变化：</b>' + esc(publicLife.lastUpdate || '尚未发生') + '</div>';
-  }
-
-  function renderToday() {
-    var event = G.lastOrdinaryEvent;
-    el('todayEvent').innerHTML = event ? '<b>' + esc(event.year + ' · ' + event.title) + '</b><div>' + esc(event.text) + '</div>' + qualitativeChips(event.effects, false) : '<b>本年生活尚未发生</b><div>安排行动后，日常场景与时代冲击会依次进入账本。</div>';
-    var currentUpdates = G.currentEraUpdates || [];
-    var eraHistory = G.eraHistory || [];
-    var updates = currentUpdates.length ? currentUpdates : (eraHistory.length ? [eraHistory[eraHistory.length - 1]] : []);
-    if (!updates.length) {
-      el('eraUpdate').innerHTML = '<h3>时代近况</h3><div>还没有进入已经编年的时代节点；个人日常与地方传闻仍会继续记录。</div>';
-    } else {
-      var heading = currentUpdates.length ? updates[0].year + ' 年 · 本年时代变化' : '最近一次记录到的时代变化 · ' + updates[0].year + ' 年';
-      el('eraUpdate').innerHTML = '<h3>' + esc(heading) + '</h3>' + updates.map(function (update) {
-        var sourceLink = update.source && update.source.url
-          ? '<a href="' + esc(update.source.url) + '" target="_blank" rel="noopener">史实依据：' + esc(update.source.label) + '</a>'
-          : '';
-        return '<article class="era-item ' + (update.known ? 'known' : 'unknown') + '"><b>' + esc(update.scope + ' · ' + update.title) + '</b><div>' + esc(update.text) + '</div><div class="era-meta"><span class="era-status">' + (update.known ? '已通过现有渠道获知名称与背景' : '目前只感受到生活影响，完整来由未知') + '</span>' + sourceLink + '</div></article>';
-      }).join('');
-    }
-    var feedback = G.lastActionFeedback;
-    var feedbackOutcomes = feedback ? (feedback.outcomes || []).slice() : [];
-    var employment = G.post1949 && G.post1949.employment;
-    if (feedback && employment && employment.lastResult && employment.lastResultYear === feedback.year && feedbackOutcomes.indexOf(employment.lastResult) < 0) {
-      feedbackOutcomes.push(employment.lastResult);
-    }
-    var outcomeHtml = feedbackOutcomes.map(function (outcome) { return '<div class="action-outcome"><b>本年明确结果</b><div>' + esc(outcome) + '</div></div>'; }).join('');
-    el('turnFeedback').innerHTML = feedback ? '<b>' + feedback.year + ' 年行动回响</b><div>' + (feedback.actions.length ? '你亲自做了：' + esc(feedback.actions.join('、')) + '。' : '你没有额外安排，把时间留给日常。') + '</div>' + qualitativeChips(feedback, false) + outcomeHtml : '';
-    el('milestoneBanner').textContent = G.year >= 1950 && G.facts.some(function (fact) { return fact.id === 'final-1949'; }) ? '1949 年的民国阶段已经结束，但这个人的人生仍在继续。' : '';
-  }
-
-  function ensurePlan() {
-    if (planYear === G.year) return;
-    planYear = G.year; plan = [];
-  }
-
-  function renderSlots() {
-    ensurePlan();
-    var stage = Game.stageOf(G.age);
-    while (plan.length < stage.slots) plan.push(null);
-    if (plan.length > stage.slots) plan = plan.slice(0, stage.slots);
-    var slots = el('slotGrid'); slots.innerHTML = '';
-    plan.forEach(function (actionId, index) {
-      var action = actionById(actionId);
-      var row = document.createElement('div'); row.className = 'slot';
-      row.innerHTML = '<span class="slot-no">事 ' + (index + 1) + '</span><span class="picked ' + (action ? '' : 'empty') + '">' + (action ? esc(action.name) : '尚未安排') + '</span>';
-      var button = document.createElement('button'); button.className = 'btn'; button.textContent = action ? '更换' : '安排'; button.onclick = function () { openActions(index); };
-      row.appendChild(button); slots.appendChild(row);
-    });
-    var remaining = Math.max(0, G.spirit - plannedSpirit(-1));
-    el('spiritTag').textContent = '精神 ' + remaining + '/' + G.spiritMax;
-  }
-
-  function openActions(slotIndex) {
-    lastModalFocus = document.activeElement;
-    var body = el('actionBody'); body.innerHTML = '';
-    var guide = document.createElement('div'); guide.className = 'action-guide'; guide.textContent = '这里显示立即可预见的收益方向与代价，不公开精确属性点；长期剧情后果仍要到往后的人生中确认。同一年重复做同一件事，效果会递减。'; body.appendChild(guide);
-    Game.availableActions(G, { includeDisabled: true }).forEach(function (action) {
-      var spiritOkay = G.spirit - plannedSpirit(slotIndex) - action.spirit >= 0;
-      var enabled = action.enabled && spiritOkay;
-      var button = document.createElement('button'); button.className = 'action-option'; button.disabled = !enabled;
-      button.innerHTML = '<b>' + esc(action.name) + '</b><small>' + esc(action.note || '') + '</small>' + effectChips(action) + (!enabled ? '<span class="unavailable">暂不可用：' + esc(action.disabledReason || '本年剩余精神不足') + '</span>' : '');
-      button.onclick = function () { plan[slotIndex] = action.id; closeActions(); renderSlots(); };
-      body.appendChild(button);
-    });
-    var clear = document.createElement('button'); clear.className = 'action-option'; clear.innerHTML = '<b>清空这一格</b><small>保留时间给未被单独列出的日常生活。</small>'; clear.onclick = function () { plan[slotIndex] = null; closeActions(); renderSlots(); }; body.appendChild(clear);
-    el('actionMask').classList.add('on');
-    var firstEnabled = body.querySelector('button:not(:disabled)'); if (firstEnabled) firstEnabled.focus();
-  }
-  function closeActions() { el('actionMask').classList.remove('on'); if (lastModalFocus && lastModalFocus.focus) lastModalFocus.focus(); }
-
-  function renderDecision() {
-    var mount = el('decisionMount'); mount.innerHTML = '';
-    if (!G.pendingDecision) return;
-    var decision = G.pendingDecision; var card = document.createElement('section'); card.className = 'decision';
-    card.innerHTML = '<h2>' + esc(decision.title) + '</h2><div class="prompt">' + esc(decision.prompt) + '</div>';
-    decision.options.forEach(function (option) {
-      if (option.hidden) return;
-      var button = document.createElement('button'); button.className = 'choice'; button.disabled = !option.enabled;
-      var enabledHint = option.publicEffect
-        ? '这项选择会写明接触、申请或实际身份，记录具体事务、家人知情和暴露风险；申请不会被直接写成已经加入。'
-        : option.employmentEntry === 'seeking'
-        ? '这项选择会明确记录本年先处理什么、目前尚未就业，以及下一步怎样开始求职。'
-        : option.employmentEntry
-          ? '这项选择会在当年写明具体工作、面谈／试工结果、结算办法和下一步。'
-        : '这是可立即执行的选择；长期结果会在以后确认。';
-      button.innerHTML = '<b>' + esc(option.label) + '</b>' + qualitativeChips(option.effects, false) + '<small>' + (option.enabled ? enabledHint : '暂不可选：' + esc(option.disabledReason)) + '</small>';
-      button.onclick = function () { Game.choose(G, option.id); planYear = null; render(); };
-      card.appendChild(button);
-    });
-    mount.appendChild(card); card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }
-
-  function renderCurve() {
-    var svg = el('curve'); var points = G.curve; svg.innerHTML = '';
-    if (!points.length) return;
-    var width = 900, height = 190, pad = 22;
-    var values = points.map(function (point) { return point.value; });
-    var min = Math.min.apply(null, values) - 10, max = Math.max.apply(null, values) + 10;
-    function x(index) { return pad + (points.length === 1 ? 0 : index / (points.length - 1) * (width - pad * 2)); }
-    function y(value) { return height - pad - (value - min) / Math.max(1, max - min) * (height - pad * 2); }
-    var path = points.map(function (point, index) { return (index ? 'L' : 'M') + x(index).toFixed(1) + ' ' + y(point.value).toFixed(1); }).join(' ');
-    svg.innerHTML = '<path d="' + path + '" fill="none" stroke="#9f332b" stroke-width="2.4"/>' + points.map(function (point, index) { return '<circle cx="' + x(index).toFixed(1) + '" cy="' + y(point.value).toFixed(1) + '" r="3" fill="#356b64"/>'; }).join('');
-  }
-
-  function renderLog() {
-    var box = el('logBox'); box.innerHTML = '';
-    G.log.slice().reverse().forEach(function (entry) {
-      var row = document.createElement('div'); row.className = 'log-row ' + esc(entry.kind || '') + ' ' + esc(entry.tone || '');
-      row.innerHTML = '<span class="log-year">' + entry.year + '</span>' + esc(entry.text); box.appendChild(row);
-    });
-  }
-
-  function renderEnding() {
-    showScreen('end'); var route = G.routeKey ? Content.routes[G.routeKey] : null;
-    var routeHistory = G.routeHistory.map(function (entry) { return entry.year + '：' + Content.routes[entry.to].name; }).join(' → ');
-    var chapters = Game.buildLifeChapters(G);
-    var portrait = Game.buildLifePortrait(G);
-    function factLine(fact) { var text = String(fact.text || '').replace(new RegExp('^' + fact.year + '\\s*年[，,：:]?\\s*'), ''); return fact.year + ' · ' + esc(text); }
-    var portraitItems = [
-      ['做过的具体工作', portrait.career], ['父母各自的一生', portrait.parents],
-      ['婚姻与亲密关系', portrait.relationship], ['孩子与下一代', portrait.children],
-      ['朋友、同事、雇主和客户', portrait.friends], ['疾病与身体', portrait.health],
-      ['公共生活与政治经历', portrait.publicLife], ['最后留下的心事', portrait.inner],
-    ];
-    el('endingBox').innerHTML = '<h2>' + esc(G.identity.name) + '的一生 · ' + G.identity.born + '—' + G.endYear + '</h2><div class="death-summary">' + esc(G.life.deathOccurredYear + ' 年，享年 ' + (G.life.deathOccurredYear - G.identity.born) + ' 岁；在' + G.life.deathPlace + '因' + G.life.cause + '去世。死亡于 ' + G.life.deathConfirmedYear + ' 年完成确认。') + '</div><div class="life-chapters">' + chapters.map(function (chapter) { return '<section class="life-chapter"><h3>' + esc(chapter.title) + '</h3><p>' + esc(chapter.text) + '</p></section>'; }).join('') + '</div><h3>这个人具体怎样生活</h3><div class="portrait-grid">' + portraitItems.map(function (item) { return '<section class="portrait-card"><h3>' + esc(item[0]) + '</h3><p>' + esc(item[1]) + '</p></section>'; }).join('') + '</div><h3>一生事实回收</h3><ul>' + G.endingFacts.map(function (fact) { return '<li>' + esc(fact) + '</li>'; }).join('') + '</ul><div class="facts"><b>路径记录</b><div>' + esc(routeHistory || (route ? route.name : '没有形成独立路径记录')) + '</div><b>事实账本</b><div>' + G.facts.map(factLine).join('<br>') + '</div></div>';
-    writeAutoSave();
-  }
-
-  function render() {
-    if (!G) return;
-    if (G.over) return renderEnding();
-    showScreen('play');
-    var stage = Game.stageOf(G.age);
-    var chapterLabels = { childhood: '成长', livelihood: '成年谋生', war: '战争转折', postwar: '战后重接', post1949: '1949 后半生', 'late-life': '晚年', death: '死亡确认' };
-    el('hudWho').textContent = G.identity.name + ' · ' + G.identity.familyName;
-    el('hudStage').textContent = (chapterLabels[G.chapter] || stage.name) + ' · ' + stage.name;
-    el('hudTime').textContent = G.year + ' 年 · ' + G.age + ' 岁';
-    el('yearTitle').textContent = G.year + ' 年 · 安排 ' + stage.slots + ' 件事';
-    renderBars(); renderStatus(); renderLifeDetails(); renderToday(); renderSlots(); renderDecision(); renderCurve(); renderLog();
-    el('advanceBtn').disabled = Boolean(G.pendingDecision);
-    el('autoPlanBtn').disabled = Boolean(G.pendingDecision);
-    el('fastForwardBtn').disabled = Boolean(G.pendingDecision);
-    writeAutoSave();
-  }
-
-  function advance() { if (!G || G.pendingDecision || G.over) return G; return keepReadingPosition(function () { Game.advanceYear(G, plan.filter(Boolean)); planYear = null; render(); return G; }); }
-  function autoPlan() { if (!G || G.pendingDecision || G.over) return []; var suggestions = Game.recommendedActions(G); var slots = Game.stageOf(G.age).slots; plan = suggestions.slice(0, slots); while (plan.length < slots) plan.push(null); renderSlots(); return plan.slice(); }
-  function choose(optionId) { if (!G) return null; Game.choose(G, optionId); planYear = null; render(); return G; }
-  function inspectState() { return G ? JSON.parse(JSON.stringify(G)) : null; }
-  function advanceToDecision() {
-    if (!G || G.pendingDecision || G.over) return G;
-    var remaining = 140;
-    while (!G.pendingDecision && !G.over && remaining > 0) {
-      Game.advanceYear(G, Game.recommendedActions(G)); remaining -= 1;
-    }
-    planYear = null; render(); return G;
-  }
-
-  function saveGame() {
-    var ok = writeStoredSave(MANUAL_STORAGE_KEY);
-    setSaveNote(ok ? '已建立手动存档：' + G.identity.name + ' · ' + G.year + ' 年 · 种子 ' + G.seed : '当前浏览器无法写入本地存档。');
-    return ok;
-  }
-
-  function loadSavedGame() {
-    var raw = readStoredSave(MANUAL_STORAGE_KEY);
-    if (!raw) { setSaveNote('没有找到手动存档；当前人生仍会自动保存。'); return null; }
-    try {
-      G = Game.importGame(raw); plan = []; planYear = null; render(); setSaveNote('已读取手动存档：' + G.identity.name + ' · ' + G.year + ' 年。'); return G;
-    } catch (error) {
-      setSaveNote('存档无法读取：' + error.message); return null;
-    }
-  }
-
-  function continueAutoSave() {
-    var raw = readAutoSave();
-    if (!raw) { setSaveNote('没有找到自动存档。'); return null; }
-    try {
-      G = Game.importGame(raw); plan = []; planYear = null; render(); setSaveNote('已继续上次人生：' + G.identity.name + ' · ' + G.year + ' 年。'); return G;
-    } catch (error) {
-      setSaveNote('自动存档无法读取：' + error.message); return null;
-    }
-  }
-
-  function downloadSave() {
-    if (!G) return;
-    var blob = new Blob([Game.exportGame(G)], { type: 'application/json;charset=utf-8' });
-    var url = URL.createObjectURL(blob); var link = document.createElement('a');
-    link.href = url; link.download = 'minguo-life-' + G.identity.name + '-' + G.year + '-seed-' + G.seed + '.json'; link.click();
-    URL.revokeObjectURL(url); setSaveNote('已导出可跨浏览器保留的 JSON 存档。');
-  }
-
-  function importSaveFile(file) {
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { setSaveNote('存档超过 2 MB，已拒绝导入。'); return; }
-    var reader = new FileReader();
-    reader.onload = function () {
-      try {
-        G = Game.importGame(String(reader.result)); plan = []; planYear = null; render(); setSaveNote('存档导入成功，当前人生会继续自动保存。');
-      } catch (error) { setSaveNote('导入失败：' + error.message); }
-    };
-    reader.readAsText(file, 'utf-8');
-  }
-
-  function copyEnding() {
-    if (!G || !G.over) return;
-    var text = Game.buildEndingNarrative(G) + '\n\n事实账本：\n' + G.facts.map(function (fact) { return fact.year + ' · ' + fact.text; }).join('\n');
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () { el('copyEndingBtn').textContent = '已复制'; }, function () { el('copyEndingBtn').textContent = '复制失败'; });
-    }
-  }
-
-  el('advanceBtn').onclick = advance;
-  el('autoPlanBtn').onclick = autoPlan;
-  el('fastForwardBtn').onclick = advanceToDecision;
-  el('saveBtn').onclick = saveGame;
-  el('loadBtn').onclick = loadSavedGame;
-  el('exportBtn').onclick = downloadSave;
-  el('importBtn').onclick = function () { el('importFile').click(); };
-  el('importFile').onchange = function () { importSaveFile(this.files && this.files[0]); this.value = ''; };
-  el('restartBtn').onclick = function () { if (window.confirm('放下这一生，重新选择家庭？')) { G = null; showScreen('pick'); } };
-  el('againBtn').onclick = function () { G = null; showScreen('pick'); };
-  el('copyEndingBtn').onclick = copyEnding;
-  el('exportEndingBtn').onclick = downloadSave;
-  el('actionClose').onclick = closeActions;
-  el('actionMask').onclick = function (event) { if (event.target === this) closeActions(); };
-  document.addEventListener('keydown', function (event) { if (event.key === 'Escape' && el('actionMask').classList.contains('on')) closeActions(); });
-
-  window.__DEMO = {
-    get G() { return G; },
-    startFamily: startFamily,
-    advance: advance,
-    choose: choose,
-    autoPlan: autoPlan,
-    advanceToDecision: advanceToDecision,
-    saveGame: saveGame,
-    loadSavedGame: loadSavedGame,
-    continueAutoSave: continueAutoSave,
-    exportGame: function () { return G ? Game.exportGame(G) : null; },
-    importGame: function (payload) { G = Game.importGame(payload); plan = []; planYear = null; render(); return G; },
-    saveSummary: function () { return G ? Game.saveSummary(G) : null; },
-    inspectState: inspectState,
-    inspectCoverage: function (states) { return Game.inspectCoverage(states || (G && G.over ? [G] : [])); },
-    inspectWholeGameProgressBundle: function (states) { return Game.inspectWholeGameProgressBundle(states || (G && G.over ? [G] : [])); },
-  };
-
-  renderFamilies();
-})();
-</script>
+  <script type="module" src="./src/ui/app.js"></script>
 </body>
 </html>
