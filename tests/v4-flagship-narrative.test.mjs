@@ -164,6 +164,7 @@ test('entering subei-millworker visibly shifts place, hides village chores & cal
   const leftHtml = renderLeftLedger({ Game, C, state: migrated, showExactNumbers: true, attrsOpen: true, milestonesDoneOpen: false });
   assert.ok(leftHtml.includes('id="attrsDetails"') && leftHtml.includes('open>'), '六维能力折叠块应保留 open 状态不被重渲染折上');
   assert.ok(leftHtml.includes('阶段志向') && leftHtml.includes('可选·无惩罚·有奖'), '左栏应展示可选无惩罚有奖的阶段志向');
+  assert.ok(leftHtml.includes('data-action="close-drawers"'), '移动端左栏账本抽屉应具备关闭按钮');
 
   // 验证高属性解锁 9 大才艺与志趣（写诗文赚稿费、画画、唱戏、习乐、练武、外文、厨艺、摄影手工、读书演剧社）
   migrated.attrs.knowledge = 85;
@@ -196,6 +197,7 @@ test('entering subei-millworker visibly shifts place, hides village chores & cal
   if (migrated.activeEncounter) Game.resolveEncounter(migrated, migrated.activeEncounter.options[0].id);
   const stageHtml = renderCenterStage({ Game, state: migrated, plan: [], ffStrategy: 'steady', freshTurn: true });
   assert.ok(stageHtml.includes('已办事项（6）'), '中栏应直接列出上回合全部已办事项数量与名称');
+  assert.ok(stageHtml.includes('planner-sticky-bar'), '日程精力条头部应包裹吸顶容器以便下滑选行动时常驻顶部');
   assert.ok(stageHtml.includes('买报与读报'), '常规行动买报与读报也应完整出现在所作回响里不被吞掉');
   assert.equal(migrated.townState.lastTownNote, null, '翻入新季后旧城埠近记应清空不再串季显示');
 });

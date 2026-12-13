@@ -45,6 +45,7 @@ export async function bootApp() {
     screenEnd: document.getElementById('screen-end'),
     screenAtlas: document.getElementById('screen-atlas'),
     mobileBar: document.getElementById('mobileBar'),
+    drawerBackdrop: document.getElementById('drawerBackdrop'),
     leftSidebar: document.getElementById('leftSidebar'),
     centerStage: document.getElementById('centerStage'),
     rightSidebar: document.getElementById('rightSidebar'),
@@ -57,6 +58,14 @@ export async function bootApp() {
 
   function prefersReducedMotion() {
     return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function syncMobileBarHeight() {
+    if (!els.mobileBar || typeof document === 'undefined') return;
+    const h = els.mobileBar.offsetHeight || 0;
+    if (h > 0) {
+      document.documentElement.style.setProperty('--mobile-bar-h', `${h}px`);
+    }
   }
 
   function showScreen(name) {
@@ -142,11 +151,16 @@ export async function bootApp() {
             <strong>${esc(s.identity.name)}</strong> · <span style="color:var(--seal);font-weight:700">${s.year}年${seasonTag}(${s.age}岁)</span>
             <div style="font-size:11.5px;color:var(--muted)">健 ${Math.round(s.res.health)} · 神 ${s.spirit}/${s.spiritMax} · 钞 ${s.economyLedger?.holdings?.cash ?? 0}</div>
           </div>
-          <div style="display:flex;gap:6px">
-            <button type="button" class="btn btn-sm" data-action="toggle-left">账本</button>
-            <button type="button" class="btn btn-sm" data-action="toggle-right">档案</button>
+          <div style="display:flex;gap:6px;flex-shrink:0">
+            <button type="button" class="btn btn-sm mobile-left-btn ${ui.leftDrawerOpen ? 'btn-pine' : ''}" data-action="toggle-left">账本</button>
+            <button type="button" class="btn btn-sm ${ui.rightDrawerOpen ? 'btn-pine' : ''}" data-action="toggle-right">档案</button>
           </div>
         `;
+      }
+      if (els.drawerBackdrop) {
+        const anyDrawer = Boolean(ui.leftDrawerOpen || ui.rightDrawerOpen);
+        els.drawerBackdrop.classList.toggle('on', anyDrawer);
+        els.drawerBackdrop.setAttribute('aria-hidden', anyDrawer ? 'false' : 'true');
       }
       if (els.leftSidebar) {
         els.leftSidebar.classList.toggle('open', ui.leftDrawerOpen);
@@ -184,6 +198,7 @@ export async function bootApp() {
         });
       }
       ui.freshTurn = false;
+      syncMobileBarHeight();
     }
   }
 
@@ -416,9 +431,16 @@ export async function bootApp() {
       ui.leftDrawerOpen = !ui.leftDrawerOpen;
       ui.rightDrawerOpen = false;
       render();
+      if (ui.leftDrawerOpen && els.leftSidebar && typeof window !== 'undefined' && window.innerWidth > 760) {
+        els.leftSidebar.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      }
     } else if (act === 'toggle-right') {
       ui.rightDrawerOpen = !ui.rightDrawerOpen;
       ui.leftDrawerOpen = false;
+      render();
+    } else if (act === 'close-drawers') {
+      ui.leftDrawerOpen = false;
+      ui.rightDrawerOpen = false;
       render();
     } else if (act === 'save-manual' && ui.state) {
       const res = saveManual(Game, ui.state);
@@ -566,6 +588,10 @@ export async function bootApp() {
       }
     }
   });
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', () => { syncMobileBarHeight(); });
+  }
 
   // 暴露程序化检查接口
   window.__DEMO = {

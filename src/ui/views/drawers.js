@@ -271,6 +271,10 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
   }
 
   return `
+    <div class="drawer-mobile-head">
+      <strong>生平档案与往来</strong>
+      <button type="button" class="btn btn-sm btn-ghost drawer-close-btn" data-action="close-drawers" aria-label="关闭档案抽屉">关闭 ✕</button>
+    </div>
     <div class="drawer-tabs" role="tablist" aria-label="生平档案抽屉">
       ${tabs.map((t) => `
         <button type="button" role="tab" aria-selected="${t.key === activeTab}"

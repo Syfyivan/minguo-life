@@ -154,17 +154,19 @@ export function renderActionOrDecisionPanel({ Game, state, plan, ffStrategy, mor
 
   return `
     <section class="planner-card" id="turnPlanner">
-      <div class="planner-head">
-        <h3>${esc(heading)}</h3>
-        <span class="spirit-pill ${evalRes.willOverwork ? 'warn' : ''}">可耗精神 ${evalRes.spendableRemaining} / ${state.spirit}</span>
-      </div>
-      <div class="spirit-meter-box">
-        <div class="spirit-pips">${spiritPips}</div>
-        <div class="spirit-forecast">
-          已排 <b>${plan.length}</b> 项（耗神 <b>${evalRes.positiveSpent}</b>${evalRes.recoveryGain > 0 ? `，休养回 <b>+${evalRes.recoveryGain}</b>` : ''}）· 结余 <b>${evalRes.projectedEndSpirit}/${state.spiritMax}</b> · 下回合自然回 +${evalRes.nextRecovery}（预计起手 <b>${evalRes.nextTurnSpirit}</b>）
+      <div class="planner-sticky-bar">
+        <div class="planner-head">
+          <h3>${esc(heading)}</h3>
+          <span class="spirit-pill ${evalRes.willOverwork ? 'warn' : ''}">可耗精神 ${evalRes.spendableRemaining} / ${state.spirit}</span>
         </div>
+        <div class="spirit-meter-box">
+          <div class="spirit-pips">${spiritPips}</div>
+          <div class="spirit-forecast">
+            已排 <b>${plan.length}</b> 项（耗神 <b>${evalRes.positiveSpent}</b>${evalRes.recoveryGain > 0 ? `，休养回 <b>+${evalRes.recoveryGain}</b>` : ''}）· 结余 <b>${evalRes.projectedEndSpirit}/${state.spiritMax}</b> · 下回合自然回 +${evalRes.nextRecovery}（预计起手 <b>${evalRes.nextTurnSpirit}</b>）
+          </div>
+        </div>
+        ${overworkHtml}
       </div>
-      ${overworkHtml}
       ${scheduleHtml}
       ${groupedHtml}
       ${lockedHint}

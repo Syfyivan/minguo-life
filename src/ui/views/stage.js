@@ -63,6 +63,10 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers, attrsOpen =
   const pref = state.pacePreference || 'adaptive';
 
   return `
+    <div class="drawer-mobile-head left-only">
+      <strong>身世与家计账本</strong>
+      <button type="button" class="btn btn-sm btn-ghost drawer-close-btn" data-action="close-drawers" aria-label="关闭账本抽屉">关闭 ✕</button>
+    </div>
     <div class="ledger-box">
       <div class="id-name">${esc(state.identity.name)} <span style="font-size:13px;font-weight:400;color:var(--muted)">${esc(state.identity.gender)} · ${esc(state.identity.familyName)}</span></div>
       <div class="year-badge">${esc(yearBadgeText)}</div>
