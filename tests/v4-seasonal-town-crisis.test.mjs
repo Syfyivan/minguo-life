@@ -213,6 +213,9 @@ test('fastForward stops immediately when a Crisis Zoom triggers', () => {
   s.age = 27;
   s.timeMode = 'seasonal';
   s.season = 0;
+  // 屏蔽中途普通遭遇与长线，纯粹测试快进遇到 1937 秋号外危机时立即停机
+  s.lastEncounterStep = 0;
+  s.storyArcs.lastFiredStep = 0;
   const res = Game.fastForward(s, 'steady', 3);
   assert.ok(s.activeCrisis, 'fastForward must pause immediately on 1937 autumn crisis zoom');
   assert.equal(s.activeCrisis.id, 'crisis-zoom-1937-war-outbreak');

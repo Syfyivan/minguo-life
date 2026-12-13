@@ -185,8 +185,9 @@ export function checkAndTriggerEncounter(C, state, opts = {}) {
   const pack = C.encountersPack || [];
   if (!pack.length) return null;
 
-  const cooldown = state.timeMode === 'seasonal' ? 6 : 3;
-  if (!opts.force && (state.encounterStepCounter - state.lastEncounterStep) < cooldown) return null;
+  const cooldown = state.timeMode === 'seasonal' ? 4 : 2;
+  const stepsSinceLast = state.encounterStepCounter - state.lastEncounterStep;
+  if (!opts.force && stepsSinceLast < cooldown) return null;
 
   // 1. 先检查罕见写实奇迹（每局硬上限 3 次，且两场奇迹间隔至少 16 步；高危重病/1980s跨海寻亲等特定条件加权）
   if (opts.forceId) {
@@ -207,7 +208,7 @@ export function checkAndTriggerEncounter(C, state, opts = {}) {
   }
 
   const miracleSpacingOk = opts.force || (state.encounterStepCounter - state.lastMiracleStep) >= 16;
-  if ((!opts.forceTier || opts.forceTier === 'miracle') && miracleSpacingOk && state.miraclesCount < 3 && state.age >= 15) {
+  if ((!opts.forceTier || opts.forceTier === 'miracle') && miracleSpacingOk && state.miraclesCount < 3 && state.age >= 9) {
     const miracles = pack.filter((d) => d.tier === 'miracle' && matchesEncounterDef(state, d));
     if (miracles.length) {
       const hasHighUrgencyMiracle = miracles.some((m) => m.highPriority && m.highPriority(state));
@@ -235,8 +236,16 @@ export function checkAndTriggerEncounter(C, state, opts = {}) {
     }
   }
 
-  // 2. 再检查市井突发波澜（twist）与熟人主动叩门（knock）
-  const rollChance = opts.force ? 1.0 : (state.timeMode === 'seasonal' ? 0.16 : 0.24);
+  // 2. 再检查市井突发波澜（twist）与熟人主动叩门（knock），并加入防长草保底递增（杜绝连点多季无波澜！）
+  let rollChance = state.timeMode === 'seasonal' ? 0.28 : 0.42;
+  if (state.timeMode === 'seasonal') {
+    if (stepsSinceLast >= 8) rollChance = 0.92;
+    else if (stepsSinceLast >= 6) rollChance = 0.65;
+  } else {
+    if (stepsSinceLast >= 4) rollChance = 0.92;
+    else if (stepsSinceLast >= 3) rollChance = 0.68;
+  }
+  if (opts.force) rollChance = 1.0;
   if (random(state) >= rollChance) return null;
 
   const normalPool = pack.filter((d) => {
