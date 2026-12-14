@@ -27,6 +27,7 @@ async function main() {
   let totalMiracles = 0;
   let totalStoryArcActs = 0;
   let totalStoryArcsCompleted = 0;
+  let totalEraWaves = 0;
   const reachedDests = new Set();
   const visitedDomains = new Set();
 
@@ -40,11 +41,16 @@ async function main() {
 
       let turns = 0;
       while (!state.over && turns < 180) {
-        while (state.activeCrisis || state.storyArcs?.active || state.activeEncounter || state.pendingDecision) {
+        while (state.activeCrisis || state.historyParticipation?.activeWave || state.storyArcs?.active || state.activeEncounter || state.pendingDecision) {
           if (state.activeCrisis) {
             const eligible = state.activeCrisis.currentStep.options.filter((o) => o.enabled);
             assert.ok(eligible.length > 0, `Crisis ${state.activeCrisis.id} step had 0 eligible options`);
             Game.resolveCrisisStep(state, eligible[(fi + di + state.activeCrisis.stepIndex) % eligible.length].id);
+          } else if (state.historyParticipation?.activeWave) {
+            const eligible = state.historyParticipation.activeWave.options.filter((o) => o.enabled);
+            assert.ok(eligible.length > 0, `EraWave ${state.historyParticipation.activeWave.id} had 0 eligible options`);
+            Game.resolveEraWave(state, eligible[(fi + di + state.year) % eligible.length].id);
+            totalEraWaves += 1;
           } else if (state.storyArcs?.active) {
             const eligible = state.storyArcs.active.options.filter((o) => o.enabled);
             assert.ok(eligible.length > 0, `Story arc ${state.storyArcs.active.arcId} had 0 eligible options`);
@@ -79,10 +85,10 @@ async function main() {
       assert.equal(Game.buildLifeChapters(state).length, 7);
       assert.equal(Object.keys(Game.buildLifePortrait(state)).length, 8);
 
-      // 校验存档导出导入往返不丢失终局信息（schema 9）
+      // 校验存档导出导入往返不丢失终局信息（schema 10）
       const restored = Game.importGame(Game.exportGame(state));
       assert.equal(restored.endYear, state.endYear);
-      assert.equal(restored.schemaVersion, 9);
+      assert.equal(restored.schemaVersion, 10);
 
       if (state.post1949Choice) reachedDests.add(state.post1949Choice);
       (state.domainHistory || []).forEach((d) => { if (d.domainKey) visitedDomains.add(d.domainKey); });
@@ -105,7 +111,7 @@ async function main() {
   });
 
   const elapsed = ((Date.now() - t0) / 1000).toFixed(2);
-  console.log(`[PASS] demo-regression.mjs (v3.0.0 / schema 9) 完成：144 固定种子（18 家庭 × 8 去向）弹性四季 + 危机微距 + 连续羁绊 + 突发奇遇 100% 死亡终局，覆盖 ${reachedDests.size}/8 后半生去向，共经历 ${totalStoryArcActs} 幕羁绊剧目（完整落幕 ${totalStoryArcsCompleted} 部）与 ${totalEncounters} 桩突发/叩门/奇迹（其中奇迹 ${totalMiracles} 次），校验 ${checkedVariants} 组路线性别变体，耗时 ${elapsed}s`);
+  console.log(`[PASS] demo-regression.mjs (v4.0.0 / schema 10) 完成：144 固定种子（18 家庭 × 8 去向）弹性四季 + 时代浪潮 + 传奇史诗 + 危机微距 + 突发奇遇 100% 死亡终局，覆盖 ${reachedDests.size}/8 后半生去向，亲历 ${totalEraWaves} 场历史浪潮、${totalStoryArcActs} 幕羁绊与传奇剧目（完整落幕 ${totalStoryArcsCompleted} 部）与 ${totalEncounters} 桩突发/叩门/奇迹（其中奇迹 ${totalMiracles} 次），校验 ${checkedVariants} 组路线性别变体，耗时 ${elapsed}s`);
 }
 
 main().catch((err) => {

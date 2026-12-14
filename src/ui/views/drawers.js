@@ -339,14 +339,44 @@ export function renderRightDrawer({ Game, C, state, activeTab, logPage }) {
       </div>
     `;
   } else {
-    // 分页生平轨迹（每页 30 条，避免 500+ DOM 节点卡顿）
     const allLogs = (state.log || []).slice().reverse();
     const PAGE_SIZE = 30;
     const totalPages = Math.max(1, Math.ceil(allLogs.length / PAGE_SIZE));
     const safePage = Math.max(0, Math.min(totalPages - 1, logPage || 0));
     const slice = allLogs.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+    const legendTitles = state.legendTitles || [];
+    const histEntries = state.historyParticipation?.entries || [];
+    const myCreations = state.creations || [];
+    const milRank = state.historyParticipation?.militaryRank;
 
     bodyHtml = `
+      <div class="drawer-section">
+        <h4>🏆 青史留名与传世名作馆</h4>
+        ${legendTitles.length ? `<div class="legend-crown-row" style="margin-bottom:6px">${legendTitles.map((t) => `<span class="legend-crown">★ ${esc(t)}</span>`).join('')}</div>` : ''}
+        ${milRank ? `<div class="meta-line" style="color:var(--seal);font-weight:700;margin-bottom:4px">戎装与战功履历：${esc(milRank)}</div>` : ''}
+        ${myCreations.length ? `
+          <div style="margin-bottom:8px">
+            <div class="meta-line" style="margin-bottom:4px"><strong>传世作品与建树（${myCreations.length} 部）：</strong></div>
+            ${myCreations.slice().reverse().map((w) => `
+              <div class="person-item">
+                <b>《${esc(w.title)}》<span class="goal-stage-pill" style="margin-left:4px">${esc(w.qualityLabel)}</span></b>
+                <small>${w.year} 年（${w.age} 岁）· ${esc(w.typeName)}${w.royalty > 0 ? ` · 年版税/商誉基数 +${w.royalty}` : ''}</small>
+              </div>
+            `).join('')}
+          </div>
+        ` : '<div class="meta-line" style="margin-bottom:6px">尚未发表个人代表作，满 13 岁可在城埠茶馆「名作与建树工坊」亲手起名创作！</div>'}
+        ${histEntries.length ? `
+          <div>
+            <div class="meta-line" style="margin-bottom:4px"><strong>亲身参与的时代大潮（${histEntries.length} 场）：</strong></div>
+            ${histEntries.slice().reverse().map((e) => `
+              <div class="person-item">
+                <b>${e.year} 年 · ${esc(e.eraTag)} <span class="goal-stage-pill">${esc(e.badge)}</span></b>
+                <small>${esc(e.choiceLabel)}</small>
+              </div>
+            `).join('')}
+          </div>
+        ` : '<div class="meta-line">当重大历史节点降临，可在「时代近况」中点击「亲身投身此潮」留下你的历史印记。</div>'}
+      </div>
       <div class="drawer-section">
         <h4>六维生平曲线</h4>
         ${renderLifeCurveSvg(state.curve)}

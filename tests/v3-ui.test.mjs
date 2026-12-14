@@ -55,10 +55,13 @@ test('play stage renders ledger, inline 5-category 8-14 actions (no modal wall),
   const s = Game.createGame({ familyKey: 'shanghaigongshang', gender: '女', seed: 55 });
   for (let i = 0; i < 12 && !s.over; i += 1) {
     Game.advanceYear(s, Game.recommendedActions(s, 'project'));
-    while (s.activeCrisis || s.storyArcs?.active || s.activeEncounter || s.pendingDecision) {
+    while (s.activeCrisis || s.historyParticipation?.activeWave || s.storyArcs?.active || s.activeEncounter || s.pendingDecision) {
       if (s.activeCrisis) {
         const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
         Game.resolveCrisisStep(s, opt.id);
+      } else if (s.historyParticipation?.activeWave) {
+        const opt = s.historyParticipation.activeWave.options.find((o) => o.enabled);
+        Game.resolveEraWave(s, opt.id);
       } else if (s.storyArcs?.active) {
         const opt = s.storyArcs.active.options.find((o) => o.enabled);
         Game.resolveStoryArcStep(s, opt.id);
@@ -95,10 +98,13 @@ test('ending view renders 7 chapters + 8 portraits and atlas view stays strictly
   const s = Game.createGame({ familyKey: 'subeipoor', gender: '男', seed: 71 });
   while (!s.over) {
     Game.advanceYear(s, Game.recommendedActions(s, 'steady'));
-    while (s.activeCrisis || s.storyArcs?.active || s.activeEncounter || s.pendingDecision) {
+    while (s.activeCrisis || s.historyParticipation?.activeWave || s.storyArcs?.active || s.activeEncounter || s.pendingDecision) {
       if (s.activeCrisis) {
         const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
         Game.resolveCrisisStep(s, opt.id);
+      } else if (s.historyParticipation?.activeWave) {
+        const opt = s.historyParticipation.activeWave.options.find((o) => o.enabled);
+        Game.resolveEraWave(s, opt.id);
       } else if (s.storyArcs?.active) {
         const opt = s.storyArcs.active.options.find((o) => o.enabled);
         Game.resolveStoryArcStep(s, opt.id);

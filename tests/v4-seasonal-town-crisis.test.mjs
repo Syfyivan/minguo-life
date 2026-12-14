@@ -38,10 +38,13 @@ test('adaptive seasonal clock runs annual for 0-12, 4 seasons for 13-64, annual 
 
   const y15 = s.year;
   const drainSmall = (st) => {
-    while (st.activeCrisis || st.storyArcs?.active || st.activeEncounter || st.pendingDecision) {
+    while (st.activeCrisis || st.historyParticipation?.activeWave || st.storyArcs?.active || st.activeEncounter || st.pendingDecision) {
       if (st.activeCrisis) {
         const opt = st.activeCrisis.currentStep.options.find((o) => o.enabled);
         Game.resolveCrisisStep(st, opt.id);
+      } else if (st.historyParticipation?.activeWave) {
+        const opt = st.historyParticipation.activeWave.options.find((o) => o.enabled);
+        Game.resolveEraWave(st, opt.id);
       } else if (st.storyArcs?.active) {
         const opt = st.storyArcs.active.options.find((o) => o.enabled);
         Game.resolveStoryArcStep(st, opt.id);
@@ -243,13 +246,13 @@ test('schema 7 save migrates deterministically to schema 8 without triggering pa
   };
 
   const migrated = Game.importGame(JSON.stringify(schema7Save));
-  assert.equal(migrated.schemaVersion, 9);
+  assert.equal(migrated.schemaVersion, 10);
   assert.equal(migrated.timeMode, 'seasonal');
   assert.equal(migrated.season, 0);
   assert.ok(migrated.townState && migrated.townState.grainPrice > 0);
   assert.ok(migrated.completedCrises.includes('crisis-zoom-1937-war-outbreak'), 'past 1937 crisis must be marked skipped');
   assert.ok(migrated.completedCrises.includes('crisis-zoom-1948-gold-yuan'), 'past 1948 crisis must be marked skipped');
-  assert.ok(migrated.migrationHistory.some((m) => m.migration === 'schema-7-to-9'));
+  assert.ok(migrated.migrationHistory.some((m) => m.migration === 'schema-7-to-10'));
 });
 
 test('v2.0.0 UI renders seasonal badge, pace selector, Town Sandbox 8-district view, and Red Newspaper-Extra Crisis view', () => {
@@ -316,8 +319,11 @@ test('repeatable actions support multi-click (x2/x3) with diminishing returns, m
   const ss = Game.createGame({ familyKey: 'shanghaigongshang', gender: '女', seed: 4404 });
   ss.year = 1928; ss.age = 20; ss.timeMode = 'seasonal'; ss.season = 0;
   const clearEnc = (st) => {
-    while (st.activeEncounter || st.storyArcs?.active) {
-      if (st.storyArcs?.active) {
+    while (st.activeEncounter || st.storyArcs?.active || st.historyParticipation?.activeWave) {
+      if (st.historyParticipation?.activeWave) {
+        const opt = st.historyParticipation.activeWave.options.find((o) => o.enabled);
+        Game.resolveEraWave(st, opt.id);
+      } else if (st.storyArcs?.active) {
         const opt = st.storyArcs.active.options.find((o) => o.enabled);
         Game.resolveStoryArcStep(st, opt.id);
       } else {
@@ -432,8 +438,9 @@ test('fastForward pauses immediately when a sudden encounter or miracle triggers
       assert.match(res.summary?.stopReason || s.activeEncounter.badge, /突发|叩门|奇遇/);
       break;
     }
-    while (s.activeCrisis || s.storyArcs?.active || s.pendingDecision) {
+    while (s.activeCrisis || s.historyParticipation?.activeWave || s.storyArcs?.active || s.pendingDecision) {
       if (s.activeCrisis) Game.resolveCrisisStep(s, s.activeCrisis.currentStep.options.find((o) => o.enabled).id);
+      else if (s.historyParticipation?.activeWave) Game.resolveEraWave(s, s.historyParticipation.activeWave.options.find((o) => o.enabled).id);
       else if (s.storyArcs?.active) Game.resolveStoryArcStep(s, s.storyArcs.active.options.find((o) => o.enabled).id);
       else Game.choose(s, s.pendingDecision.options.find((o) => o.enabled && !o.hidden).id);
     }
@@ -594,6 +601,7 @@ test('v2.2.0 fixes divorce->widowed bug, supports remarriage & filial child supp
   let g15 = 0;
   while (s15.pendingDecision?.id !== 'final-1949' && s15.year === 1949 && g15 < 8) {
     if (s15.pendingDecision) Game.choose(s15, s15.pendingDecision.options.find((o) => o.enabled && !o.hidden).id);
+    else if (s15.historyParticipation?.activeWave) Game.resolveEraWave(s15, s15.historyParticipation.activeWave.options.find((o) => o.enabled).id);
     else if (s15.storyArcs?.active) Game.resolveStoryArcStep(s15, s15.storyArcs.active.options.find((o) => o.enabled).id);
     else if (s15.activeEncounter) Game.resolveEncounter(s15, s15.activeEncounter.options.find((o) => o.enabled).id);
     else Game.advanceYear(s15, []);

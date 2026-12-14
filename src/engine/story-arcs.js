@@ -2,6 +2,8 @@
 import { clamp, round1, has, addUnique, random, stableIndex, applyDelta, addChannels, addFact, addLog, syncMoneyFromLedger } from './utils.js';
 import { applyEconomyDelta, computeClassPosition } from './economy.js';
 import { describeEffects } from './actions.js';
+import { ensureHistoryParticipation, recruitLegendContact } from './history-waves.js';
+import { recordCreation } from './creations.js';
 
 export function ensureStoryArcs(state) {
   if (!state.storyArcs || typeof state.storyArcs !== 'object') {
@@ -133,8 +135,8 @@ export function checkAndTriggerStoryArc(C, state, opts = {}) {
     return presented;
   }
 
-  // 节奏冷却：两幕之间至少间隔 4 个四季步（或按年模式 2 年），避免连续糊脸
-  const cooldown = state.timeMode === 'seasonal' ? 5 : 2;
+  // 节奏冷却：两幕之间至少间隔 3 个四季步（或按年模式 2 年），既紧凑又有呼吸感
+  const cooldown = state.timeMode === 'seasonal' ? 3 : 2;
   if (!opts.force && (sa.lastStepCounter - sa.lastFiredStep) < cooldown) return null;
 
   // 1. 优先推进已经开启、未完结且已到下一幕时间窗的剧目
@@ -147,7 +149,7 @@ export function checkAndTriggerStoryArc(C, state, opts = {}) {
     // 到达窗口后有较高触发率（或距上限只剩 <= 2 年时必发，保证绝不烂尾）
     const nearDeadline = (actDef.maxAge != null && state.age >= actDef.maxAge - 2)
       || (actDef.maxYear != null && state.year >= actDef.maxYear - 2);
-    const chance = opts.force || nearDeadline ? 1.0 : (state.timeMode === 'seasonal' ? 0.36 : 0.62);
+    const chance = opts.force || nearDeadline ? 1.0 : (state.timeMode === 'seasonal' ? 0.45 : 0.68);
     if (random(state) < chance) {
       const presented = presentStoryArcAct(C, state, def, prog, actDef, opts.resumeFinishYear);
       sa.active = presented;
@@ -157,11 +159,14 @@ export function checkAndTriggerStoryArc(C, state, opts = {}) {
     }
   }
 
-  // 2. 开启新剧目：每局最多开启 2 条民国期剧目（有家族专属列传者首格必启本家列传，次格高概率搭配性别专属线或经典江湖线） + 1 条 1950+ 新天地剧目
-  const pre49Started = Object.values(sa.progress).filter((p) => p.category !== 'post1949').length;
+  // 2. 开启新剧目：每局最多 2 条普通民国剧目（含必开本家列传） + 最多 2 条独立「传奇封神」5 幕史诗线 + 1 条 1950+ 新天地剧目
+  const pre49Started = Object.values(sa.progress).filter((p) => p.category !== 'post1949' && p.category !== 'legend-saga').length;
+  const legendStarted = Object.values(sa.progress).filter((p) => p.category === 'legend-saga').length;
+  const unlockedLegends = state.historyParticipation?.unlockedLegends || [];
   const candidates = pack.filter((def) => {
     if (sa.progress[def.id]) return false;
-    if (def.category !== 'post1949' && pre49Started >= 2) return false;
+    if (def.category === 'legend-saga' && legendStarted >= 2) return false;
+    if (def.category !== 'post1949' && def.category !== 'legend-saga' && pre49Started >= 2) return false;
     if (Array.isArray(def.families) && def.families.length && !def.families.includes(state.familyKey)) return false;
     if (def.gender && def.gender !== state.identity?.gender) return false;
     if (typeof def.startCondition === 'function' && !def.startCondition(state)) return false;
@@ -170,27 +175,35 @@ export function checkAndTriggerStoryArc(C, state, opts = {}) {
 
   if (!candidates.length) return null;
 
-  // 优先级：1. 本家专属 family-saga（必开保底） -> 2. 1953+ post1949 剧目 -> 3. 性别专属线与经典长线
+  // 优先级：1. 本家专属 family-saga（必开保底） -> 2. 玩家通过历史浪潮主动解锁的 legend-saga -> 3. 1953+ post1949 -> 4. 其余 legend-saga / 性别 / 经典线
   const familySagaCand = candidates.find((d) => d.category === 'family-saga');
+  const unlockedLegendCand = candidates.find((d) => d.category === 'legend-saga' && unlockedLegends.includes(d.id));
+  const anyLegendCand = candidates.find((d) => d.category === 'legend-saga');
   const post49Cand = candidates.find((d) => d.category === 'post1949');
   const genderSagaCand = candidates.find((d) => d.category === 'gender-saga');
 
   let chosenDef = null;
-  let startChance = state.timeMode === 'seasonal' ? 0.24 : 0.48;
+  let startChance = state.timeMode === 'seasonal' ? 0.30 : 0.52;
   if (familySagaCand) {
     chosenDef = familySagaCand;
     const act0 = familySagaCand.acts[0];
     const nearDeadline = (act0.maxAge != null && state.age >= act0.maxAge - 2)
       || (act0.maxYear != null && state.year >= act0.maxYear - 2);
-    startChance = nearDeadline ? 1.0 : (state.timeMode === 'seasonal' ? 0.56 : 0.85);
+    startChance = nearDeadline ? 1.0 : (state.timeMode === 'seasonal' ? 0.62 : 0.88);
+  } else if (unlockedLegendCand) {
+    chosenDef = unlockedLegendCand;
+    startChance = state.timeMode === 'seasonal' ? 0.58 : 0.82;
   } else if (post49Cand) {
     chosenDef = post49Cand;
-    startChance = 0.48;
+    startChance = 0.50;
+  } else if (anyLegendCand && random(state) < 0.45) {
+    chosenDef = anyLegendCand;
+    startChance = state.timeMode === 'seasonal' ? 0.36 : 0.58;
   } else if (genderSagaCand && random(state) < 0.58) {
     chosenDef = genderSagaCand;
-    startChance = state.timeMode === 'seasonal' ? 0.30 : 0.56;
+    startChance = state.timeMode === 'seasonal' ? 0.34 : 0.58;
   } else {
-    chosenDef = candidates[stableIndex(`${state.seed}:arc:${state.year}:${pre49Started}`, candidates.length)];
+    chosenDef = candidates[stableIndex(`${state.seed}:arc:${state.year}:${pre49Started}:${legendStarted}`, candidates.length)];
   }
   if (opts.force) startChance = 1.0;
   if (random(state) >= startChance) return null;
@@ -235,6 +248,18 @@ export function resolveStoryArcStep(C, state, optionId, onCompleteYearCallback =
   applyEconomyDelta(state, resolveField(opt.economyDelta, state, prog));
   addChannels(state, opt.channels);
   if (opt.setFlags) Object.assign(prog.flags, opt.setFlags);
+  if (opt.recruitContactId) recruitLegendContact(state, opt.recruitContactId);
+  if (opt.grantMilitaryRank) {
+    const hp = ensureHistoryParticipation(state);
+    hp.militaryRank = opt.grantMilitaryRank;
+  }
+  if (opt.grantTitle) {
+    ensureHistoryParticipation(state);
+    addUnique(state.legendTitles, opt.grantTitle);
+  }
+  if (opt.grantCreation) {
+    recordCreation(state, opt.grantCreation);
+  }
 
   let outcomeText = String(resolveField(opt.outcome, state, prog) || '');
   if (typeof opt.onResolve === 'function') {
@@ -266,7 +291,9 @@ export function resolveStoryArcStep(C, state, optionId, onCompleteYearCallback =
     state._turnHighlight = { type: 'story-arc-complete', title: def.title };
   }
 
-  const badgePrefix = def.category === 'family-saga' ? '家族列传' : (def.category === 'gender-saga' ? '身世行路' : '长线羁绊');
+  const badgePrefix = def.category === 'legend-saga'
+    ? '传奇史诗'
+    : (def.category === 'family-saga' ? '家族列传' : (def.category === 'gender-saga' ? '身世行路' : '长线羁绊'));
   sa.lastOutcome = {
     tier: 'arc',
     badge: prog.completed ? `${badgePrefix}终章 · ${def.title}` : `${badgePrefix} · ${def.title}（第 ${active.actNumber}/${active.totalActs} 幕）`,

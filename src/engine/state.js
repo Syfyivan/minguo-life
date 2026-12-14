@@ -1,4 +1,4 @@
-// schema 9 状态创建、确定性导出/校验和、以及 schema 4 / 5 / 6 / 7 / 8 -> 9 向下兼容迁移
+// schema 10 状态创建、确定性导出/校验和、以及 schema 4 / 5 / 6 / 7 / 8 / 9 -> 10 向下兼容迁移
 import { clone, clamp, addUnique, stableIndex, fnv1aChecksum, addFact, addLog, syncMoneyFromLedger } from './utils.js';
 import { createInitialEconomyLedger, emptyEconomicLife, ensureEconomicLife, ensureEconomyLedger, ensureLivingAssets, computeClassPosition, SEASON_NAMES } from './economy.js';
 import { buildGenderContext, ensureBodyLife, computeNaturalDeathAge } from './health-gender.js';
@@ -10,11 +10,13 @@ import { ensureCrisisFields, markPastHistoricalCrises } from './crisis.js';
 import { ensureEncounterFields } from './encounters.js';
 import { ensureStoryArcs } from './story-arcs.js';
 import { ensureMilestonesState, evaluateMilestones } from './milestones.js';
+import { ensureHistoryParticipation, applyOpeningTalents } from './history-waves.js';
+import { ensureCreations } from './creations.js';
 import { buildEndingFacts, buildEndingNarrative } from './ending.js';
 
-export const SAVE_SCHEMA_VERSION = 9;
-export const ENGINE_VERSION = '3.0.0';
-export const REGISTRY_VERSION = 'design-v5.0.0';
+export const SAVE_SCHEMA_VERSION = 10;
+export const ENGINE_VERSION = '4.0.0';
+export const REGISTRY_VERSION = 'design-v6.0.0';
 
 export function computeTimeMode(age, pacePreference = 'adaptive') {
   if (pacePreference === 'annual-fast') return 'annual';
@@ -249,6 +251,9 @@ export function createGame(C, options = {}) {
   ensureStoryArcs(state);
   ensureMilestonesState(state);
   ensureLivingAssets(state);
+  ensureCreations(state);
+  state.marketRumor = null;
+  applyOpeningTalents(C, state, options.talentIds || null);
   buildGenderContext(C, state);
   syncMoneyFromLedger(state);
   state.classPosition = computeClassPosition(state);
@@ -347,6 +352,9 @@ export function importGame(C, payload) {
   ensureStoryArcs(state);
   ensureMilestonesState(state);
   ensureLivingAssets(state);
+  ensureHistoryParticipation(state);
+  ensureCreations(state);
+  if (state.marketRumor === undefined) state.marketRumor = null;
 
   // 向下兼容正在进行中的纱厂女工旧档：若已入职 subei-millworker 但所在地仍停在苏北乡村，自动同步迁入城埠纱厂工房
   if (state.year < 1950 && state.routeKey === 'subei-millworker') {
@@ -406,6 +414,13 @@ export function importGame(C, payload) {
         if (!ch.aptitude) ch.aptitude = { book: 20, craft: 20, social: 20 };
         if (!Array.isArray(ch.grandchildren)) ch.grandchildren = [];
         if (!ch.milestonesTriggered) ch.milestonesTriggered = {};
+      });
+    }
+    if (sourceSchema < 10) {
+      ensureHistoryParticipation(state);
+      ensureCreations(state);
+      (C.eraWavesPack || []).forEach((w) => {
+        if ((w.endYear || w.year) < state.year) addUnique(state.historyParticipation.completedIds, w.id);
       });
     }
   }

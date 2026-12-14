@@ -43,6 +43,8 @@ async function main() {
   let totalStoryArcActs = 0;
   let totalStoryArcsCompleted = 0;
   let livesWithStoryArc = 0;
+  let totalEraWaves = 0;
+  let totalLegendCrowned = 0;
   let duplicateActionHits = 0;
   const age14AttrAvgs = [];
 
@@ -61,12 +63,18 @@ async function main() {
     let guard = 0;
 
     while (!state.over && guard < 220) {
-      while (state.activeCrisis || state.storyArcs?.active || state.activeEncounter || state.pendingDecision) {
+      while (state.activeCrisis || state.historyParticipation?.activeWave || state.storyArcs?.active || state.activeEncounter || state.pendingDecision) {
         if (state.activeCrisis) {
           const eligible = state.activeCrisis.currentStep.options.filter((o) => o.enabled);
           if (!eligible.length) throw new Error(`No enabled options for crisis ${state.activeCrisis.id}`);
           const pick = eligible[(i + state.activeCrisis.stepIndex) % eligible.length];
           Game.resolveCrisisStep(state, pick.id);
+        } else if (state.historyParticipation?.activeWave) {
+          const eligible = state.historyParticipation.activeWave.options.filter((o) => o.enabled);
+          if (!eligible.length) throw new Error(`No enabled options for eraWave ${state.historyParticipation.activeWave.id}`);
+          const pick = eligible[(i + state.year) % eligible.length];
+          Game.resolveEraWave(state, pick.id);
+          totalEraWaves += 1;
         } else if (state.storyArcs?.active) {
           const eligible = state.storyArcs.active.options.filter((o) => o.enabled);
           if (!eligible.length) throw new Error(`No enabled options for story arc ${state.storyArcs.active.arcId}`);
@@ -173,6 +181,7 @@ async function main() {
     if ((state.economicLife?.enterprises || []).some((e) => e.status === 'liquidated')) liquidatedRuns += 1;
     if ((state.projects || []).some((p) => p.status === 'completed')) projectCompletedRuns += 1;
     if ((state.careerApplications || []).some((a) => a.status === 'retained')) transitionRetainedRuns += 1;
+    if ((state.legendTitles || []).length > 0) totalLegendCrowned += 1;
   }
 
   deathAges.sort((a, b) => a - b);
@@ -194,7 +203,7 @@ async function main() {
     ? (age14AttrAvgs.reduce((s, v) => s + v, 0) / age14AttrAvgs.length).toFixed(1)
     : '0.0';
 
-  console.log(`=== 《民国人生》v3.0.0（schema 9 · 全 18 家平权 + 弹性四季 + 字号经营 + 羁绊奇遇）300 种子蒙特卡洛平衡仿真报告（耗时 ${elapsedSec}s）===`);
+  console.log(`=== 《民国人生》v4.0.0（schema 10 · 天生禀赋 + 21 历史浪潮 + 7 大宗师传奇 + 弹性四季）300 种子蒙特卡洛平衡仿真报告（耗时 ${elapsedSec}s）===`);
   console.log(`- 完整终局完成率：${completed} / ${TOTAL_RUNS} (${((completed / TOTAL_RUNS) * 100).toFixed(1)}%)`);
   console.log(`- 寿命分布：均值 ${avgAge} 岁 | P10=${p10Age} | 中位数=${p50Age} | P90=${p90Age} | 最小=${deathAges[0]} | 最大=${deathAges[deathAges.length - 1]}`);
   console.log(`- 14 岁少年六维均值：${age14Mean} [门槛 < 65] | 同回合重复行动按钮：${duplicateActionHits} 次 [门槛 == 0]`);
@@ -206,7 +215,8 @@ async function main() {
   console.log(`- 多回合企划落成局数：${projectCompletedRuns}/${TOTAL_RUNS} | 跨领域转入留用局数：${transitionRetainedRuns}/${TOTAL_RUNS}`);
   console.log(`- 企业经营局数：${enterpriseRuns}/${TOTAL_RUNS}（清算破产：${liquidatedRuns}）`);
   console.log(`- 危机时间缩放触发总场次：${totalCrisesCompleted} 场（分布：${JSON.stringify(crisisCounts)}）`);
-  console.log(`- 长线羁绊四幕剧目：${livesWithStoryArc}/${TOTAL_RUNS} 局亲历（均值 ${(totalStoryArcActs / TOTAL_RUNS).toFixed(1)} 幕/局，完整四幕落幕 ${totalStoryArcsCompleted} 部）`);
+  console.log(`- 历史浪潮亲身参与：共 ${totalEraWaves} 场（每局均值 ${(totalEraWaves / TOTAL_RUNS).toFixed(1)} 场） | 加冕一代宗师/传奇封号：${totalLegendCrowned}/${TOTAL_RUNS} 局`);
+  console.log(`- 长线羁绊与传奇剧目：${livesWithStoryArc}/${TOTAL_RUNS} 局亲历（均值 ${(totalStoryArcActs / TOTAL_RUNS).toFixed(1)} 幕/局，完整落幕 ${totalStoryArcsCompleted} 部）`);
   console.log(`- 突发波澜 / 熟人叩门 / 罕见奇迹分布：每局均值 ${(totalEncounters / TOTAL_RUNS).toFixed(1)} 次（波澜 ${(totalTwists / TOTAL_RUNS).toFixed(1)} / 叩门 ${(totalKnocks / TOTAL_RUNS).toFixed(1)} / 奇迹 ${(totalMiracles / TOTAL_RUNS).toFixed(2)}），一生至少遇 1 次奇迹占 ${((livesWithMiracle / TOTAL_RUNS) * 100).toFixed(1)}%，单局最高奇迹 ${maxMiraclesInOneLife} 次 [<=3]，跨年因果回响 ${totalDelayedPayoffsFired} 次`);
   console.log(`- 阶层分化样本（终局净值均值）：F01 苏北贫农=${avgWorth('subeipoor')} | F04 江南沈家=${avgWorth('jiangnanshen')} | F06 上海工商=${avgWorth('shanghaigongshang')}`);
   console.log(`- 后半生去向分布：${JSON.stringify(post49DestCounts)}`);

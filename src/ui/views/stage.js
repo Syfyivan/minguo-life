@@ -5,6 +5,7 @@ import { renderTownView } from './town-view.js';
 import { renderCrisisView } from './crisis-view.js';
 import { renderEncounterView, renderEncounterOutcomeBanner } from './encounter-view.js';
 import { renderStoryArcView } from './story-arc-view.js';
+import { renderEraWaveView } from './era-wave-view.js';
 
 export function renderLeftLedger({ Game, C, state, showExactNumbers, attrsOpen = true, milestonesDoneOpen = false }) {
   const ledger = state.economyLedger || { holdings: {}, currencyRegime: 'silver' };
@@ -73,9 +74,13 @@ export function renderLeftLedger({ Game, C, state, showExactNumbers, attrsOpen =
     </div>
     <div class="ledger-box">
       <div class="id-name">${esc(state.identity.name)} <span style="font-size:13px;font-weight:400;color:var(--muted)">${esc(state.identity.gender)} · ${esc(state.identity.familyName)}</span></div>
+      ${(state.legendTitles || []).length ? `<div class="legend-crown-row">${state.legendTitles.map((t) => `<span class="legend-crown">★ ${esc(t)}</span>`).join('')}</div>` : ''}
+      ${(state.talents || []).length ? `<div class="talent-pill-row">${state.talents.map((tid) => { const t = Game.TALENTS_BY_ID?.[tid]; return t ? `<span class="talent-pill" title="${esc(t.effectSummary)}">✦ ${esc(t.name)}</span>` : ''; }).join('')}</div>` : ''}
       <div class="year-badge">${esc(yearBadgeText)}</div>
       <div class="meta-line">所在：${esc(place)}</div>
       <div class="meta-line">营生：${esc(roleLine)}</div>
+      ${state.historyParticipation?.militaryRank ? `<div class="meta-line" style="color:var(--seal);font-weight:700">戎装履历：${esc(state.historyParticipation.militaryRank)}</div>` : ''}
+      ${(state.creations || []).length || (state.historyParticipation?.entries || []).length ? `<div class="meta-line" style="color:var(--pine)">青史印记：亲历历史 ${(state.historyParticipation?.entries || []).length} 潮 · 名作 ${(state.creations || []).length} 部</div>` : ''}
       ${(state.residenceTier || 0) >= 1 || (state.heirlooms || []).length ? `<div class="meta-line">居所：${esc(Game.RESIDENCE_TIERS?.[state.residenceTier || 0]?.name || '老屋')}${(state.heirlooms || []).length ? ` · 传家雅物 ${state.heirlooms.length} 件` : ''}</div>` : ''}
       ${operatingBiz.length ? `<div class="meta-line" style="color:var(--pine)">在营字号：${operatingBiz.map((e) => `${esc(e.name)}（${esc(SCALE_TIER_LABELS[e.scaleTier] || '小铺')}）`).join('、')}</div>` : ''}
       ${state.lived?.health?.current?.status === 'active' ? `<div class="meta-line" style="color:var(--seal);font-weight:700">⚠ 眼下病痛：${esc(state.lived.health.current.condition)}</div>` : ''}
@@ -232,21 +237,26 @@ function renderGoalCompass({ Game, state }) {
     ? `<div class="goal-arc-strip">连载剧目进行中：${ongoingArcs.map((a) => `<b>《${esc(a.title)}》</b>（待续第 ${Math.min(4, (a.actIndex || 0) + 1)}/4 幕）`).join(' · ')}</div>`
     : '';
 
+  const summaryHeadline = activeMs[0]
+    ? `眼下盼头：${activeMs[0].title}（${activeMs[0].progress}）`
+    : '当前阶段志向皆已达成';
   return `
-    <section class="goal-compass-card" id="goalCompassCard" aria-label="眼下目标与时代风向">
-      <div class="goal-compass-head">
-        <div>
-          <h4>眼下盼头与阶段目标 <span class="goal-done-count">已成 ${doneCount} 项志向 · 可选无惩罚</span></h4>
-        </div>
-        <div class="goal-compass-actions">
+    <details class="goal-compass-card goal-compass-compact" id="goalCompassCard" aria-label="眼下目标与时代风向">
+      <summary class="goal-compass-summary">
+        <span class="goal-summary-left"><strong>${esc(summaryHeadline)}</strong> <span class="goal-done-count">眼下盼头与阶段目标 · 已成 ${doneCount} 志向</span></span>
+        <span class="goal-summary-right">展开详情 / 时代风向 ▾</span>
+      </summary>
+      <div class="goal-compass-body">
+        <div class="goal-compass-actions" style="margin-bottom:8px">
+          ${state.age >= 14 ? `<button type="button" class="btn btn-sm btn-pine" data-action="goto-workshop">🖋 名作工坊 / 时代风口</button>` : ''}
           ${canStartProj ? `<button type="button" class="btn btn-sm btn-ghost" data-action="goto-town-projects">立项新企划</button>` : ''}
           <button type="button" class="btn btn-sm" data-action="open-bills">查收支账单</button>
         </div>
+        ${(msCards || projCards) ? `<div class="goal-grid">${msCards}${projCards}</div>` : '<div class="meta-line">当前阶段主要志向均已达成，可继续专攻才艺、名作创作、企划或传奇之路。</div>'}
+        ${arcLine}
+        <div class="goal-era-tip"><b>时代风向：</b>${esc(eraHint)}</div>
       </div>
-      ${(msCards || projCards) ? `<div class="goal-grid">${msCards}${projCards}</div>` : '<div class="meta-line">当前阶段主要志向均已达成，可继续专攻才艺、企划或跨行天地。</div>'}
-      ${arcLine}
-      <div class="goal-era-tip"><b>时代风向：</b>${esc(eraHint)}</div>
-    </section>
+    </details>
   `;
 }
 
@@ -256,7 +266,12 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, ce
     return renderCrisisView({ state });
   }
 
-  // 0.3 若存在激活中的「多幕长线羁绊剧目」，羁绊专题卡接管主舞台！
+  // 0.2 若存在激活中的「时代浪潮 · 亲身历史抉择」，历史浪潮卡接管主舞台！
+  if (state.historyParticipation?.activeWave) {
+    return renderEraWaveView({ state });
+  }
+
+  // 0.3 若存在激活中的「多幕长线羁绊/传奇史诗剧目」，羁绊专题卡接管主舞台！
   if (state.storyArcs?.active) {
     return renderStoryArcView({ state });
   }
@@ -315,19 +330,43 @@ export function renderCenterStage({ Game, state, plan, ffStrategy, freshTurn, ce
     </article>
   `;
 
-  // 3. 时代近况双卡（1950+ 自动转为「此后人生 · 时代近况」）
+  // 3. 时代近况双卡（1950+ 自动转为「此后人生 · 时代近况」，有对应历史浪潮时直接提供「亲身投身此潮」按钮！）
   const eraUpdates = state.currentEraUpdates || [];
+  const availableWaves = Game.getAvailableEraWaves ? Game.getAvailableEraWaves(state) : [];
   const eraHeading = state.year >= 1950 ? '此后人生 · 时代近况' : '时代近况';
-  const eraHtml = eraUpdates.length
+  const renderedWaveIds = new Set();
+  const eraHtml = (eraUpdates.length || availableWaves.length)
     ? `<section class="era-card" aria-live="polite">
         <h4>${eraHeading}</h4>
-        ${eraUpdates.map((u) => `
-          <div class="era-entry">
-            <strong>【${esc(u.scope)}】${esc(u.title)}</strong>
-            <div>${esc(u.text)}</div>
-            ${u.known && u.source?.url
-              ? `<div class="era-entry-source">史料出处：<a href="${esc(u.source.url)}" target="_blank" rel="noopener noreferrer">${esc(u.source.label)}</a></div>`
-              : `<div class="era-entry-source">当前信息有限：仅从街坊口风与身边变化察觉余波，尚不知远处全貌。</div>`}
+        ${eraUpdates.map((u) => {
+          const matchedWave = Game.findMatchingWaveForEraUpdate ? Game.findMatchingWaveForEraUpdate(state, u) : null;
+          const showBtn = Boolean(matchedWave && !renderedWaveIds.has(matchedWave.id) && !state.pendingDecision);
+          if (showBtn) renderedWaveIds.add(matchedWave.id);
+          return `
+            <div class="era-entry">
+              <strong>【${esc(u.scope)}】${esc(u.title)}</strong>
+              <div>${esc(u.text)}</div>
+              ${u.known && u.source?.url
+                ? `<div class="era-entry-source">史料出处：<a href="${esc(u.source.url)}" target="_blank" rel="noopener noreferrer">${esc(u.source.label)}</a></div>`
+                : `<div class="era-entry-source">当前信息有限：仅从街坊口风与身边变化察觉余波，尚不知远处全貌。</div>`}
+              ${showBtn ? `
+                <div class="era-wave-cta-wrap">
+                  <button type="button" class="btn btn-sm era-wave-cta" data-action="open-era-wave" data-wave-id="${esc(matchedWave.id)}">
+                    ⚡ 亲身投身此潮：${esc(matchedWave.title)} ▸
+                  </button>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('')}
+        ${availableWaves.filter((w) => !renderedWaveIds.has(w.id)).slice(0, 1).map((w) => `
+          <div class="era-entry era-wave-direct-box">
+            <strong>⚡ 【${esc(w.badge)}】${esc(w.title)}</strong>
+            <div class="era-wave-cta-wrap">
+              <button type="button" class="btn btn-sm era-wave-cta" data-action="open-era-wave" data-wave-id="${esc(w.id)}" ${state.pendingDecision ? 'disabled' : ''}>
+                ⚡ 不再旁观 · 亲身作出你的时代抉择 ▸
+              </button>
+            </div>
           </div>
         `).join('')}
       </section>`

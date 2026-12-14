@@ -814,9 +814,107 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   background: linear-gradient(90deg, rgba(184, 134, 11, 0.14), rgba(251, 245, 232, 0.85));
   border-color: #b8860b;
 }
+.encounter-outcome-banner.history {
+  background: linear-gradient(90deg, rgba(157, 47, 39, 0.14), rgba(255, 248, 234, 0.94));
+  border-color: var(--seal);
+}
 .encounter-outcome-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
 .encounter-outcome-choice { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .encounter-outcome-banner p { margin: 0; line-height: 1.65; }
+
+/* ======================== v4.0 天生禀赋 · 时代浪潮 · 名作工坊 · 青史封号 ======================== */
+.talent-picker-box {
+  margin: 0 0 14px; padding: 14px 16px; border-radius: 9px;
+  background: linear-gradient(180deg, #fffdf7 0%, #f8eed9 100%);
+  border: 1.5px solid #c9a76a;
+}
+.talent-picker-head {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.talent-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px;
+}
+.talent-card {
+  text-align: left; padding: 9px 11px; border-radius: 7px; cursor: pointer;
+  background: #fffdf9; border: 1.5px solid var(--rule); transition: border-color .15s, box-shadow .15s, transform .12s;
+  font-family: inherit;
+}
+.talent-card:hover { border-color: #b8860b; transform: translateY(-1px); }
+.talent-card.selected {
+  border-color: var(--seal); background: linear-gradient(180deg, #fff7eb 0%, #fdecd3 100%);
+  box-shadow: 0 0 0 2px rgba(157, 47, 39, 0.18);
+}
+.talent-card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 4px; }
+.talent-card-top strong { font-size: 14px; color: var(--ink); }
+.talent-rarity { font-size: 11px; padding: 1px 6px; border-radius: 10px; background: var(--paper-deep); color: var(--muted); }
+.talent-card.rarity-epic .talent-rarity { background: rgba(157, 47, 39, 0.12); color: var(--seal-dark); font-weight: 700; }
+.talent-card.rarity-rare .talent-rarity { background: rgba(184, 134, 11, 0.14); color: #8c5a12; font-weight: 700; }
+.talent-desc { font-size: 12px; color: var(--ink-soft); line-height: 1.45; margin-bottom: 4px; }
+.talent-eff { font-size: 11.5px; color: var(--pine); line-height: 1.4; }
+
+.talent-pill-row, .legend-crown-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 5px 0; }
+.talent-pill {
+  display: inline-block; padding: 2px 7px; border-radius: 10px; font-size: 11px; font-weight: 600;
+  background: rgba(184, 134, 11, 0.14); color: #7a4e0c; border: 1px solid rgba(184, 134, 11, 0.35);
+}
+.legend-crown {
+  display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11.5px; font-weight: 700;
+  background: linear-gradient(135deg, #9d2f27, #b8860b); color: #fffdf7;
+}
+
+.goal-compass-compact { padding: 8px 12px !important; }
+.goal-compass-summary {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+  cursor: pointer; list-style: none; font-size: 13px; color: var(--ink);
+}
+.goal-compass-summary::-webkit-details-marker { display: none; }
+.goal-summary-right { font-size: 12px; color: var(--indigo); font-weight: 600; }
+.goal-compass-body { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--rule); }
+
+.era-wave-cta-wrap { margin-top: 8px; }
+.era-wave-cta {
+  background: linear-gradient(135deg, #9d2f27, #b85d19) !important;
+  color: #fffdf7 !important; border: none !important; font-weight: 700 !important;
+  box-shadow: 0 2px 8px rgba(157, 47, 39, 0.25);
+}
+.era-wave-cta:hover:not(:disabled) { filter: brightness(1.07); }
+.era-wave-direct-box {
+  background: linear-gradient(90deg, rgba(157, 47, 39, 0.08), rgba(255, 249, 236, 0.9));
+  border-left: 3px solid var(--seal); padding: 8px 10px; border-radius: 5px;
+}
+
+.era-wave-stage {
+  padding: 20px 22px; border-radius: 10px;
+  background: linear-gradient(180deg, #fffdf7 0%, #f9ebd6 100%);
+  border: 2px solid var(--seal); border-top: 6px solid var(--seal);
+  box-shadow: 0 6px 22px rgba(157, 47, 39, 0.18);
+}
+.era-wave-banner { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.era-wave-badge {
+  display: inline-block; padding: 3px 10px; border-radius: 4px;
+  font-size: 12px; font-weight: 700; color: #fffdf7;
+  background: linear-gradient(135deg, #9d2f27, #b8860b);
+}
+.era-wave-year { font-size: 12.5px; color: var(--seal-dark); font-weight: 700; }
+.era-wave-title { margin: 4px 0 10px; font-size: 21px; color: var(--seal-dark); }
+.era-wave-prompt { margin: 0 0 12px; font-size: 15px; line-height: 1.78; color: var(--ink); }
+.era-wave-sub { font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
+.era-wave-option.talent-boosted { border-color: #b8860b; background: linear-gradient(180deg, #fffdf4 0%, #fdf2d6 100%); }
+.chip.talent-match { background: rgba(184, 134, 11, 0.18); color: #7a4e0c; border-color: #b8860b; font-weight: 700; }
+
+.opportunity-counter { border: 1.5px solid rgba(157, 47, 39, 0.45); background: #fffbf4; }
+.workshop-card { border: 1.5px solid rgba(46, 107, 79, 0.45); background: #f9fcf8; }
+.workshop-form { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.workshop-title-input {
+  flex: 1 1 200px; min-height: 32px; padding: 4px 9px; border-radius: 5px;
+  border: 1px solid var(--rule); background: #fff; font-size: 13px; color: var(--ink); font-family: inherit;
+}
+.rumor-banner {
+  margin-bottom: 8px; padding: 8px 11px; border-radius: 6px;
+  background: linear-gradient(90deg, rgba(184, 134, 11, 0.14), rgba(255, 250, 235, 0.92));
+  border-left: 4px solid #b8860b; font-size: 12.5px; color: var(--ink); line-height: 1.55;
+}
 
 /* ======================== 响应式适配（Tablet <= 1024px & Mobile <= 760px / 390×844） ======================== */
 @media (max-width: 1060px) {

@@ -36,10 +36,13 @@ test('universal work arrangement supports on-leave, awaiting-shift, and real exi
     let yGuard = 0;
     while (s.year < 1947 && yGuard < 8) {
       Game.advanceYear(s, []);
-      while (s.activeCrisis || s.storyArcs?.active || s.activeEncounter || s.pendingDecision) {
+      while (s.activeCrisis || s.historyParticipation?.activeWave || s.storyArcs?.active || s.activeEncounter || s.pendingDecision) {
         if (s.activeCrisis) {
           const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
           Game.resolveCrisisStep(s, opt.id);
+        } else if (s.historyParticipation?.activeWave) {
+          const opt = s.historyParticipation.activeWave.options.find((o) => o.enabled);
+          Game.resolveEraWave(s, opt.id);
         } else if (s.storyArcs?.active) {
           const opt = s.storyArcs.active.options.find((o) => o.enabled);
           Game.resolveStoryArcStep(s, opt.id);
@@ -93,10 +96,13 @@ test('F15 ordinary D31 -> D28 Chongqing hospital records clerk transition works 
 
   // Finish 1947 -> during 1948 advanceYear: receipted & trial (auto-resolve 1948 crisis zoom & encounters if triggered)
   const drainEvents = (st) => {
-    while (st.activeCrisis || st.storyArcs?.active || st.activeEncounter || st.pendingDecision) {
+    while (st.activeCrisis || st.historyParticipation?.activeWave || st.storyArcs?.active || st.activeEncounter || st.pendingDecision) {
       if (st.activeCrisis) {
         const opt = st.activeCrisis.currentStep.options.find((o) => o.enabled);
         Game.resolveCrisisStep(st, opt.id);
+      } else if (st.historyParticipation?.activeWave) {
+        const opt = st.historyParticipation.activeWave.options.find((o) => o.enabled);
+        Game.resolveEraWave(st, opt.id);
       } else if (st.storyArcs?.active) {
         const opt = st.storyArcs.active.options.find((o) => o.enabled);
         Game.resolveStoryArcStep(st, opt.id);
@@ -148,10 +154,13 @@ test('F03 ordinary D01 -> D06 water ledger clerk transition works via careerAppl
   Game.submitCareerApplication(s, tr.id);
   for (let i = 0; i < 12 && s.routeDomainKey !== 'D06'; i += 1) {
     Game.advanceYear(s, []);
-    while (s.activeCrisis || s.storyArcs?.active || s.activeEncounter || s.pendingDecision) {
+    while (s.activeCrisis || s.historyParticipation?.activeWave || s.storyArcs?.active || s.activeEncounter || s.pendingDecision) {
       if (s.activeCrisis) {
         const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
         Game.resolveCrisisStep(s, opt.id);
+      } else if (s.historyParticipation?.activeWave) {
+        const opt = s.historyParticipation.activeWave.options.find((o) => o.enabled);
+        Game.resolveEraWave(s, opt.id);
       } else if (s.storyArcs?.active) {
         const opt = s.storyArcs.active.options.find((o) => o.enabled);
         Game.resolveStoryArcStep(s, opt.id);

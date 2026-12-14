@@ -173,7 +173,7 @@ function matchesEncounterDef(state, def) {
 
 export function checkAndTriggerEncounter(C, state, opts = {}) {
   ensureEncounterFields(state);
-  if (state.over || state.activeCrisis || state.pendingDecision || state.activeEncounter || state.storyArcs?.active) return null;
+  if (state.over || state.activeCrisis || state.pendingDecision || state.activeEncounter || state.storyArcs?.active || state.historyParticipation?.activeWave) return null;
   if (state.age < 6) return null;
 
   state.encounterStepCounter += 1;
@@ -185,7 +185,7 @@ export function checkAndTriggerEncounter(C, state, opts = {}) {
   const pack = C.encountersPack || [];
   if (!pack.length) return null;
 
-  const cooldown = state.timeMode === 'seasonal' ? 4 : 2;
+  const cooldown = state.timeMode === 'seasonal' ? 2 : 1;
   const stepsSinceLast = state.encounterStepCounter - state.lastEncounterStep;
   if (!opts.force && stepsSinceLast < cooldown) return null;
 
@@ -236,14 +236,14 @@ export function checkAndTriggerEncounter(C, state, opts = {}) {
     }
   }
 
-  // 2. 再检查市井突发波澜（twist）与熟人主动叩门（knock），并加入防长草保底递增（杜绝连点多季无波澜！）
-  let rollChance = state.timeMode === 'seasonal' ? 0.28 : 0.42;
+  // 2. 再检查市井突发波澜（twist）与熟人主动叩门（knock），加密节奏告别长草期！
+  let rollChance = state.timeMode === 'seasonal' ? 0.44 : 0.56;
   if (state.timeMode === 'seasonal') {
-    if (stepsSinceLast >= 8) rollChance = 0.92;
-    else if (stepsSinceLast >= 6) rollChance = 0.65;
+    if (stepsSinceLast >= 4) rollChance = 0.94;
+    else if (stepsSinceLast >= 3) rollChance = 0.72;
   } else {
-    if (stepsSinceLast >= 4) rollChance = 0.92;
-    else if (stepsSinceLast >= 3) rollChance = 0.68;
+    if (stepsSinceLast >= 3) rollChance = 0.94;
+    else if (stepsSinceLast >= 2) rollChance = 0.72;
   }
   if (opts.force) rollChance = 1.0;
   if (random(state) >= rollChance) return null;

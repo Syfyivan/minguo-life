@@ -6,6 +6,9 @@ import { startProject, pauseOrAbandonProject, advanceMatchingProjects } from './
 import { computeSubjectResponse, attemptRemarriage, courtContact, renameChild } from './relationships.js';
 import { applyMedicalTreatment } from './health-gender.js';
 import { evaluateMilestones } from './milestones.js';
+import { openEraWave } from './history-waves.js';
+import { checkAndTriggerStoryArc } from './story-arcs.js';
+import { createMasterwork } from './creations.js';
 
 export const PRE1949_RELOCATE_CITIES = [
   { key: 'shanghai', label: '上海商埠', place: '上海市区', note: '十里洋场与工厂行栈林立，营生门路最广' },
@@ -119,6 +122,34 @@ export function resolveTownRegionKey(state) {
   return map[state.familyKey] || 'shanghai';
 }
 
+function rollMarketRumor(state) {
+  // 预告下季/明年真实涨跌行情（computeSeasonalPrices 严格按此落地），听懂风声低买高卖！
+  const isSeasonal = state.timeMode === 'seasonal';
+  const curSeason = clamp(Number(state.season || 0), 0, 3);
+  const targetYear = (isSeasonal && curSeason < 3) ? state.year : state.year + 1;
+  const targetSeason = isSeasonal ? ((curSeason + 1) % 4) : null;
+  if (state.marketRumor && state.marketRumor.targetYear === targetYear && state.marketRumor.targetSeason === targetSeason) {
+    return null;
+  }
+  const templates = [
+    { commodity: 'grain', mult: 1.28, label: '糙米看涨', text: '【市井真风闻】跑船老客压低声音透露：上游水旱交错、运粮船延误，下回合糙米行市多半看涨近三成，眼下不妨趁低囤几份！' },
+    { commodity: 'grain', mult: 0.78, label: '糙米回落', text: '【市井真风闻】粮行伙计说外省丰收大船正往本埠放货，下回合糙米价会明显回落，眼下若有余粮可先高位出手。' },
+    { commodity: 'gold', mult: 1.26, label: '金汇走强', text: '【市井真风闻】商街电报房传出风声：口岸银根与汇兑即将吃紧，下回合硬通货（金银外币）恐将跳涨两成半！' },
+    { commodity: 'gold', mult: 0.80, label: '金汇回稳', text: '【市井真风闻】钱业与银行风声称外埠调运现汇到埠，下回合硬通货行情会短暂回落，正是低吸或先落袋的好口子。' },
+  ];
+  const picked = templates[stableIndex(`${state.seed}:rumor:${state.year}:${curSeason}`, templates.length)];
+  state.marketRumor = {
+    targetYear,
+    targetSeason,
+    targetLabel: targetSeason != null ? `${targetYear} 年${SEASON_NAMES[targetSeason]}` : `${targetYear} 年`,
+    commodity: picked.commodity,
+    mult: picked.mult,
+    label: picked.label,
+    text: picked.text,
+  };
+  return picked.text;
+}
+
 export function getTownProfile(C, state) {
   const ts = ensureTownState(state);
   const prices = computeSeasonalPrices(state);
@@ -167,6 +198,7 @@ export function getTownProfile(C, state) {
     freeOpsThisSeason: ts.freeOpsThisSeason,
     maxFreeOps: MAX_FREE_OPS_PER_SEASON,
     lastTownNote: ts.lastTownNote,
+    marketRumor: state.marketRumor || null,
   };
 }
 
@@ -185,8 +217,9 @@ export function executeFreeTownOp(C, state, op = {}) {
   if (state.activeCrisis) return { ok: false, message: '眼下正处危机紧要关头，请先定夺号外危局。' };
   if (state.storyArcs?.active) return { ok: false, message: '眼前正有一幕重要羁绊剧情待你定夺。' };
   if (state.activeEncounter) return { ok: false, message: '眼下正遇突发奇遇，请先定夺眼前这一幕。' };
+  if (state.historyParticipation?.activeWave) return { ok: false, message: '眼下正遇时代浪潮历史抉择，请先定夺。' };
   if (state.pendingDecision) return { ok: false, message: '请先定夺眼前这桩关键抉择。' };
-  if (state.age < 13 && !['start-project', 'abandon-project'].includes(op.type)) {
+  if (state.age < 13 && !['start-project', 'abandon-project', 'open-era-wave'].includes(op.type)) {
     return { ok: false, message: '尚在年幼之时，家计钱粮暂由父母长辈当家做主。' };
   }
 
@@ -352,6 +385,19 @@ export function executeFreeTownOp(C, state, op = {}) {
     if (!ok) return { ok: false, message: '未找到进行中的对应企划。' };
     ts.currentDistrict = 'home';
     message = op.status === 'paused' ? '已暂缓这项企划，先把精力收归眼前生计。' : '已放下这项企划，此前攒下的阅历与人脉仍留在身上。';
+  } else if (op.type === 'create-masterwork') {
+    const res = createMasterwork(C, state, { type: op.creationType, title: op.title });
+    if (!res.ok) return res;
+    ts.currentDistrict = 'teahouse';
+    message = res.message;
+  } else if (op.type === 'open-era-wave') {
+    const res = openEraWave(C, state, op.waveId, { resumeFinishYear: false });
+    if (!res.ok) return res;
+    message = `已投身「${res.wave.title}」，请即刻定夺你的历史抉择！`;
+  } else if (op.type === 'start-legend-arc') {
+    const presented = checkAndTriggerStoryArc(C, state, { forceArcId: op.arcId, resumeFinishYear: false });
+    if (!presented) return { ok: false, message: '当前暂不满足开启该传奇长线的条件或已完结。' };
+    message = `已正式开启五幕传奇《${presented.arcTitle}》！`;
   } else {
     return { ok: false, message: `未知的城埠打理指令：${op.type}` };
   }
@@ -388,6 +434,7 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
   if (state.activeCrisis) return { ok: false, message: '眼下正处危机紧要关头，请先定夺号外危局。' };
   if (state.storyArcs?.active) return { ok: false, message: '眼前正有一幕重要羁绊剧情待你定夺。' };
   if (state.activeEncounter) return { ok: false, message: '眼下正遇突发奇遇，请先定夺眼前这一幕。' };
+  if (state.historyParticipation?.activeWave) return { ok: false, message: '眼下正遇时代浪潮历史抉择，请先定夺。' };
   if (state.pendingDecision) return { ok: false, message: '请先定夺眼前这桩关键抉择。' };
   if (state.age < 6) {
     return { ok: false, message: '尚在幼龄，还不宜独自出门在城埠里走动。' };
@@ -443,7 +490,8 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
     addChannels(state, ['market', 'conversation']);
     const p = profile.prices;
     const micro = rollDistrictMicroEvent(C, state, 'market');
-    outcomeText = `在${distMeta.name}问过行市（糙米卖价 ${p.grainBuy}、回收 ${p.grainSell}）。${micro || '街坊议论纷纷，你把物价冷暖记进了心里。'}`;
+    const rumorTip = rollMarketRumor(state);
+    outcomeText = `在${distMeta.name}问过行市（糙米卖价 ${p.grainBuy}、回收 ${p.grainSell}）。${micro || '街坊议论纷纷，你把物价冷暖记进了心里。'}${rumorTip ? ' ' + rumorTip : ''}`;
   } else if (districtId === 'bank') {
     applyDelta(C, state, { knowledge: 1, network: 1 });
     addChannels(state, ['correspondence']);
@@ -465,7 +513,8 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
       ? `眼下城里正有「${transitions.slice(0, 2).map((t) => t.title).join('」「')}」等几处空缺可递投帖。`
       : '';
     const micro = rollDistrictMicroEvent(C, state, 'teahouse');
-    outcomeText = `花一壶茶钱在${distMeta.name}翻阅今日报纸。${micro || ''}${transHint ? ' ' + transHint : ''}`;
+    const rumorTip = rollMarketRumor(state);
+    outcomeText = `花一壶茶钱在${distMeta.name}翻阅今日报纸。${micro || ''}${rumorTip ? ' ' + rumorTip : ''}${transHint ? ' ' + transHint : ''}`;
   } else if (districtId === 'clinic') {
     const res = applyMedicalTreatment(C, state, distMeta.name);
     if (!res.ok) return res;

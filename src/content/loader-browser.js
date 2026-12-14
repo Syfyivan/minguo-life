@@ -7,9 +7,10 @@ import { FLAGSHIP_STORY_ARCS } from './flagship-arcs-pack.js';
 import { URBAN_FAMILY_ARCS, URBAN_FAMILY_ENCOUNTERS } from './family-arcs-urban-pack.js';
 import { RURAL_FAMILY_ARCS, RURAL_FAMILY_ENCOUNTERS } from './family-arcs-rural-pack.js';
 import { FRONTIER_FAMILY_ARCS, FRONTIER_FAMILY_ENCOUNTERS } from './family-arcs-frontier-pack.js';
+import { LEGEND_STORY_ARCS } from './legend-arcs-pack.js';
 
 let cachedBrowserContent = null;
-const BASE_JSON_URL = './dist/base-content.json?v=301';
+const BASE_JSON_URL = './dist/base-content.json?v=400';
 
 // 在真实浏览器模块解析瞬间立即启动预拉取，与 DOM 解析并行
 const prefetchPromise = (typeof fetch === 'function' && typeof document !== 'undefined')
@@ -39,6 +40,7 @@ export async function loadBrowserContent(preloadedBase = null) {
     URBAN_FAMILY_ARCS,
     RURAL_FAMILY_ARCS,
     FRONTIER_FAMILY_ARCS,
+    LEGEND_STORY_ARCS,
   );
 
   if (base.contentRegistries?.stats) {

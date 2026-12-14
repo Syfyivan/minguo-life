@@ -20,6 +20,9 @@ import { FLAGSHIP_FAMILY_DECISIONS, FLAGSHIP_ORDINARY_EVENTS, applyFlagshipLifeP
 import { URBAN_FAMILY_ARCS, URBAN_FAMILY_ENCOUNTERS, URBAN_CONTACT_UPDATES } from './family-arcs-urban-pack.js';
 import { RURAL_FAMILY_ARCS, RURAL_FAMILY_ENCOUNTERS, RURAL_CONTACT_UPDATES } from './family-arcs-rural-pack.js';
 import { FRONTIER_FAMILY_ARCS, FRONTIER_FAMILY_ENCOUNTERS, applyAllFamilyParityContacts } from './family-arcs-frontier-pack.js';
+import { TALENTS_PACK } from './talents-pack.js';
+import { ERA_WAVES_PACK } from './era-waves-pack.js';
+import { LEGEND_STORY_ARCS, LEGEND_CONTACTS_PACK } from './legend-arcs-pack.js';
 
 const LEGACY_HANDCRAFTED_FILES = [
   'game-content',
@@ -93,6 +96,7 @@ function buildContentRegistries(C) {
     (tr.contacts || []).forEach((c) => registerPerson(c, `transition:${tr.id}`));
   });
   (C.extraContacts || []).forEach((c) => registerPerson(c, `extra:${c.region || 'general'}`));
+  (C.legendContactsPack || []).forEach((c) => registerPerson(c, 'legend:era'));
 
   const scenes = {};
   (C.ordinaryEvents || []).forEach((ev) => {
@@ -125,8 +129,8 @@ function buildContentRegistries(C) {
   });
 
   C.contentRegistries = {
-    version: '3.0.0',
-    designVersion: 'design-v5.0.0',
+    version: '4.0.0',
+    designVersion: 'design-v6.0.0',
     scenes,
     people,
     histories,
@@ -150,6 +154,8 @@ function buildContentRegistries(C) {
       crisisScenarios: (C.crisisScenarios || []).length,
       encounters: (C.encountersPack || []).length,
       storyArcs: (C.storyArcsPack || []).length,
+      eraWaves: (C.eraWavesPack || []).length,
+      talents: (C.talentsPack || []).length,
     },
   };
 }
@@ -182,11 +188,15 @@ export async function loadContent() {
     RURAL_FAMILY_ENCOUNTERS,
     FRONTIER_FAMILY_ENCOUNTERS,
   );
+  C.talentsPack = TALENTS_PACK.slice();
+  C.eraWavesPack = ERA_WAVES_PACK.slice();
+  C.legendContactsPack = LEGEND_CONTACTS_PACK.slice();
   C.storyArcsPack = STORY_ARCS_PACK.concat(
     FLAGSHIP_STORY_ARCS,
     URBAN_FAMILY_ARCS,
     RURAL_FAMILY_ARCS,
     FRONTIER_FAMILY_ARCS,
+    LEGEND_STORY_ARCS,
   );
 
   appendUniqueById(C.decisions, WORK_ARRANGEMENT_DECISIONS);

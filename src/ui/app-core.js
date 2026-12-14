@@ -35,6 +35,8 @@ export async function bootAppWithLoader(loadContentFn) {
   const ui = {
     screen: 'pick', // 'pick' | 'play' | 'end' | 'atlas'
     activeRegion: 'all',
+    selectedTalents: [],
+    talentRollSeed: 1,
     centerTab: 'tasks', // 'tasks' | 'town'
     activeDistrict: 'market',
     selectedContactId: null,
@@ -98,7 +100,7 @@ export async function bootAppWithLoader(loadContentFn) {
   }
 
   function scrollToNarrativeTop() {
-    const target = document.getElementById('crisisFocus') || document.getElementById('storyArcFocus') || document.getElementById('encounterFocus') || document.getElementById('decisionFocus') || document.getElementById('turnNarrativeFocus');
+    const target = document.getElementById('crisisFocus') || document.getElementById('eraWaveFocus') || document.getElementById('storyArcFocus') || document.getElementById('encounterFocus') || document.getElementById('decisionFocus') || document.getElementById('turnNarrativeFocus');
     if (target && typeof target.scrollIntoView === 'function') {
       target.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     }
@@ -130,11 +132,19 @@ export async function bootAppWithLoader(loadContentFn) {
         } catch (_) {}
       }
       if (els.screenPick) {
+        const allT = Game.TALENTS_PACK || [];
+        const pool = [];
+        for (let i = 0; i < Math.min(8, allT.length); i += 1) {
+          pool.push(allT[(ui.talentRollSeed * 5 + i * 3) % allT.length]);
+        }
+        const uniquePool = [...new Map(pool.map((x) => [x.id, x])).values()];
         els.screenPick.innerHTML = renderOpeningView({
           C,
           activeRegion: ui.activeRegion,
           autoSummary,
           atlasCount: atlas.totalLives || 0,
+          selectedTalents: ui.selectedTalents,
+          talentPool: uniquePool,
         });
       }
       return;
@@ -246,7 +256,7 @@ export async function bootAppWithLoader(loadContentFn) {
     const name = nameInput ? nameInput.value.trim() : '';
     const seed = seedInput ? Math.max(1, Number(seedInput.value) || 1) : 1;
 
-    ui.state = Game.createGame({ familyKey: fk, gender, name, seed });
+    ui.state = Game.createGame({ familyKey: fk, gender, name, seed, talentIds: ui.selectedTalents.length ? ui.selectedTalents.slice(0, 2) : null });
     ui.plan = [];
     ui.planYear = ui.state.year;
     ui.planSeason = ui.state.season || 0;
@@ -259,7 +269,7 @@ export async function bootAppWithLoader(loadContentFn) {
   }
 
   function isModalLocked() {
-    return Boolean(!ui.state || ui.state.pendingDecision || ui.state.activeCrisis || ui.state.storyArcs?.active || ui.state.activeEncounter);
+    return Boolean(!ui.state || ui.state.pendingDecision || ui.state.activeCrisis || ui.state.historyParticipation?.activeWave || ui.state.storyArcs?.active || ui.state.activeEncounter);
   }
 
   function togglePlanAction(actionId) {
@@ -337,6 +347,22 @@ export async function bootAppWithLoader(loadContentFn) {
       const fk = target.dataset.fk;
       const inp = document.querySelector(`input[data-field="seed"][data-fk="${fk}"]`);
       if (inp) inp.value = String(Math.floor(1 + Math.random() * 999999));
+    } else if (act === 'toggle-talent') {
+      const tid = target.dataset.talentId;
+      if (tid) {
+        const idx = ui.selectedTalents.indexOf(tid);
+        if (idx >= 0) ui.selectedTalents.splice(idx, 1);
+        else if (ui.selectedTalents.length < 2) ui.selectedTalents.push(tid);
+        else {
+          ui.selectedTalents.shift();
+          ui.selectedTalents.push(tid);
+        }
+        render();
+      }
+    } else if (act === 'reroll-talents') {
+      ui.talentRollSeed += 1;
+      ui.selectedTalents = [];
+      render();
     } else if (act === 'start-family') {
       startFamily(target.dataset.fk);
     } else if (act === 'continue-auto') {
@@ -385,6 +411,16 @@ export async function bootAppWithLoader(loadContentFn) {
     } else if (act === 'crisis-choose' && ui.state && ui.state.activeCrisis) {
       Game.resolveCrisisStep(ui.state, target.dataset.optionId);
       afterStateStep();
+    } else if (act === 'open-era-wave' && ui.state && !isModalLocked()) {
+      const res = Game.openEraWave(ui.state, target.dataset.waveId, { resumeFinishYear: false });
+      if (res.ok) {
+        scheduleAutoSave(Game, ui.state);
+        render();
+        requestAnimationFrame(scrollToNarrativeTop);
+      }
+    } else if (act === 'choose-era-wave' && ui.state && ui.state.historyParticipation?.activeWave) {
+      Game.resolveEraWave(ui.state, target.dataset.opt);
+      afterStateStep();
     } else if (act === 'story-arc-choose' && ui.state && ui.state.storyArcs?.active) {
       Game.resolveStoryArcStep(ui.state, target.dataset.optionId);
       afterStateStep();
@@ -407,10 +443,43 @@ export async function bootAppWithLoader(loadContentFn) {
         enterpriseId: target.dataset.enterpriseId,
         strategy: target.dataset.strategy,
         heirloomId: target.dataset.heirloomId,
+        arcId: target.dataset.arcId,
+        waveId: target.dataset.waveId,
       };
       const res = Game.executeFreeTownOp(ui.state, op);
-      if (res.ok) scheduleAutoSave(Game, ui.state);
-      else if (ui.state.townState) ui.state.townState.lastTownNote = res.message;
+      if (res.ok) {
+        scheduleAutoSave(Game, ui.state);
+        if (op.type === 'start-legend-arc' || op.type === 'open-era-wave') {
+          render();
+          requestAnimationFrame(scrollToNarrativeTop);
+          return;
+        }
+      } else if (ui.state.townState) {
+        ui.state.townState.lastTownNote = res.message;
+      }
+      render();
+    } else if (act === 'suggest-creation-title' && ui.state) {
+      const sel = document.getElementById('creationTypeSelect');
+      const inp = document.getElementById('creationTitleInput');
+      if (inp) inp.value = Game.suggestCreationTitle(ui.state, sel ? sel.value : 'book');
+    } else if (act === 'create-masterwork' && ui.state && !isModalLocked()) {
+      const sel = document.getElementById('creationTypeSelect');
+      const inp = document.getElementById('creationTitleInput');
+      const res = Game.executeFreeTownOp(ui.state, {
+        type: 'create-masterwork',
+        creationType: sel ? sel.value : 'book',
+        title: inp ? inp.value.trim() : '',
+      });
+      if (res.ok) {
+        scheduleAutoSave(Game, ui.state);
+        if (ui.state.townState) ui.state.townState.lastTownNote = res.message;
+      } else if (ui.state.townState) {
+        ui.state.townState.lastTownNote = res.message;
+      }
+      render();
+    } else if (act === 'goto-workshop' && ui.state) {
+      ui.centerTab = 'town';
+      ui.activeDistrict = 'teahouse';
       render();
     } else if (act === 'town-visit' && !isModalLocked()) {
       const res = Game.performDistrictVisit(ui.state, target.dataset.districtId);

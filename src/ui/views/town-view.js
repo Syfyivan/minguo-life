@@ -34,7 +34,12 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
   if (dist.id === 'market') {
     const ownedHeirlooms = new Set((state.heirlooms || []).map((x) => x.id));
     const catalog = Game.HEIRLOOM_CATALOG || [];
+    const rumor = profile.marketRumor;
+    const rumorBannerHtml = rumor
+      ? `<div class="rumor-banner">📣 <b>市井真风闻（${esc(rumor.targetLabel)}生效 · ${esc(rumor.label)}）：</b>${esc(rumor.text.replace(/^【市井真风闻】/, ''))}</div>`
+      : '';
     detailControlsHtml = `
+      ${rumorBannerHtml}
       <div class="town-counter">
         <div class="town-counter-head">
           <strong>粮行实时挂牌（不耗精神 · 即时买卖，不翻回合）</strong>
@@ -75,10 +80,16 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
     `;
   } else if (dist.id === 'bank') {
     const pp = Game.computePropertyPrice(state);
+    const isPost49Ml = state.year >= 1950 && (!state.post1949Choice || state.post1949Choice === 'mainland');
+    const rumor = profile.marketRumor;
+    const rumorBannerHtml = rumor && rumor.commodity === 'gold'
+      ? `<div class="rumor-banner">📣 <b>汇兑真风闻（${esc(rumor.targetLabel)}生效 · ${esc(rumor.label)}）：</b>${esc(rumor.text.replace(/^【市井真风闻】/, ''))}</div>`
+      : '';
     detailControlsHtml = `
+      ${rumorBannerHtml}
       <div class="town-counter">
         <div class="town-counter-head">
-          <strong>钱庄银号与当铺柜台（不耗精神 · 即时办理）</strong>
+          <strong>${isPost49Ml ? '储蓄所与信用社柜台（不耗精神 · 即时办理）' : '钱庄银号与当铺柜台（不耗精神 · 即时办理）'}</strong>
           <span>金汇买入 <b>${prices.goldBuy}</b> · 卖出 <b>${prices.goldSell}</b> · 硬通货 <b>${h.goldOrFx ?? 0}</b> · 旧债 <b>${h.debt ?? 0}</b></span>
         </div>
         ${childTradeHint}
@@ -154,7 +165,56 @@ export function renderTownView({ Game, state, activeDistrict, selectedContactId,
     `;
   } else if (dist.id === 'teahouse') {
     const transitions = Game.eligibleCareerTransitions(state);
+    const hooks = Game.getTownOpportunityHooks ? Game.getTownOpportunityHooks(state) : [];
+    const creationCatalog = Game.CREATION_CATALOG || [];
+    const myCreations = state.creations || [];
+    const sameYearCr = myCreations.filter((c) => c.year === state.year).length;
+    const hooksHtml = hooks.length ? `
+      <div class="town-counter opportunity-counter" style="margin-bottom:8px">
+        <div class="town-counter-head">
+          <strong>⚡ 主动投身时代风口与传奇之路（无需苦等随机！）</strong>
+          <span>当前可响应：<b>${hooks.length}</b> 项</span>
+        </div>
+        <div class="town-list-rows">
+          ${hooks.slice(0, 5).map((hk) => `
+            <div class="town-list-item">
+              <div>
+                <span class="goal-stage-pill">${esc(hk.badge)}</span>
+                <strong style="margin-left:4px">${esc(hk.title)}</strong>
+                <div class="meta-line">${esc(hk.desc)}</div>
+              </div>
+              ${hk.kind === 'era-wave'
+                ? `<button type="button" class="btn btn-sm era-wave-cta" data-action="open-era-wave" data-wave-id="${esc(hk.id)}">亲身参与 ▸</button>`
+                : `<button type="button" class="btn btn-sm btn-primary" data-action="town-free-op" data-op-type="start-legend-arc" data-arc-id="${esc(hk.id)}">开启传奇 ▸</button>`}
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    ` : '';
+
+    const workshopHtml = state.age >= 13 && creationCatalog.length ? `
+      <div class="town-counter workshop-card" style="margin-bottom:8px">
+        <div class="town-counter-head">
+          <strong>🖋 名作与建树工坊（耗精神 2 点 · 亲手起名发表，洛阳纸贵可享多年版税！）</strong>
+          <span>本年已作 ${sameYearCr}/2 · 累计 <b>${myCreations.length}</b> 部</span>
+        </div>
+        <div class="workshop-form">
+          <select id="creationTypeSelect" class="ff-select" style="min-width:190px">
+            ${creationCatalog.map((c) => `<option value="${esc(c.id)}" ${state.age < c.minAge ? 'disabled' : ''}>${esc(c.icon)} ${esc(c.name)}（-${c.cashCost}钞）</option>`).join('')}
+          </select>
+          <input type="text" id="creationTitleInput" class="workshop-title-input" maxlength="20" placeholder="亲手拟定作品/刊物/招牌名（留空自动拟佳名）">
+          <button type="button" class="btn btn-sm btn-ghost" data-action="suggest-creation-title">随手拟题</button>
+          <button type="button" class="btn btn-sm btn-primary" data-action="create-masterwork" ${(state.spirit || 0) >= 2 && sameYearCr < 2 ? '' : 'disabled'}>正式发表（-2神）</button>
+        </div>
+        ${myCreations.length ? `
+          <div class="meta-line" style="margin-top:6px">已发表代表成果：${myCreations.slice(-4).reverse().map((w) => `<b>《${esc(w.title)}》</b>[${esc(w.qualityLabel)}]`).join(' · ')}</div>
+        ` : '<div class="meta-line" style="margin-top:6px">写一本轰动文坛的杂文小说、办一份同人杂志、测绘千年古建、创制济世验方或民族国货名牌，皆可青史留名！</div>'}
+      </div>
+    ` : '';
+
     detailControlsHtml = `
+      ${hooksHtml}
+      ${workshopHtml}
       <div class="town-counter">
         <div class="town-counter-head">
           <strong>城中跨行试工榜（不耗精神 · 直接递投帖）</strong>

@@ -17,11 +17,14 @@ test.before(async () => {
 
 function resolveAllBlockingModals(state) {
   let guard = 0;
-  while (guard < 25 && (state.activeCrisis || state.storyArcs?.active || state.activeEncounter || state.pendingDecision)) {
+  while (guard < 25 && (state.activeCrisis || state.historyParticipation?.activeWave || state.storyArcs?.active || state.activeEncounter || state.pendingDecision)) {
     guard += 1;
     if (state.activeCrisis) {
       const o = state.activeCrisis.currentStep.options.find((x) => x.enabled);
       Game.resolveCrisisStep(state, o.id);
+    } else if (state.historyParticipation?.activeWave) {
+      const o = state.historyParticipation.activeWave.options.find((x) => x.enabled);
+      Game.resolveEraWave(state, o.id);
     } else if (state.storyArcs?.active) {
       const o = state.storyArcs.active.options.find((x) => x.enabled);
       Game.resolveStoryArcStep(state, o.id);
@@ -184,7 +187,7 @@ test('Phase 2: free courtship from real contacts, spouse co-life, child rearing/
   Game.advanceYear(s, ['dyn-child-teach']);
   assert.ok(s.lived.children[0].aptitude.book >= 33, '灯下教孩子认字应显著提升书香资质');
   // 找到并处理 child-edu-7:0
-  while (s.activeCrisis || s.storyArcs?.active || s.activeEncounter) resolveAllBlockingModals(s);
+  while (s.activeCrisis || s.historyParticipation?.activeWave || s.storyArcs?.active || s.activeEncounter) resolveAllBlockingModals(s);
   if (s.pendingDecision && s.pendingDecision.id === 'child-edu-7:0') {
     Game.choose(s, 'modern-school');
     assert.equal(s.lived.children[0].educationChoice, 'modern-school');
@@ -304,7 +307,7 @@ test('Phase 3: enterprise management desk, residence & heirloom consumption loop
   pr.lastEncounterStep = 0;
   pr.storyArcs.lastFiredStep = 0;
   Game.advanceYear(pr, ['rest']);
-  while (pr.activeCrisis || pr.storyArcs?.active || pr.activeEncounter) resolveAllBlockingModals(pr);
+  while (pr.activeCrisis || pr.historyParticipation?.activeWave || pr.storyArcs?.active || pr.activeEncounter) resolveAllBlockingModals(pr);
   let sawCrossroad = false;
   while (pr.pendingDecision) {
     if (String(pr.pendingDecision.id).startsWith('project-crossroad:')) {
@@ -417,10 +420,10 @@ test('Phase 5: schema 8 save migrates cleanly to schema 9 / v3.0.0 with living a
   };
 
   const migrated = Game.importGame(JSON.stringify(schema8Save));
-  assert.equal(migrated.schemaVersion, 9);
-  assert.equal(migrated.version, '3.0.0');
-  assert.equal(migrated.registryVersion, 'design-v5.0.0');
-  assert.ok(migrated.migrationHistory.some((m) => m.migration === 'schema-8-to-9'));
+  assert.equal(migrated.schemaVersion, 10);
+  assert.equal(migrated.version, '4.0.0');
+  assert.equal(migrated.registryVersion, 'design-v6.0.0');
+  assert.ok(migrated.migrationHistory.some((m) => m.migration === 'schema-8-to-10'));
   assert.equal(migrated.residenceTier, 0);
   assert.ok(Array.isArray(migrated.heirlooms));
   assert.equal(migrated.economicLife.enterprises[0].strategy, 'steady');
@@ -465,7 +468,7 @@ test('Post-audit hardening: choose-no-children fix, free-marriage child decision
   fm.lastEncounterStep = 0;
   fm.storyArcs.lastFiredStep = 0;
   Game.advanceYear(fm, ['rest']);
-  while (fm.activeCrisis || fm.storyArcs?.active || fm.activeEncounter) resolveAllBlockingModals(fm);
+  while (fm.activeCrisis || fm.historyParticipation?.activeWave || fm.storyArcs?.active || fm.activeEncounter) resolveAllBlockingModals(fm);
   let sawFreeBirth = false;
   while (fm.pendingDecision) {
     if (fm.pendingDecision.id === 'child-free-birth:0') {

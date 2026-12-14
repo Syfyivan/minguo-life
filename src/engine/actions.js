@@ -1,5 +1,5 @@
 // 年度行动可用性、5 分类 8–14 项动态精选算法、定性预览与年度行动结算
-import { clone, clamp, round1, has, addUnique, applyDelta, applySubjectEffects, applyContactEffects, addChannels, addLog, subjectIsDead, isContactMet } from './utils.js';
+import { clone, clamp, round1, has, addUnique, random, applyDelta, applySubjectEffects, applyContactEffects, addChannels, addLog, subjectIsDead, isContactMet } from './utils.js';
 import { ensureEconomyLedger, convertHolding, applyEconomyDelta } from './economy.js';
 import { ensureEmployment, effectiveWorkStatus, resolveEmployment, recordAnnualCareerWork, eligibleCareerTransitions, submitCareerApplication } from './career.js';
 import { ensurePublicLife, applyPublicEffect, publicConditionResult } from './public-life.js';
@@ -7,6 +7,7 @@ import { activeProjects, advanceMatchingProjects, availableProjectTemplates, sta
 import { computeSubjectResponse, ensureChildFields } from './relationships.js';
 import { computeMedicalFee, applyMedicalTreatment } from './health-gender.js';
 import { ensureTownState } from './town.js';
+import { TALENTS_BY_ID } from '../content/talents-pack.js';
 
 export function effectiveActionSpirit(state, rawSpirit) {
   const n = Number(rawSpirit || 0);
@@ -1236,6 +1237,54 @@ export function processActions(C, state, actionIds) {
         const riskStr = preview.risks.length ? `（消耗些许${preview.risks.join('、')}）` : '';
         const noteSnippet = action.note ? `：${String(action.note).replace(/[。；]$/, '')}` : '';
         outcomes.push(`【${action.name}】${noteSnippet ? noteSnippet.slice(1) : '照计划踏实办妥'}${gainStr}${riskStr}。`);
+      }
+
+      // v4.0 行动灵感暴击 / 意外之喜（受天生禀赋加成，消除“点按钮一成不变”的枯燥感！）
+      if (state.age >= 12 && spiritCost > 0 && !action._critChecked) {
+        let critChance = 0.14;
+        let matchedTalentName = '';
+        const actText = `${action.id || ''} ${action.name || ''} ${action._handler || ''}`;
+        (state.talents || []).forEach((tid) => {
+          const t = TALENTS_BY_ID[tid];
+          if (!t) return;
+          const tags = t.actionTags || [];
+          const hit = tags.includes('all')
+            || (tags.includes('write') && /write|报|文|诗|字|稿/.test(actText))
+            || (tags.includes('read') && /read|书|报|校|学|字/.test(actText))
+            || (tags.includes('art') && /paint|opera|music|画|戏|艺|曲/.test(actText))
+            || (tags.includes('craft') && /craft|工|艺|匠|修|机/.test(actText))
+            || (tags.includes('trade') && /trade|market|商|市|集|卖|账/.test(actText))
+            || (tags.includes('martial') && /martial|武|练|军|兵/.test(actText))
+            || (tags.includes('social') && /social|friend|邻|友|访|聚/.test(actText))
+            || (tags.includes('medical') && /med|药|医|诊/.test(actText));
+          if (hit) {
+            critChance += Number(t.critChanceBonus || 0.10);
+            if (!matchedTalentName) matchedTalentName = t.name;
+          }
+        });
+        if (random(state) < Math.min(0.36, critChance)) {
+          const adultScale = state.age >= 15 ? 1 : 0;
+          const talentPrefix = matchedTalentName ? `「${matchedTalentName}」灵感迸发！` : '✨ 意外之喜！';
+          if (/write|报|文|诗|稿/.test(actText)) {
+            applyDelta(C, state, { fame: 2, knowledge: adultScale ? 1 : 0 }, 1, { realisticCurve: true });
+            applyEconomyDelta(state, { cash: 1.2 }, { kind: 'crit', title: '佳作获赏额外润笔' });
+            outcomes.push(`${talentPrefix}这回落笔如有神助，文句被行家传抄称绝，额外赚得润笔 +1.2、声望 +2！`);
+          } else if (/paint|opera|music|画|戏|曲/.test(actText)) {
+            applyDelta(C, state, { fame: 2, craft: adultScale ? 1 : 0 }, 1, { realisticCurve: true });
+            applyEconomyDelta(state, { cash: 1.4 }, { kind: 'crit', title: '艺韵满堂彩赏银' });
+            outcomes.push(`${talentPrefix}一出手便惊艳满座，行家连声叫好当场掏出赏金 +1.4、声望 +2！`);
+          } else if (/trade|market|商|集|卖|账|工|厂|活/.test(actText) || action.careerAction) {
+            applyEconomyDelta(state, { cash: 1.5 }, { kind: 'crit', title: '手脚利落额外奖赏' });
+            applyDelta(C, state, { fame: 1, position: adultScale ? 1 : 0 }, 1, { realisticCurve: true });
+            outcomes.push(`${talentPrefix}这趟活计干得又快又漂亮，管事与主顾大赞破格多给赏钱 +1.5！`);
+          } else if (/read|书|校|学|字/.test(actText)) {
+            applyDelta(C, state, { mind: 1, fame: 1, knowledge: adultScale ? 1 : 0 }, 1, { realisticCurve: true });
+            outcomes.push(`${talentPrefix}掩卷沉思间忽然豁然开朗，多年滞涩之处一朝贯通！`);
+          } else {
+            applyDelta(C, state, { relation: 2, fame: 1 }, 1, { realisticCurve: true });
+            outcomes.push(`${talentPrefix}举止得体、遇事热肠，意外赢得旁人高看一眼，人情与口碑双双看涨！`);
+          }
+        }
       }
     }
   });

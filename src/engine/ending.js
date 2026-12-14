@@ -150,6 +150,26 @@ export function buildLifeChapters(C, state) {
   ].filter(Boolean).join('，');
   const seniorTail = seniorSentence ? `${seniorSentence}。` : '';
 
+  const historyEntries = state.historyParticipation?.entries || [];
+  const legendTitles = state.legendTitles || [];
+  const milRank = state.historyParticipation?.militaryRank;
+  const creations = state.creations || [];
+  const historyLegendParts = [];
+  if (legendTitles.length) historyLegendParts.push(`一生青史留名，获世人敬颂为「${legendTitles.join('」「')}」`);
+  if (milRank) historyLegendParts.push(`曾身披戎装或投身救亡，履历记有「${milRank}」`);
+  if (historyEntries.length) {
+    historyLegendParts.push(`亲身参与并回应了 ${historyEntries.length} 场时代大潮（包括${historyEntries.slice(0, 4).map((e) => `${e.year} 年${e.eraTag}`).join('、')}${historyEntries.length > 4 ? '等' : ''}）`);
+  }
+  if (creations.length) {
+    const topWorks = creations
+      .slice()
+      .sort((a, b) => (b.royalty || 0) - (a.royalty || 0))
+      .slice(0, 3)
+      .map((w) => `《${w.title}》（${w.qualityLabel}）`);
+    historyLegendParts.push(`亲手创作留世成果 ${creations.length} 部，代表作有${topWorks.join('、')}`);
+  }
+  const historyLegendTail = historyLegendParts.length ? `${historyLegendParts.join('；')}。` : '';
+
   return [
     {
       key: 'birth-family',
@@ -180,8 +200,8 @@ export function buildLifeChapters(C, state) {
     },
     {
       key: 'late-life',
-      title: '六、中晚年、半生羁绊与奇遇回响',
-      text: `${([state.post1949?.livelihoodLater, state.post1949?.correspondence, state.post1949?.care, state.post1949?.legacy].filter(Boolean).join('；') || '晚年放慢脚步，整理旧信与余生照料').replace(/[。；]$/, '')}。${livingTail}${seniorTail}${passionSentence}${arcSummarySentence}${miracleAndPayoffFacts.length ? `平生难忘奇遇与因果回响：${miracleAndPayoffFacts.join(' ')} ` : ''}${portrait.children}${portrait.health}`,
+      title: '六、中晚年、青史丰碑与半生奇遇',
+      text: `${([state.post1949?.livelihoodLater, state.post1949?.correspondence, state.post1949?.care, state.post1949?.legacy].filter(Boolean).join('；') || '晚年放慢脚步，整理旧信与余生照料').replace(/[。；]$/, '')}。${historyLegendTail}${livingTail}${seniorTail}${passionSentence}${arcSummarySentence}${miracleAndPayoffFacts.length ? `平生难忘奇遇与因果回响：${miracleAndPayoffFacts.join(' ')} ` : ''}${portrait.children}${portrait.health}`,
     },
     {
       key: 'death',
@@ -219,6 +239,15 @@ export function buildEndingFacts(C, state) {
   const arcProgList = Object.values(state.storyArcs?.progress || {}).filter((p) => (p.recaps || []).length > 0);
   if (arcProgList.length) {
     facts.push(`亲历长线羁绊剧目（${arcProgList.length} 部）：${arcProgList.map((p) => `《${p.title}》${p.completed ? '（完结）' : ''}·${p.recaps[p.recaps.length - 1]}`).join('；')}`);
+  }
+  if ((state.legendTitles || []).length) {
+    facts.push(`青史传世封号：${state.legendTitles.map((t) => `「${t}」`).join('、')}。`);
+  }
+  if ((state.historyParticipation?.entries || []).length) {
+    facts.push(`亲身参与历史浪潮（${state.historyParticipation.entries.length} 次）：${state.historyParticipation.entries.slice(0, 5).map((e) => `${e.year} 年${e.eraTag}（${e.badge}）`).join('；')}。`);
+  }
+  if ((state.creations || []).length) {
+    facts.push(`个人代表名作与建树（${state.creations.length} 部）：${state.creations.slice(0, 4).map((w) => `《${w.title}》[${w.qualityLabel}]`).join('、')}。`);
   }
   const notableMiracles = [
     ...(state.facts || []).filter((f) => String(f.source || '').startsWith('mir-')),

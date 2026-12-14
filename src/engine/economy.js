@@ -50,10 +50,14 @@ export function computeSeasonalPrices(state) {
     : (state.year >= 1946 && state.year <= 1949) ? 1.55
     : 1.0;
   const inflFactor = 1 + Math.max(0, (ledger.inflationIndex || 1.0) - 1.0) * 0.45;
-  const grainBuy = Math.max(0.8, round1(1.08 * sf.grain * warSurge * Math.min(1.65, inflFactor)));
+  const rumor = state.marketRumor;
+  const rumorApplies = Boolean(rumor && rumor.targetYear === state.year && (rumor.targetSeason == null || rumor.targetSeason === season));
+  const grainRumorMult = (rumorApplies && rumor.commodity === 'grain') ? Number(rumor.mult || 1.0) : 1.0;
+  const goldRumorMult = (rumorApplies && rumor.commodity === 'gold') ? Number(rumor.mult || 1.0) : 1.0;
+  const grainBuy = Math.max(0.7, round1(1.08 * sf.grain * warSurge * Math.min(1.65, inflFactor) * grainRumorMult));
   const grainSell = Math.max(0.6, round1(grainBuy * 0.88));
   const goldBase = regime === 'gold-yuan' ? 1.85 : regime === 'fabi' && state.year >= 1942 ? 1.42 : 1.14;
-  const goldBuy = Math.max(1.0, round1(goldBase * sf.gold * (state.year >= 1946 && state.year <= 1949 ? 1.22 : 1.0)));
+  const goldBuy = Math.max(0.9, round1(goldBase * sf.gold * (state.year >= 1946 && state.year <= 1949 ? 1.22 : 1.0) * goldRumorMult));
   const goldSell = Math.max(0.8, round1(goldBuy * 0.88));
   return {
     season,
@@ -63,6 +67,7 @@ export function computeSeasonalPrices(state) {
     grainSell,
     goldBuy,
     goldSell,
+    activeRumor: rumorApplies ? rumor : null,
   };
 }
 

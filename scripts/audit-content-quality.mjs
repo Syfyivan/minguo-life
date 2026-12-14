@@ -36,6 +36,7 @@ const PLAYER_VISIBLE_FIELDS = [
   'publicRouteProfiles', 'publicStatusLabels', 'publicSecrecyLabels', 'familyKnowledgeLabels',
   'employmentStatusLabels', 'relationshipStatusLabels', 'careerTransitions', 'projectTemplates',
   'extraContacts', 'townPack', 'crisisScenarios', 'encountersPack', 'storyArcsPack',
+  'talentsPack', 'eraWavesPack', 'legendContactsPack',
 ];
 
 const SKIP_SCAN_KEYS = new Set([
@@ -216,14 +217,31 @@ async function main() {
     failures.push(`罕见写实奇迹剧本仅 ${miracleDefs} 桩，低于 v3.0 >= 20 门槛`);
   }
   const arcList = C.storyArcsPack || [];
-  if (arcList.length < 26) {
-    failures.push(`多幕长线羁绊剧目仅 ${arcList.length} 部，低于 v3.0 >= 26 门槛`);
+  if (arcList.length < 33) {
+    failures.push(`多幕长线羁绊与传奇剧目仅 ${arcList.length} 部，低于 v4.0 >= 33 门槛`);
+  }
+  const legendArcs = arcList.filter((a) => a.category === 'legend-saga');
+  if (legendArcs.length < 7) {
+    failures.push(`五幕一代宗师与军政传奇剧目仅 ${legendArcs.length} 部，低于 v4.0 >= 7 门槛`);
   }
   arcList.forEach((arc) => {
-    if (!Array.isArray(arc.acts) || arc.acts.length < 4) {
-      failures.push(`长线羁绊剧目 ${arc.id} 不足 4 幕`);
+    const needActs = arc.category === 'legend-saga' ? 5 : 4;
+    if (!Array.isArray(arc.acts) || arc.acts.length < needActs) {
+      failures.push(`长线剧目 ${arc.id} 不足 ${needActs} 幕`);
     }
   });
+  const eraWaves = C.eraWavesPack || [];
+  if (eraWaves.length < 21) {
+    failures.push(`时代浪潮亲身参与节点仅 ${eraWaves.length} 处，低于 v4.0 >= 21 门槛`);
+  }
+  const talentsList = C.talentsPack || [];
+  if (talentsList.length < 18) {
+    failures.push(`开局天生禀赋仅 ${talentsList.length} 项，低于 v4.0 >= 18 门槛`);
+  }
+  const legendContacts = C.legendContactsPack || [];
+  if (legendContacts.length < 21) {
+    failures.push(`时代风流人物仅 ${legendContacts.length} 位，低于 v4.0 >= 21 门槛`);
+  }
 
   // 10. v3.0 全 18 家庭内容平权永久硬门禁：每家必有专属 4 幕家族列传、>= 4 桩专属奇遇、6/6 核心熟人跨年代 lifeBeats
   let parityFamilies = 0;
@@ -263,8 +281,9 @@ async function main() {
     failures.push(`发现 ${anachronismHits.length} 处 1949 后民国旧词穿帮风险：${anachronismHits.slice(0, 8).join(', ')}`);
   }
 
-  console.log('=== 《民国人生》v3.0.0（design-v5.0.0 / schema 9）内容质量审计报告 ===');
+  console.log('=== 《民国人生》v4.0.0（design-v6.0.0 / schema 10）内容质量审计报告 ===');
   console.log(`- 出生家庭：${stats.families} / 18（全 18 家列传/奇遇/熟人平权达标：${parityFamilies} / 18，含 ${totalCoreContactsWithBeats} 名跨年代核心熟人）`);
+  console.log(`- 开局天生禀赋 / 时代浪潮亲历 / 时代风流人物：${talentsList.length} 项 / ${eraWaves.length} 处 / ${legendContacts.length} 位`);
   console.log(`- 人生领域：${stats.domains} / 48（双家庭普通可达：${48 - singleFamilyDomains.length} / 48）`);
   console.log(`- 谋生路线：${stats.routes}（全男女双变体：${Object.keys(C.routeCareerProfilesByGender || {}).length} / ${stats.routes}）`);
   console.log(`- 48×8 后半生岗位矩阵：${384 - missingP49Jobs.length} / 384`);

@@ -65,10 +65,13 @@ test('all 4 flagship families have bespoke 4-act family sagas and reliably start
     const state = Game.createGame({ familyKey: fk, gender: '女', seed: 2026 });
     let guard = 0;
     while (!state.over && guard < 180) {
-      while (state.activeCrisis || state.storyArcs?.active || state.activeEncounter || state.pendingDecision) {
+      while (state.activeCrisis || state.historyParticipation?.activeWave || state.storyArcs?.active || state.activeEncounter || state.pendingDecision) {
         if (state.activeCrisis) {
           const opt = state.activeCrisis.currentStep.options.find((o) => o.enabled);
           Game.resolveCrisisStep(state, opt.id);
+        } else if (state.historyParticipation?.activeWave) {
+          const opt = state.historyParticipation.activeWave.options.find((o) => o.enabled);
+          Game.resolveEraWave(state, opt.id);
         } else if (state.storyArcs?.active) {
           const opt = state.storyArcs.active.options.find((o) => o.enabled);
           Game.resolveStoryArcStep(state, opt.id);
@@ -193,6 +196,7 @@ test('entering subei-millworker visibly shifts place, hides village chores & cal
   assert.ok((migrated.lastActionFeedback.outcomes || []).length >= 6, '每项常规与才艺行动都应生成清晰回响且不被截断');
   assert.ok((migrated.lastActionFeedback.changes || []).length >= 1, '本季结算回响必须展示具体数值与家计变化芯片');
   // 若本季恰巧触发了家族列传或突发事件焦点卡，先定夺再校验主舞台回响面板
+  if (migrated.historyParticipation?.activeWave) Game.resolveEraWave(migrated, migrated.historyParticipation.activeWave.options[0].id);
   if (migrated.storyArcs?.active) Game.resolveStoryArcStep(migrated, migrated.storyArcs.active.options[0].id);
   if (migrated.activeEncounter) Game.resolveEncounter(migrated, migrated.activeEncounter.options[0].id);
   const stageHtml = renderCenterStage({ Game, state: migrated, plan: [], ffStrategy: 'steady', freshTurn: true });
@@ -252,6 +256,7 @@ test('working parents and married spouse genuinely share household debt repaymen
   assert.equal(r.economyLedger.holdings.debt, 1.2, '离乡寄工钱回老家应同时帮父母消掉 0.8 旧债');
 
   // 验证中栏常驻目标指南与右栏独立「账单」流水/历年总账视图
+  if (r.historyParticipation?.activeWave) Game.resolveEraWave(r, r.historyParticipation.activeWave.options[0].id);
   if (r.storyArcs?.active) Game.resolveStoryArcStep(r, r.storyArcs.active.options[0].id);
   if (r.activeEncounter) Game.resolveEncounter(r, r.activeEncounter.options[0].id);
   const buyRes = Game.executeFreeTownOp(r, { type: 'buy-grain', amount: 1 });

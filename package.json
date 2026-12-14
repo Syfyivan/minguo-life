@@ -1,13 +1,13 @@
 {
   "name": "minguo-life-text-demo",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "private": true,
-  "description": "《民国人生》v3.0.0 完整正式文字版（对齐 design-v5.0.0 / schema 9）：全 18 家专属家族列传（26 部 4 幕剧目）、134 桩突发与奇迹、108 位核心熟人跨年代轨迹、字号经营台、自由恋爱与子女培养、两阶段医疗、居所雅购与弹性四季极速预烘焙架构",
+  "description": "《民国人生》v4.0.0 完整正式文字版（对齐 design-v6.0.0 / schema 10）：18 天生禀赋、21 处时代浪潮亲身参与、7 大五幕一代宗师与红军/抗战传奇线、21 位时代风流人物、名作与建树工坊、真实风闻套利、行动灵感暴击、全 18 家平权与弹性四季极速预烘焙架构",
   "scripts": {
     "start": "node scripts/serve-local.mjs",
     "build": "node scripts/build-web.mjs",
     "audit": "node scripts/audit-content-quality.mjs",
-    "test": "node --test tests/v3-*.test.mjs tests/v4-*.test.mjs tests/v5-*.test.mjs",
+    "test": "node --test tests/v3-*.test.mjs tests/v4-*.test.mjs tests/v5-*.test.mjs tests/v6-*.test.mjs",
     "regression": "node demo-regression.mjs",
     "balance": "node scripts/balance-sim.mjs",
     "verify": "npm run build && npm run audit && npm test && npm run regression && npm run balance"

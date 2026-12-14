@@ -18,8 +18,8 @@ test('all 18 families x 2 genders initialize cleanly in schema 9 with >= 6 conta
   for (const fk of familyKeys) {
     for (const gender of ['男', '女']) {
       const state = Game.createGame({ familyKey: fk, gender, seed: 101 });
-      assert.equal(state.schemaVersion, 9);
-      assert.equal(state.version, '3.0.0');
+      assert.equal(state.schemaVersion, 10);
+      assert.equal(state.version, '4.0.0');
       assert.ok(Object.keys(state.contacts).length >= 6, `${fk} should have >= 6 initial contacts`);
       assert.ok(state.economyLedger && state.economyLedger.holdings, `${fk} should initialize economyLedger`);
       assert.ok(state.genderContext && state.genderContext.workAccess, `${fk} should initialize genderContext`);
@@ -37,10 +37,13 @@ test('same family + seed + actions produces bit-identical deterministic runs', (
     for (let i = 0; i < 25 && !s.over; i += 1) {
       const plan = Game.recommendedActions(s, 'steady');
       Game.advanceYear(s, plan);
-      while (s.activeCrisis || s.storyArcs?.active || s.activeEncounter || s.pendingDecision) {
+      while (s.activeCrisis || s.historyParticipation?.activeWave || s.storyArcs?.active || s.activeEncounter || s.pendingDecision) {
         if (s.activeCrisis) {
           const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
           Game.resolveCrisisStep(s, opt.id);
+        } else if (s.historyParticipation?.activeWave) {
+          const opt = s.historyParticipation.activeWave.options.find((o) => o.enabled);
+          Game.resolveEraWave(s, opt.id);
         } else if (s.storyArcs?.active) {
           const opt = s.storyArcs.active.options.find((o) => o.enabled);
           Game.resolveStoryArcStep(s, opt.id);
@@ -111,11 +114,15 @@ test('complete life reaches real death, builds 7 chapters, 8 portraits, and unra
   while (!s.over && guard < 180) {
     const plan = Game.recommendedActions(s, 'project');
     Game.advanceYear(s, plan);
-    while (s.activeCrisis || s.storyArcs?.active || s.activeEncounter || s.pendingDecision) {
+    while (s.activeCrisis || s.historyParticipation?.activeWave || s.storyArcs?.active || s.activeEncounter || s.pendingDecision) {
       if (s.activeCrisis) {
         const opt = s.activeCrisis.currentStep.options.find((o) => o.enabled);
         assert.ok(opt, `crisis ${s.activeCrisis.id} must have >=1 enabled option`);
         Game.resolveCrisisStep(s, opt.id);
+      } else if (s.historyParticipation?.activeWave) {
+        const opt = s.historyParticipation.activeWave.options.find((o) => o.enabled);
+        assert.ok(opt, `eraWave ${s.historyParticipation.activeWave.id} must have >=1 enabled option`);
+        Game.resolveEraWave(s, opt.id);
       } else if (s.storyArcs?.active) {
         const opt = s.storyArcs.active.options.find((o) => o.enabled);
         assert.ok(opt, `storyArc ${s.storyArcs.active.arcId} must have >=1 enabled option`);
