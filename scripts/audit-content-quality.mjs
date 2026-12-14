@@ -240,6 +240,29 @@ async function main() {
     if (hasSaga && famEncs.length >= 4 && withBeats.length >= 6) parityFamilies += 1;
   });
 
+  // 11. 突发奇遇 & 城埠街头微奇遇 1949 后时代穿帮硬门禁（凡含民国货币/旧制称谓且无 maxYear <= 1949 者一律拦截）
+  const PRE1949_TERM_RE = /银元|现大洋|现洋|洋行|租界|买办|保甲|法币|金圆券|包身工|巡警|县署|黄包车|当铺|钱庄|银号|东家|铜板|筹牌|媒婆/;
+  const anachronismHits = [];
+  encounterList.forEach((enc) => {
+    if (enc.maxYear != null && Number(enc.maxYear) <= 1949) return;
+    const samplePrompt = typeof enc.prompt === 'function'
+      ? String(enc.prompt({ year: 1962, age: 40, post1949Choice: 'mainland', identity: { name: '试玩者', gender: '女' }, economyLedger: { holdings: { cash: 1, grain: 1, debt: 16 } } }, { place: '城埠', contact: { label: '故人' } }) || '')
+      : String(enc.prompt || '');
+    const blob = `${enc.title || ''} ${samplePrompt} ${JSON.stringify(enc.options || [])}`;
+    const m = blob.match(PRE1949_TERM_RE);
+    if (m) anachronismHits.push(`encounter:${enc.id}(${m[0]})`);
+  });
+  Object.entries(C.townPack?.districtMicroEvents || {}).forEach(([dk, arr]) => {
+    (arr || []).forEach((ev) => {
+      if (ev.maxYear != null && Number(ev.maxYear) <= 1949) return;
+      const m = JSON.stringify(ev).match(PRE1949_TERM_RE);
+      if (m) anachronismHits.push(`town:${dk}:${ev.id}(${m[0]})`);
+    });
+  });
+  if (anachronismHits.length > 0) {
+    failures.push(`发现 ${anachronismHits.length} 处 1949 后民国旧词穿帮风险：${anachronismHits.slice(0, 8).join(', ')}`);
+  }
+
   console.log('=== 《民国人生》v3.0.0（design-v5.0.0 / schema 9）内容质量审计报告 ===');
   console.log(`- 出生家庭：${stats.families} / 18（全 18 家列传/奇遇/熟人平权达标：${parityFamilies} / 18，含 ${totalCoreContactsWithBeats} 名跨年代核心熟人）`);
   console.log(`- 人生领域：${stats.domains} / 48（双家庭普通可达：${48 - singleFamilyDomains.length} / 48）`);
@@ -253,7 +276,7 @@ async function main() {
   console.log(`- 多幕长线羁绊剧目：${arcList.length} 部（共 ${arcList.reduce((n, a) => n + a.acts.length, 0)} 幕分支剧本）`);
   console.log(`- 突发波澜 / 熟人叩门 / 罕见写实奇迹：${encounterList.filter((e) => e.tier === 'twist').length} / ${encounterList.filter((e) => e.tier === 'knock').length} / ${miracleDefs}（共 ${encounterList.length} 桩）`);
   console.log(`- 玩家正文禁忌公文/虚构词：${forbiddenHits.length} 处`);
-  console.log(`- 1949 后时空泄漏风险：${leakyScenes.length} 条；假退出选项：${fakeExits.length} 处`);
+  console.log(`- 1949 后时空泄漏风险：${leakyScenes.length} 条；奇遇/街头穿帮：${anachronismHits.length} 处；假退出选项：${fakeExits.length} 处`);
 
   if (failures.length) {
     console.error('\n[FAIL] 审计未通过：');

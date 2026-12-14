@@ -1169,6 +1169,7 @@ export const FRONTIER_FAMILY_ENCOUNTERS = [
     families: ['xianartisans'],
     minAge: 14,
     maxAge: 55,
+    maxYear: 1949,
     title: '陇海线暴雨塌方引发城南客商爆满',
     prompt: '连日大雨冲毁潼关以东一段铁轨，数百名赴川赴兰商客与货车滞留西安城南！修车铺与小客店一夜之间被挤得水泄不通，有人出双倍价求插队，也有拖家带口的流亡教员没地方落脚。',
     options: [

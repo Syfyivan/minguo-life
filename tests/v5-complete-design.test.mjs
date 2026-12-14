@@ -427,3 +427,104 @@ test('Phase 5: schema 8 save migrates cleanly to schema 9 / v3.0.0 with living a
   assert.ok(migrated.lived.children[0].aptitude && Array.isArray(migrated.lived.children[0].grandchildren));
   assert.ok(Array.isArray(migrated.contacts.ding_youshun?.lifeBeats) && migrated.contacts.ding_youshun.lifeBeats.length >= 2);
 });
+
+test('Post-audit hardening: choose-no-children fix, free-marriage child decision, 3rd spouse care action, residence spirit bonus, era-aware town micro-events, and 4 new milestones', () => {
+  // 1. 决定“不生孩子（choose-no-children）”不得误生成子嗣
+  const nc = Game.createGame({ familyKey: 'subeipoor', gender: '女', seed: 301 });
+  nc.year = 1934;
+  nc.age = 24;
+  nc.lived.relationship = { status: 'married', startedYear: 1933, spouse: { name: '丁友顺', born: 1910, occupation: '货场记账', values: '踏实', status: 'alive' }, conflictCount: 0, history: [], previousSpouses: [] };
+  const rawFamDec = C.decisions.find((d) => d.id === 'family-future');
+  assert.ok(rawFamDec, '应存在 family-future 抉择');
+  nc.pendingDecision = Object.assign({}, rawFamDec, {
+    options: rawFamDec.options.map((o) => Object.assign({ enabled: true, hidden: false }, o)),
+  });
+  Game.choose(nc, 'choose-no-children');
+  assert.equal(nc.lived.children.length, 0, '选择 choose-no-children 时绝对不可误生成子嗣');
+  assert.equal(nc.subjects.children.status, 'no-children-by-choice');
+
+  // 2. 24 岁后自由相识成婚：解锁第 3 项伴侣照料日常 + 次年自然弹出自主添丁抉择
+  const fm = Game.createGame({ familyKey: 'subeipoor', gender: '女', seed: 302 });
+  fm.year = 1936;
+  fm.age = 26;
+  fm.pacePreference = 'annual-fast';
+  fm.timeMode = 'annual';
+  const peer = fm.contacts.ding_youshun;
+  peer.relation = 86;
+  peer.agency = 60;
+  const prop = Game.performDistrictVisit(fm, 'contacts', { contactId: peer.id, intent: 'propose' });
+  assert.equal(prop.ok, true);
+  assert.equal(fm.lived.relationship.spouse?.contactId, peer.id);
+  const marriedActs = Game.allAvailableActions(fm);
+  assert.ok(marriedActs.some((a) => a.id === 'dyn-spouse-care'), '婚后应同时提供第 3 项伴侣分担照料日常');
+  // 推进至次年（成婚满一载），应触发自由婚配可选添丁抉择
+  fm.lastEncounterStep = 0;
+  fm.storyArcs.lastFiredStep = 0;
+  Game.advanceYear(fm, ['dyn-spouse-care']);
+  resolveAllBlockingModals(fm);
+  fm.lastEncounterStep = 0;
+  fm.storyArcs.lastFiredStep = 0;
+  Game.advanceYear(fm, ['rest']);
+  while (fm.activeCrisis || fm.storyArcs?.active || fm.activeEncounter) resolveAllBlockingModals(fm);
+  let sawFreeBirth = false;
+  while (fm.pendingDecision) {
+    if (fm.pendingDecision.id === 'child-free-birth:0') {
+      sawFreeBirth = true;
+      Game.choose(fm, 'welcome-child');
+      break;
+    }
+    const o = fm.pendingDecision.options.find((x) => x.enabled && !x.hidden);
+    Game.choose(fm, o.id);
+  }
+  assert.equal(sawFreeBirth, true, '自由相识成婚满一年且无子女时应弹出可选添丁抉择');
+  assert.equal(fm.lived.children.length, 1, '选择迎接新生命后应真实添丁');
+
+  // 3. residenceTier >= 2 居所每回合额外 +1 自然精神恢复（与预测一致）
+  const sp = Game.createGame({ familyKey: 'shanghaigongshang', gender: '男', seed: 303 });
+  sp.year = 1930;
+  sp.age = 22;
+  sp.timeMode = 'seasonal';
+  sp.season = 0;
+  sp.residenceTier = 2;
+  sp.spirit = 4;
+  assert.equal(Game.nextSpiritRecoveryOf(sp), 5, '宽敞独院及以上居所春季自然回神预测应为 +5');
+  Game.advanceSeason(sp, []);
+  assert.equal(sp.spirit, 9, '宽敞独院及以上居所跨季应实际恢复 +5 精神（4 -> 9）');
+
+  // 4. 1972 年后半生走访城埠 7 大非人脉坊区，不得出现民国旧币/东家/钱庄/洋行穿帮词
+  const p72 = Game.createGame({ familyKey: 'tianjinclerks', gender: '男', seed: 304 });
+  p72.year = 1972;
+  p72.age = 61;
+  p72.post1949Choice = 'mainland';
+  p72.economyLedger.holdings.cash = 10;
+  const anachronismRe = /银元|现大洋|现洋|当铺|钱庄|银号|东家|洋行|黄包车|租界/;
+  const prof72 = Game.getTownProfile(p72);
+  prof72.districts.forEach((d) => {
+    assert.ok(!anachronismRe.test(`${d.name} ${d.subtitle}`), `1972 大陆城埠坊区名不应含旧制穿帮：${d.name} / ${d.subtitle}`);
+  });
+  for (const dk of ['home', 'workplace', 'market', 'bank', 'teahouse', 'clinic', 'port']) {
+    for (let y = 1970; y <= 1975; y += 1) {
+      p72.year = y;
+      p72.townState.visitedThisSeason = [];
+      p72.townState.recoveryUsedThisTurn = false;
+      p72.spirit = 12;
+      const res = Game.performDistrictVisit(p72, dk);
+      assert.equal(res.ok, true, `1970s 走访 ${dk} 应成功（${res.message}）`);
+      assert.ok(!anachronismRe.test(res.message || ''), `1970s 走访 ${dk} 出现时代穿帮：${res.message}`);
+    }
+  }
+
+  // 5. 4 项新增系统阶段志向可正确结算达成
+  const ms = Game.createGame({ familyKey: 'shanghaigongshang', gender: '女', seed: 305 });
+  ms.year = 1935;
+  ms.age = 27;
+  ms.lived.relationship.status = 'married';
+  ms.lived.relationship.spouse = { name: '周敬之', born: 1908, occupation: '账房', values: '守信', contactId: 'c_zhou', status: 'alive' };
+  ms.residenceTier = 2;
+  ms.heirlooms = [{ id: 'heirloom-books', name: '善本古籍与新学丛书箱', acquiredYear: 1933 }, { id: 'heirloom-watch', name: '瑞士怀表与银质链坠', acquiredYear: 1934 }];
+  ms.economicLife.enterprises.push({ id: 'e-ms', name: '沪光布庄', scaleTier: 'B2', status: 'operating', strategy: 'steady', employees: 5, cash: 10, debt: 0, openedYear: 1931 });
+  Game.evaluateMilestones(ms);
+  for (const id of ['ms-free-romance', 'ms-residence-upgrade', 'ms-heirloom-collector', 'ms-enterprise-grow']) {
+    assert.ok(ms.achievedMilestones.some((m) => m.id === id), `应成功达成新阶段志向 ${id}`);
+  }
+});

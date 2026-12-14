@@ -9,7 +9,7 @@ import { RURAL_FAMILY_ARCS, RURAL_FAMILY_ENCOUNTERS } from './family-arcs-rural-
 import { FRONTIER_FAMILY_ARCS, FRONTIER_FAMILY_ENCOUNTERS } from './family-arcs-frontier-pack.js';
 
 let cachedBrowserContent = null;
-const BASE_JSON_URL = './dist/base-content.json?v=300';
+const BASE_JSON_URL = './dist/base-content.json?v=301';
 
 // 在真实浏览器模块解析瞬间立即启动预拉取，与 DOM 解析并行
 const prefetchPromise = (typeof fetch === 'function' && typeof document !== 'undefined')

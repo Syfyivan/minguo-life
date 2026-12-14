@@ -1228,6 +1228,7 @@ export const RURAL_FAMILY_ENCOUNTERS = [
     families: ['jiangnansilkwater'],
     minAge: 17,
     maxAge: 60,
+    maxYear: 1949,
     title: '老桑园偶育极品天然淡金双宫长丝茧',
     prompt: '今春采茧时，你家后院几棵百年老野桑叶喂出的一匾蚕竟吐出罕见的淡金色极长细丝，光泽如缎、拉力胜过寻常头茧两倍！省城农桑试验场专家与上海大绸庄闻讯竞相划船登门高价求购留种！',
     options: [

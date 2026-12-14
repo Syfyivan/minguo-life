@@ -1,4 +1,4 @@
-// 统一引擎工厂与标准导出 API（浏览器 ES Modules 与 Node.js 回归共用同一套代码，schema 8 / v2.0.0）
+// 统一引擎工厂与标准导出 API（浏览器 ES Modules 与 Node.js 回归共用同一套代码，schema 9 / v3.0.0）
 import { createGame, exportGame, importGame, saveSummary, setPacePreference, computeTimeMode, SAVE_SCHEMA_VERSION, ENGINE_VERSION } from './state.js';
 import { stageOf, selectTurnActions, allAvailableActions, recommendedActions, describeActionEffects, describeEffects, ACTION_CATEGORY_LABELS, effectiveActionSpirit, evaluatePlanSpirit, nextSpiritRecoveryOf, isSingleUseAction } from './actions.js';
 import { advanceSeason, advanceYear, choose, resolveCrisisStep, resolveStoryArcStep, resolveEncounter, fastForwardToNextEvent } from './loop.js';

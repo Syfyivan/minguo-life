@@ -487,6 +487,7 @@ export const TAILORED_ENCOUNTERS_PACK = [
     families: ['sichuanmedicine'],
     minAge: 15,
     maxAge: 62,
+    maxYear: 1949,
     title: '赶场早市上的“坏肚”讹诈',
     prompt: '集市人声鼎沸，一个生面孔忽然捂着肚子倒在相熟饮食摊前大喊“吃了隔夜卤肉闹肚子”，扬言不赔五块现洋就砸锅拆棚！你眼尖瞧见他嘴角还沾着隔壁酒肆的酸酒渍，而老食客周小琴也在旁急得团团转。',
     options: [
@@ -678,7 +679,7 @@ export const TAILORED_ENCOUNTERS_PACK = [
     families: ['guangdongqiaoxiang'],
     minAge: 18,
     maxAge: 58,
-    maxYear: 1951,
+    maxYear: 1949,
     title: '祠堂分租与侨校建款风波',
     prompt: '海外宗亲合捐了一笔银元寄回新宁河埠，指明修缮村口侨校、添置算术英文课本；可祠堂里几位老族绅却主张先拿去大修宗祠门楼摆三天烧猪宴，吵得不可开交。',
     options: [
@@ -824,6 +825,7 @@ export const TAILORED_ENCOUNTERS_PACK = [
     minAge: 24,
     maxAge: 74,
     minYear: 1945,
+    maxYear: 1949,
     title: '香港老银号清库找回失踪十年汇单',
     prompt: '一封盖着鲜红火漆印的挂号公函跨越珠江寄到你手上——香港一家百年老银号清理沦陷前封存的地下金库，竟从积灰铁柜里翻出你父亲战前托寄、因战火失踪整整十年的那笔无主汇单，本息犹在，特邀你凭族谱与回执认领！',
     options: [
@@ -889,6 +891,7 @@ export const TAILORED_ENCOUNTERS_PACK = [
     gender: '女',
     minAge: 19,
     maxAge: 44,
+    maxYear: 1949,
     title: '干着同样的活，月底却少两成工钱',
     prompt: '月底对工单时你无意间扫见同班男同事的签领簿——你们担着一模一样的工时和指标，你的实发工钱却凭空少了一大截！管事笑嘻嘻搪塞说“历来女客都按这个旧例发”。',
     options: [
@@ -1101,6 +1104,7 @@ export const TAILORED_ENCOUNTERS_PACK = [
     domains: ['D13', 'D14', 'D16', 'D32', 'D35', 'D45', 'D47'],
     minAge: 18,
     maxAge: 62,
+    maxYear: 1949,
     excludeMainlandPlanned: true,
     title: '一笔利润翻倍的远期赊销大单',
     prompt: '一位衣冠楚楚的外埠新客商找上门，开口就要订你半季货量，出价比市价高出两成半，唯一条件是只付两成定金、其余用一家陌生小银号的三个月远期期票结算。',
@@ -1383,6 +1387,7 @@ export const TAILORED_ENCOUNTERS_PACK = [
     badge: '少年突发 · 工坊扣薪',
     minAge: 12,
     maxAge: 21,
+    maxYear: 1949,
     title: '管事借口小瑕疵硬扣半日工钱',
     prompt: (s, ctx) => `下工发筹牌时，车间/铺里管事挑着眉毛指着一块微小的断线或擦痕，不由分说要扣掉你和身旁小伙计半天工钱——分明是旧机器/旧工具本身磨损才出的岔子！四周同伴都在悄悄看你敢不敢出声。`,
     options: [
@@ -1438,6 +1443,7 @@ export const TAILORED_ENCOUNTERS_PACK = [
     badge: '少年突发 · 急差厚赏',
     minAge: 12,
     maxAge: 21,
+    maxYear: 1949,
     title: '替急赶船期的外埠客商救场',
     prompt: '一位赶着搭晚班轮船的外埠行商在街口急得满头大汗——货单算错了一页、行李提手又断了绳，眼看误船就要赔一大笔违约金。你恰巧路过，眼里一看便知怎么麻利补救。',
     options: [

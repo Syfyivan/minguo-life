@@ -160,7 +160,8 @@ export function finishYear(C, state) {
   state.timeMode = computeTimeMode(state.age, state.pacePreference || 'adaptive');
   state.season = 0;
   state.chapter = chapterOf(state);
-  const recovery = wasSeasonal ? 5 : (C.yearlySpiritRecovery || 6);
+  const resBonus = (state.residenceTier || 0) >= 2 ? 1 : 0;
+  const recovery = (wasSeasonal ? 5 : (C.yearlySpiritRecovery || 6)) + resBonus;
   state.spirit = clamp(state.spirit + recovery, 0, state.spiritMax);
   syncCareerSeniorityAndRetirement(C, state);
   resetTownSeasonCounters(state);
@@ -334,9 +335,9 @@ export function advanceSeason(C, state, actionIds = []) {
     addLog(state, `【时令·${seasonName}】${seasonEcon.seasonalNote}`, 'info', 'season');
   }
 
-  // 推进至下一季节并恢复季度精神 +4
+  // 推进至下一季节并恢复季度精神 +4（宽敞独院及以上居所额外 +1，不超过上限）
   state.season = curSeason + 1;
-  state.spirit = clamp(state.spirit + 4, 0, state.spiritMax);
+  state.spirit = clamp(state.spirit + 4 + ((state.residenceTier || 0) >= 2 ? 1 : 0), 0, state.spiritMax);
   resetTownSeasonCounters(state);
 
   // 为新进入的季节（夏/秋/冬）生成当季具体生活场景与新内心独白，告别 50 年复读同一句！

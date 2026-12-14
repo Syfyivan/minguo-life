@@ -130,15 +130,26 @@ export function getTownProfile(C, state) {
   const placeName = state.post1949?.place || state.identity?.place || regionData.title || '所在城埠';
   const seasonVignette = regionData.seasonVignettes?.[season] || prices.seasonNote;
 
+  const isPost49Mainland = state.year >= 1950 && (!state.post1949Choice || state.post1949Choice === 'mainland');
   const districts = TOWN_DISTRICTS.map((base) => {
     const custom = regionData.districts?.[base.id] || {};
     const visited = ts.visitedThisSeason.some((v) => v.districtId === base.id);
+    let name = custom.name || base.defaultName;
+    let subtitle = custom.subtitle || base.role;
+    let atmosphere = custom.atmosphere || `${placeName}的${name}人来人往。`;
+    if (isPost49Mainland && base.id === 'bank') {
+      name = '储蓄所与信用社';
+      subtitle = '存折存取、核清旧账与应急周转';
+      atmosphere = '柜台前居民持存折办理存取汇款与清账，算盘声清脆齐整。';
+    } else if (isPost49Mainland && base.id === 'workplace' && /洋行/.test(name)) {
+      name = state.year >= 1979 ? '海河商贸公司与企事业单位' : '海河国营厂与百货站';
+    }
     return {
       id: base.id,
       icon: base.icon,
-      name: custom.name || base.defaultName,
-      subtitle: custom.subtitle || base.role,
-      atmosphere: custom.atmosphere || `${placeName}的${custom.name || base.defaultName}人来人往。`,
+      name,
+      subtitle,
+      atmosphere,
       visited,
     };
   });
@@ -353,12 +364,18 @@ export function executeFreeTownOp(C, state, op = {}) {
   return { ok: true, message, state };
 }
 
-// 按种子+年份+季节抽取城埠各坊活态街头微奇遇（让每次进城都有新景致与实在收获）
+// 按种子+年份+季节+时代边界抽取城埠各坊活态街头微奇遇（让每次进城都有合乎年代的新景致与实在收获）
 export function rollDistrictMicroEvent(C, state, districtId) {
-  const pool = C.townPack?.districtMicroEvents?.[districtId];
-  if (!Array.isArray(pool) || !pool.length) return null;
-  const idx = stableIndex(`${state.seed}:${state.year}:${state.season || 0}:${districtId}:micro`, pool.length);
-  const picked = pool[idx];
+  const rawPool = C.townPack?.districtMicroEvents?.[districtId];
+  if (!Array.isArray(rawPool) || !rawPool.length) return null;
+  const pool = rawPool.filter((it) => {
+    if (it.minYear != null && state.year < it.minYear) return false;
+    if (it.maxYear != null && state.year > it.maxYear) return false;
+    return true;
+  });
+  const active = pool.length ? pool : rawPool;
+  const idx = stableIndex(`${state.seed}:${state.year}:${state.season || 0}:${districtId}:micro`, active.length);
+  const picked = active[idx];
   if (!picked) return null;
   if (picked.delta) applyDelta(C, state, picked.delta);
   if (picked.econ) applyEconomyDelta(state, picked.econ, { kind: 'town', title: `城埠偶得（${districtId}）` });
@@ -430,13 +447,16 @@ export function performDistrictVisit(C, state, districtId, opts = {}) {
   } else if (districtId === 'bank') {
     applyDelta(C, state, { knowledge: 1, network: 1 });
     addChannels(state, ['correspondence']);
+    const isPost49Mainland = state.year >= 1950 && (!state.post1949Choice || state.post1949Choice === 'mainland');
     const regimeHint = state.year >= 1946 && state.year <= 1949
       ? '柜台老伙计压低声音提醒：纸钞一日薄过一日，手里留余粮或硬通货才稳妥。'
       : state.year >= 1935 && state.year <= 1945
         ? '掌柜拨着算盘叹气：时局动荡，法币购买力暗暗走低，能置办些实物莫全压现钞。'
         : '';
     const micro = rollDistrictMicroEvent(C, state, 'bank');
-    outcomeText = `在${distMeta.name}探询市面银根与兑率。${regimeHint ? regimeHint + ' ' : ''}${micro || '老掌柜也认得你是个守信之人。'}`;
+    outcomeText = isPost49Mainland
+      ? `在${distMeta.name}核对存折、利息与家庭账目。${micro || '柜台出纳仔细替你复核了每一笔出入，账目清清爽爽。'}`
+      : `在${distMeta.name}探询市面银根与兑率。${regimeHint ? regimeHint + ' ' : ''}${micro || '柜台老伙计也认得你是个守信之人。'}`;
   } else if (districtId === 'teahouse') {
     applyDelta(C, state, { knowledge: 1, network: 1 });
     addChannels(state, ['newspaper', 'conversation']);

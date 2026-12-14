@@ -1118,6 +1118,7 @@ export const URBAN_FAMILY_ENCOUNTERS = [
     families: ['shanghailabor'],
     minAge: 18,
     maxAge: 58,
+    maxYear: 1949,
     title: '弄堂旧货摊淘出绝版外文机械图册',
     prompt: '周末闲逛虹口旧货地摊，你在一堆废旧报纸底翻出一本洋行倒闭流出的德国机械与电机精装图册，摊主不识洋文只当废纸按斤卖！旁边正巧路过一位苦寻某台进口织机零件图谱的老工程师，眼睛一下亮了。',
     options: [
@@ -1180,6 +1181,7 @@ export const URBAN_FAMILY_ENCOUNTERS = [
     families: ['tianjinclerks'],
     minAge: 16,
     maxAge: 56,
+    maxYear: 1949,
     title: '洋行柜面突击查验印税贴花',
     prompt: '税务稽查与银号核账人突然登门抽查近半年的票据印花，同行几家铺面手忙脚乱差点吃罚单，你桌上也正堆着厚厚一摞未归档的单据。',
     options: [
@@ -1471,6 +1473,7 @@ export const URBAN_FAMILY_ENCOUNTERS = [
     requirePreferredContact: true,
     minAge: 17,
     maxAge: 52,
+    maxYear: 1949,
     title: '干货女东家蒋秀英急借过桥周转',
     prompt: (s, ctx) => `年关前夕，素来爽利的干货摊东家${ctx.contact?.label || '蒋秀英'}皱着眉登门：她从鄂西定了一批顶好香菇木耳刚靠江汉码头，下家货款却晚结三日，急缺 2.5 现钞先付船脚提货，否则整批货就要被别人截胡。`,
     options: [

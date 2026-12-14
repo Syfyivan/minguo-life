@@ -150,7 +150,7 @@ export const ENCOUNTERS_PACK = [
     tier: 'twist',
     minAge: 16,
     maxAge: 58,
-    condition: (state) => state.year <= 1949 || state.post1949Choice !== 'mainland' || state.year >= 1980,
+    maxYear: 1949,
     title: '码头角落的无主木箱',
     prompt: '暮色收工时分，你在码头栈桥暗角发现一只从货车颠落、未盖火漆封条的木箱，撬缝一看竟是紧俏的舶来西药与细布，四周空无一人。',
     options: [
@@ -771,7 +771,7 @@ export const ENCOUNTERS_PACK = [
     minAge: 16,
     maxAge: 70,
     title: '废匣遗珍 · 旧书摊里的暗格孤本',
-    prompt: (s, ctx) => `你在${ctx.place}帮老东家清库（或逛旧货摊）时，花几角零钱收下一只虫蛀破旧的楠木书匣。夜里擦洗时木底暗格“咔嗒”弹开——里头竟整整齐齐躺着两册品相完好的前清刻本善本，还有两枚裹在红绸里的旧金戒与一张原主藏书印！`,
+    prompt: (s, ctx) => `你在${ctx.place}逛旧书摊或帮老库房清理积存杂物时，花几角零钱收下一只虫蛀破旧的楠木书匣。夜里擦洗时木底暗格“咔嗒”弹开——里头竟整整齐齐躺着两册品相完好的前清刻本善本，还有两枚裹在红绸里的旧金戒与一张原主藏书印！`,
     options: [
       {
         id: 'return-to-descendant',
@@ -948,7 +948,7 @@ export const ENCOUNTERS_PACK = [
         economyDelta: { cash: 4.5, goldOrFx: 1.5 },
         delta: { mind: 4, fame: 5, position: 4 },
         fact: '在市面恐慌抛售之际独具慧眼逆势接盘，三个月后行情大涨一举实现家业翻盘。',
-        outcome: '不过一季，外埠商队抢货潮涌而至，当年笑你疯了的同行如今争相捧着现洋求你匀出半车货！',
+        outcome: '不过一季，外埠商队抢货潮涌而至，当年笑你疯了的同行如今争相捧着现款求你匀出半车货！',
       },
       {
         id: 'take-half-safe',
@@ -1075,7 +1075,7 @@ export const ENCOUNTERS_PACK = [
     repeatable: true,
     condition: (state) => (state.economyLedger?.holdings?.cash || 0) <= 0.6 && (state.economyLedger?.holdings?.grain || 0) <= 0.6,
     title: '寒冬断炊 · 街口义粥棚与短工活',
-    prompt: (s, ctx) => `米缸见了底、衣袋里连几枚铜板都摸不出来，寒风刮得人骨头缝发凉。${ctx.place}街口善堂支起热气腾腾的义粥棚，隔壁煤栈也正招连夜卸煤的急工，工钱当晚现结。`,
+    prompt: (s, ctx) => `米缸见了底、衣袋里连几角零钱都摸不出来，寒风刮得人骨头缝发凉。${ctx.place}${s.year <= 1949 ? '街口善堂支起热气腾腾的义粥棚' : '街道救济处支起热气腾腾的杂粮粥锅'}，隔壁煤场也正招连夜卸煤的急工，工钱当晚现结。`,
     options: [
       {
         id: 'work-coal-yard',
@@ -1092,7 +1092,7 @@ export const ENCOUNTERS_PACK = [
         hint: '保住健康与性命，留得青山在不怕没柴烧',
         delta: { health: 4, mind: 1, position: -1 },
         economyDelta: { grain: 0.8 },
-        outcome: '滚烫的杂粮粥顺喉而下，冻僵的手脚渐渐回了暖。善堂老人宽慰你：“谁家都有个坎儿，活下去才对得起往后的日子。”',
+        outcome: '滚烫的杂粮粥顺喉而下，冻僵的手脚渐渐回了暖。主事老人宽慰你：“谁家都有个坎儿，活下去才对得起往后的日子。”',
       },
     ],
   },

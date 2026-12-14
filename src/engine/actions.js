@@ -17,10 +17,11 @@ export function effectiveActionSpirit(state, rawSpirit) {
 }
 
 export function nextSpiritRecoveryOf(C, state) {
+  const resBonus = (state?.residenceTier || 0) >= 2 ? 1 : 0;
   if (state?.timeMode === 'seasonal') {
-    return (state.season || 0) >= 3 ? 5 : 4;
+    return ((state.season || 0) >= 3 ? 5 : 4) + resBonus;
   }
-  return C?.yearlySpiritRecovery || 6;
+  return (C?.yearlySpiritRecovery || 6) + resBonus;
 }
 
 export function isWorkingAwayFromHome(state) {
@@ -521,6 +522,15 @@ export function buildDynamicTurnActions(C, state) {
         delta: { mind: 2, relation: 2, position: 1 },
         note: `把双方工钱、家务与长远打算摊开商量妥帖，减少往后积怨与冷战。`,
         _handler: 'spouse-ledger',
+      },
+      {
+        id: 'dyn-spouse-care',
+        name: `替伴侣「${spName}」分担家务照料与奔波`,
+        category: 'people',
+        spirit: 1,
+        delta: { relation: 3, health: 1, mind: 1 },
+        note: `主动接过${spName}肩头的采买、灶火与照料琐事（忙季或照料压力重时格外暖心加分）。`,
+        _handler: 'spouse-care',
       },
     );
   }
@@ -1060,6 +1070,20 @@ export function processActions(C, state, actionIds) {
           rel.lastInteractionYear = state.year;
           rel.lastInteraction = `${state.year} 年同${rel.spouse.name}摊开家计账本商定分工与储蓄，日子越过越有章法。`;
           outcomes.push(`灯下同${rel.spouse.name}把柴米账、旧债与往后打算一一对齐，夫妻同心家计愈稳。`);
+        }
+      } else if (action._handler === 'spouse-care') {
+        const rel = state.lived?.relationship;
+        if (rel?.spouse) {
+          const heavy = state.genderContext?.careLoad?.level === 'heavy' || (state.year - (rel.spouse.born || state.identity.born)) >= 45;
+          if (heavy) {
+            state.res.relation = clamp(round1((state.res.relation || 40) + 2), 0, 100);
+            if ((rel.conflictCount || 0) > 0) rel.conflictCount -= 1;
+          }
+          rel.lastInteractionYear = state.year;
+          rel.lastInteraction = `${state.year} 年你主动替${rel.spouse.name}分担了不少家务照料与跑腿奔波，对方念在心里。`;
+          outcomes.push(heavy
+            ? `正值家务照料吃紧之际，你二话不说替${rel.spouse.name}扛下大半采买与灶火，对方紧皱的眉头终于舒展开来（额外增进默契）。`
+            : `替${rel.spouse.name}忙前忙后搭把手，彼此照应着把寻常日子过得熨帖安稳。`);
         }
       } else if (action._handler === 'child-teach') {
         const ch = (state.lived?.children || []).find((c) => { const a = state.year - (c.born || state.year); return a >= 3 && a <= 18; });

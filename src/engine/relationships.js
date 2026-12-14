@@ -489,17 +489,18 @@ export function renameChild(state, childIndex, newName) {
 }
 
 export function applyFamilyFuture(C, state, optionId) {
-  if (optionId === 'no-children') {
+  if (optionId === 'no-children' || optionId === 'choose-no-children') {
     if (state.subjects?.children) state.subjects.children.status = 'no-children-by-choice';
     addFact(state, { id: 'family-future:none', kind: 'life', text: `${state.year} 年明确不作生育安排，把精力留给眼前生活与长久情谊。`, source: 'family-future' });
     return;
   }
   const names = C.childNames?.[state.familyKey] || [`${state.identity.name.slice(0, 1)}念安`, `${state.identity.name.slice(0, 1)}知远`];
   const childName = names[state.lived.children.length % names.length];
+  const isYoungerKin = optionId === 'support-younger' || optionId === 'support-younger-kin';
   const child = ensureChildFields({
     name: childName,
     born: state.year,
-    kind: optionId === 'support-younger' ? '晚辈亲属' : '子女',
+    kind: isYoungerKin ? '晚辈亲属' : '子女',
     status: '幼年成长中',
     lastUpdate: `${state.year} 年开始照料${childName}，家里多了一份牵挂与开支（可在城埠家宅随时替孩子改名）。`,
     adultPath: null,
@@ -509,14 +510,48 @@ export function applyFamilyFuture(C, state, optionId) {
     spouseName: null,
   });
   state.lived.children.push(child);
-  if (state.subjects?.children) state.subjects.children.status = optionId === 'support-younger' ? 'supporting-younger-kin' : 'raising-child-together';
+  if (state.subjects?.children) state.subjects.children.status = isYoungerKin ? 'supporting-younger-kin' : 'raising-child-together';
   addFact(state, { id: `family-future:${state.year}`, kind: 'life', text: `${state.year} 年迎来${child.kind}${childName}，家庭照料与教育账目随之重排。`, source: 'family-future' });
 }
 
-// 动态生成子女 7 岁启蒙择校、15 岁少年分流、22 岁婚嫁帮衬 3 幕互动抉择！
+// 动态生成自由婚配后的添丁协商 + 子女 7 岁启蒙择校、15 岁少年分流、22 岁婚嫁帮衬互动抉择！
 export function buildChildMilestoneDecisions(state) {
   const children = state.lived?.children || [];
   const out = [];
+  const rel = state.lived?.relationship;
+  if (
+    children.length === 0
+    && (rel?.status === 'married' || rel?.status === 'partnered-separate-homes')
+    && rel.spouse?.status !== 'dead'
+    && rel.spouse?.contactId
+    && state.age >= 19 && state.age <= 42
+    && state.year - (rel.startedYear || state.year) >= 1
+    && !(state.firedDecisions || []).includes('child-free-birth:0')
+    && state.subjects?.children?.status !== 'no-children-by-choice'
+  ) {
+    out.push({
+      id: 'child-free-birth:0',
+      title: `家门新盼 · 与${rel.spouse.name}商量添丁`,
+      prompt: `你与${rel.spouse.name}自由结伴成家已满一载，小日子渐渐安稳。夜灯下两人聊起往后的日子：是否趁身子骨硬朗要一个孩子添些烟火，还是先过两人自在清静的小家？`,
+      urgency: 'normal',
+      options: [
+        {
+          id: 'welcome-child',
+          label: `与${rel.spouse.name}喜迎新生命，一同抚育孩子长大（后续可改名、择校并迎孙辈）`,
+          enabled: true,
+          disabledReason: '',
+          effects: { gains: ['人情', '迎来子女'], risks: ['家用开销略增'], affectedPeople: [rel.spouse.name], channels: [] },
+        },
+        {
+          id: 'stay-two-of-us',
+          label: '商定暂不育儿，把时间与余财留给彼此相伴与各自志业',
+          enabled: true,
+          disabledReason: '',
+          effects: { gains: ['心智', '省下家用'], risks: [], affectedPeople: [rel.spouse.name], channels: [] },
+        },
+      ],
+    });
+  }
   children.forEach((raw, idx) => {
     const child = ensureChildFields(raw);
     const cAge = state.year - (child.born || state.year);
@@ -632,6 +667,16 @@ export function buildChildMilestoneDecisions(state) {
 }
 
 export function applyChildMilestoneChoice(C, state, decisionId, optionId) {
+  if (decisionId === 'child-free-birth:0') {
+    if (optionId === 'welcome-child') {
+      applyFamilyFuture(C, state, 'raise-child-together');
+      state.res.relation = clamp(round1((state.res.relation || 40) + 4), 0, 100);
+    } else {
+      applyFamilyFuture(C, state, 'choose-no-children');
+      state.attrs.mind = clamp(round1((state.attrs.mind || 20) + 3), 0, 100);
+    }
+    return true;
+  }
   const m = String(decisionId || '').match(/^child-(edu-7|branch-15|marry-23):(\d+)$/);
   if (!m) return false;
   const kind = m[1];
